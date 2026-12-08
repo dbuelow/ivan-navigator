@@ -145,7 +145,7 @@ internal fun NavMenu(
 }
 
 /** Figures of the followed track for the start page (direction of travel for the elevation chart). */
-private fun summarize(d: TrackData, reversed: Boolean): TrackSummary {
+internal fun summarize(d: TrackData, reversed: Boolean): TrackSummary {
     val surface = d.surface?.let { s ->
         // Shares of the known surface (the unknown rest says nothing), tiny shares left out
         val known = s.summaryKm.filterKeys { it != SurfaceClass.UNKNOWN }

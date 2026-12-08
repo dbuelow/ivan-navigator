@@ -82,7 +82,7 @@ object TrackDataLoader {
     }
 
     /** Zoom-14 tiles covering a corridor of about ±1 tile around the track. */
-    private fun tilesAlong(track: Track): List<Tile> {
+    internal fun tilesAlong(track: Track): List<Tile> {
         val idx = simplifyIndices(track.points, 200.0)
         val mapSize = MercatorProjection.getMapSize(TILE_ZOOM, TILE_SIZE)
         val set = LinkedHashSet<Long>()

@@ -56,7 +56,7 @@ internal object Http {
         }
     }
 
-    private fun readLimited(input: InputStream, max: Int): ByteArray {
+    internal fun readLimited(input: InputStream, max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(16 * 1024)
         while (true) {

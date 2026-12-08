@@ -17,18 +17,14 @@ import app.ivan.modules.Modules
 internal class FrameMonitor(private val window: Window) {
     private var thread: HandlerThread? = null
     private val main = Handler(Looper.getMainLooper())
-    /** Frame durations in ms, 0..999 (longer ones count as 999). */
-    private val histogram = IntArray(1000)
-    private var frames = 0
+    private val histogram = FrameHistogram()
     private var periodStart = 0L
 
     private val listener = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
-        val ms = (metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000).toInt().coerceIn(0, 999)
-        histogram[ms]++
-        frames++
+        histogram.add(metrics.getMetric(FrameMetrics.TOTAL_DURATION) / 1_000_000)
         val now = SystemClock.elapsedRealtime()
         if (now - periodStart >= PERIOD_MS) {
-            val stats = summary(now - periodStart)
+            val stats = histogram.summary(now - periodStart)
             reset(now)
             main.post { Modules.onFrames(stats) }
         }
@@ -49,22 +45,36 @@ internal class FrameMonitor(private val window: Window) {
         thread = null
     }
 
-    private fun reset(now: Long) { histogram.fill(0); frames = 0; periodStart = now }
-
-    private fun summary(periodMs: Long): FrameStats {
-        fun percentile(p: Double): Int {
-            val target = (frames * p).toInt().coerceAtLeast(1)
-            var sum = 0
-            for (ms in histogram.indices) { sum += histogram[ms]; if (sum >= target) return ms }
-            return 999
-        }
-        val slow = (34..999).sumOf { histogram[it] }
-        val frozen = (700..999).sumOf { histogram[it] }
-        val max = histogram.indices.lastOrNull { histogram[it] > 0 } ?: 0
-        return FrameStats(periodMs, frames, slow, frozen, if (frames == 0) 0 else percentile(0.5), if (frames == 0) 0 else percentile(0.9), max)
-    }
+    private fun reset(now: Long) { histogram.clear(); periodStart = now }
 
     private companion object {
         const val PERIOD_MS = 60_000L
+    }
+}
+
+/** Frame durations of one period in ms, 0..999 (longer ones count as 999). */
+internal class FrameHistogram {
+    private val counts = IntArray(1000)
+    var frames = 0
+        private set
+
+    fun add(ms: Long) {
+        counts[ms.coerceIn(0, 999).toInt()]++
+        frames++
+    }
+
+    fun clear() { counts.fill(0); frames = 0 }
+
+    fun summary(periodMs: Long): FrameStats {
+        fun percentile(p: Double): Int {
+            val target = (frames * p).toInt().coerceAtLeast(1)
+            var sum = 0
+            for (ms in counts.indices) { sum += counts[ms]; if (sum >= target) return ms }
+            return 999
+        }
+        val slow = (34..999).sumOf { counts[it] }
+        val frozen = (700..999).sumOf { counts[it] }
+        val max = counts.indices.lastOrNull { counts[it] > 0 } ?: 0
+        return FrameStats(periodMs, frames, slow, frozen, if (frames == 0) 0 else percentile(0.5), if (frames == 0) 0 else percentile(0.9), max)
     }
 }

@@ -29,7 +29,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +49,8 @@ import app.ivan.download.DownloadRequest
 import app.ivan.download.MapDownloads
 import app.ivan.download.Phase
 import app.ivan.map.MapStorage
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,8 +58,15 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Catalog folders loaded from the server (kept while the map screen lives). */
-class CatalogState {
+/**
+ * Catalog folders loaded from the server – kept while the map screen lives. Loads run in [scope] (the map
+ * screen's), not in the page's: leaving the page must not leave a folder "loading" for good.
+ */
+class CatalogState(
+    private val scope: CoroutineScope,
+    private val fetch: (folder: String) -> List<CatalogMap> = MapDownloads::fetchGroup,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+) {
     sealed class Group {
         data object Loading : Group()
         data class Loaded(val maps: List<CatalogMap>) : Group()
@@ -67,6 +75,50 @@ class CatalogState {
     val groups = mutableStateMapOf<String, Group>()
     /** Result of the last "Check for updates" (null = not checked yet). */
     var updates by mutableStateOf<Int?>(null)
+    /** "Check for updates" is running. */
+    var checking by mutableStateOf(false)
+        private set
+
+    /** Loads a folder unless it is loaded or loading. */
+    fun load(folder: String) {
+        val g = groups[folder]
+        if (g is Group.Loaded || g is Group.Loading) return
+        groups[folder] = Group.Loading
+        scope.launch {
+            try {
+                groups[folder] = withContext(io) {
+                    runCatching { Group.Loaded(fetch(folder)) }.getOrElse { Group.Failed(connectionError(it)) }
+                }
+            } finally {
+                // Cancelled before it finished: back to "not loaded", so it is loaded again when opened
+                if (groups[folder] == Group.Loading) groups.remove(folder)
+            }
+        }
+    }
+
+    fun retry(folder: String) {
+        groups.remove(folder)
+        load(folder)
+    }
+
+    /** Updates only on request: loads all folders and counts the installed maps with a newer server version. */
+    fun checkUpdates(installed: Map<String, Long>) {
+        if (checking) return
+        checking = true
+        updates = null
+        scope.launch {
+            try {
+                val found = withContext(io) {
+                    OamCatalog.GROUPS.flatMap { (f, _) ->
+                        runCatching { fetch(f) }.getOrNull().orEmpty().also { if (it.isNotEmpty()) groups[f] = Group.Loaded(it) }
+                    }
+                }
+                updates = found.count { isUpdate(it, installed[catalogKey(it)]) }
+            } finally {
+                checking = false
+            }
+        }
+    }
 }
 
 /** Everything the download parts of the menu need. */
@@ -100,33 +152,20 @@ fun catalogKey(map: CatalogMap) = map.url.substringAfterLast('/').removeSuffix("
 fun catalogKey(mapFileName: String) = mapFileName.removeSuffix(".map").removeSuffix("_oam.osm")
 
 /** A server version newer than the installed one by more than a day counts as an update. */
-private fun isUpdate(map: CatalogMap, installedMs: Long?) = installedMs != null && map.modifiedMs > installedMs + 86_400_000L
+internal fun isUpdate(map: CatalogMap, installedMs: Long?) = installedMs != null && map.modifiedMs > installedMs + 86_400_000L
 
-private fun mb(bytes: Long) = if (bytes >= 1_000_000_000) String.format(Locale.US, "%.1f GB", bytes / 1e9) else "${bytes / 1_000_000} MB"
+internal fun mb(bytes: Long) = if (bytes >= 1_000_000_000) String.format(Locale.US, "%.1f GB", bytes / 1e9) else "${bytes / 1_000_000} MB"
 
 /** Download page: OpenAndroMaps regions by continent, search, progress, updates on request. */
 @Composable
 internal fun DownloadPage(d: DownloadUi, onBack: () -> Unit) {
-    val scope = rememberCoroutineScope()
     var query by rememberSaveable { mutableStateOf("") }
     // All regions collapsed at first; a folder is loaded when opened (or when searching)
     var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
-    var checking by remember0(false)
-
-    fun load(folder: String) {
-        val g = d.catalog.groups[folder]
-        if (g is CatalogState.Group.Loaded || g is CatalogState.Group.Loading) return
-        d.catalog.groups[folder] = CatalogState.Group.Loading
-        scope.launch {
-            d.catalog.groups[folder] = withContext(Dispatchers.IO) {
-                runCatching { CatalogState.Group.Loaded(MapDownloads.fetchGroup(folder)) }
-                    .getOrElse { CatalogState.Group.Failed(connectionError(it)) }
-            }
-        }
-    }
-    LaunchedEffect(expanded) { expanded.forEach(::load) }
+    val catalog = d.catalog
+    LaunchedEffect(expanded) { expanded.forEach(catalog::load) }
     // Searching looks through all regions, so their lists are loaded then
-    LaunchedEffect(query.isNotBlank()) { if (query.isNotBlank()) OamCatalog.GROUPS.forEach { load(it.first) } }
+    LaunchedEffect(query.isNotBlank()) { if (query.isNotBlank()) OamCatalog.GROUPS.forEach { catalog.load(it.first) } }
 
     PageHeader("Download maps", onBack)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -137,23 +176,9 @@ internal fun DownloadPage(d: DownloadUi, onBack: () -> Unit) {
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
-                enabled = !checking && d.installed.isNotEmpty(),
-                onClick = {
-                    // Updates only on request: load the folders the installed maps come from
-                    checking = true; d.catalog.updates = null
-                    scope.launch {
-                        val folders = OamCatalog.GROUPS.map { it.first }
-                        val found = withContext(Dispatchers.IO) {
-                            folders.flatMap { f ->
-                                runCatching { MapDownloads.fetchGroup(f) }.getOrNull().orEmpty()
-                                    .also { if (it.isNotEmpty()) d.catalog.groups[f] = CatalogState.Group.Loaded(it) }
-                            }
-                        }
-                        d.catalog.updates = found.count { isUpdate(it, d.installed[catalogKey(it)]) }
-                        checking = false
-                    }
-                },
-            ) { Text(if (checking) "Checking …" else "Check for updates") }
+                enabled = !catalog.checking && d.installed.isNotEmpty(),
+                onClick = { catalog.checkUpdates(d.installed) },
+            ) { Text(if (catalog.checking) "Checking …" else "Check for updates") }
             d.catalog.updates?.let { n ->
                 Text(
                     if (n == 0) "All maps up to date" else "$n update${if (n == 1) "" else "s"} available",
@@ -194,7 +219,7 @@ internal fun DownloadPage(d: DownloadUi, onBack: () -> Unit) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                             Text(group.message, color = MaterialTheme.colorScheme.error)
                             Row {
-                                TextButton(onClick = { d.catalog.groups.remove(folder); load(folder) }) { Text("Retry") }
+                                TextButton(onClick = { catalog.retry(folder) }) { Text("Retry") }
                                 // e.g. LineageOS: per-app "Network access" switch in the app info
                                 TextButton(onClick = {
                                     runCatching {
@@ -346,6 +371,3 @@ fun DownloadSheet(d: DownloadUi, onDismiss: () -> Unit) {
         }
     }
 }
-
-@Composable
-private fun remember0(initial: Boolean) = rememberSaveable { mutableStateOf(initial) }

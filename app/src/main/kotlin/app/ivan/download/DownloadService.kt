@@ -16,7 +16,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.ivan.MainActivity
 import app.ivan.R
-import app.ivan.core.download.DemTiles
 import app.ivan.map.MapStorage
 import app.ivan.map.Terrain
 import kotlinx.coroutines.CoroutineScope
@@ -29,12 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mapsforge.map.reader.MapFile
 import java.io.File
-import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.zip.GZIPInputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
-import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -47,6 +41,12 @@ class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var worker: Job? = null
     @Volatile private var cancelId: String? = null
+    /**
+     * Android stopped the service (time limit) or it is being destroyed. The transfer runs blocking on its own
+     * thread – cancelling the coroutine doesn't end it – so it checks this with every block.
+     */
+    @Volatile private var stopping = false
+    @Volatile private var stopReason = "stopped – tap Resume"
     private var lastNotify = 0L
     /** Id of the newest start request – stopping with it fails if another request arrived meanwhile. */
     private var lastStartId = 0
@@ -61,7 +61,10 @@ class DownloadService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification("Preparing download …", 0, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         lastStartId = startId
         if (intent?.action == ACTION_CANCEL) intent.getStringExtra(EXTRA_ID)?.let { cancel(it) }
-        if (worker?.isActive != true) worker = scope.launch { drain() }
+        if (worker?.isActive != true) worker = scope.launch { drain() }.apply {
+            // A transfer still running when Android stopped the service may have posted progress meanwhile
+            invokeOnCompletion { if (stopping) getSystemService(NotificationManager::class.java).cancel(NOTIFICATION_ID) }
+        }
         return START_NOT_STICKY
     }
 
@@ -100,6 +103,8 @@ class DownloadService : Service() {
                 DownloadHub.put(DownloadJob(req, Phase.DONE))
                 DownloadHub.installedOne()
             } catch (e: Exception) {
+                // Marked again here: progress may have been published after the stop marked the job
+                if (e is Stopped) { DownloadHub.put(DownloadJob(req, Phase.FAILED, error = stopReason)); return }
                 coroutineContext.ensureActive()
                 Log.w(TAG, "download failed: ${req.title}", e)
                 DownloadHub.put(DownloadJob(req, Phase.FAILED, error = if (e is Cancelled) "cancelled" else app.ivan.ui.connectionError(e)))
@@ -118,103 +123,60 @@ class DownloadService : Service() {
 
     private fun pauseForTimeout() {
         val running = DownloadHub.jobs.value.filter { it.active }
+        stopReason = "paused by Android's time limit – tap Resume"
+        stopping = true
         queue.clear()
         worker?.cancel()
-        running.forEach { DownloadHub.put(DownloadJob(it.request, Phase.FAILED, error = "paused by Android's time limit – tap Resume")) }
+        running.forEach { DownloadHub.put(DownloadJob(it.request, Phase.FAILED, error = stopReason)) }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    private class Cancelled : IOException("cancelled")
-
-    private fun checkCancel(req: DownloadRequest) { if (cancelId == req.id) throw Cancelled() }
+    /** Ends the transfer: Android stopped the service ([Stopped], partial kept) or the rider cancelled ([Cancelled]). */
+    private fun checkCancel(req: DownloadRequest) {
+        if (stopping) throw Stopped()
+        if (cancelId == req.id) throw Cancelled()
+    }
 
     // ---------------------------------------------------------------- maps
+
+    private fun downloader(req: DownloadRequest) = Downloader(
+        check = { checkCancel(req) },
+        sleep = SystemClock::sleep,
+        freeBytes = { StatFs(it.path).availableBytes },
+    )
 
     private fun downloadMap(req: DownloadRequest.OamMap) {
         val m = req.map
         val dir = partialDir(this)
-        val part = File(dir, m.url.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._()+-]"), "_") + ".part")
+        val part = File(dir, Downloader.safeName(m.url.substringAfterLast('/')) + ".part")
         val mapsDir = MapStorage(this).mapsDir
         // ZIP + unpacked map need space at the same time (the map is a bit larger than the ZIP)
         val need = (m.sizeBytes - part.length()) + (m.sizeBytes * 1.3).toLong()
         require(StatFs(dir.path).availableBytes > need) { "not enough free storage (needs ${need / 1_000_000} MB)" }
-
+        val d = downloader(req)
         try {
-            fetchResumable(req, m.url, part, m.sizeBytes)
+            d.fetchResumable(m.url, part, m.sizeBytes) { done, total -> progress(req, done, total) }
         } catch (e: Cancelled) {
-            part.delete(); File(part.path + ".version").delete() // cancelled on purpose: don't keep hundreds of MB
+            deletePartial(part) // cancelled on purpose: don't keep hundreds of MB
             throw e
         }
         DownloadHub.put(DownloadJob(req, Phase.UNPACKING, m.sizeBytes, m.sizeBytes))
         notify("Unpacking ${m.name} …", 0, 0)
         try {
-            ZipFile(part).use { zip ->
-                val entries = zip.entries().toList().filter { !it.isDirectory && it.name.endsWith(".map", ignoreCase = true) }
-                require(entries.isNotEmpty()) { "no map in the archive" }
-                for (e in entries) {
-                    checkCancel(req)
-                    // Only the file name – never a path from the archive
-                    val name = e.name.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._()+-]"), "_")
-                    require(e.size < 0 || StatFs(mapsDir.path).availableBytes > e.size + 50_000_000) { "not enough free storage to unpack" }
-                    val tmp = File(mapsDir, "$name.tmp")
-                    zip.getInputStream(e).use { input -> tmp.outputStream().use { input.copyTo(it, 256 * 1024) } }
-                    // Must be a readable Mapsforge map before it replaces anything
-                    runCatching { MapFile(tmp, null).close() }.onFailure { tmp.delete(); throw IOException("downloaded map is not readable", it) }
-                    val target = File(mapsDir, name)
-                    if (!tmp.renameTo(target)) { tmp.delete(); throw IOException("cannot store $name") }
-                    MapDownloads(this).record(name, m)
-                }
-            }
-        } finally {
-            part.delete(); File(part.path + ".version").delete()
+            for (name in d.unpackMaps(part, mapsDir) { MapFile(it, null).close() }) MapDownloads(this).record(name, m)
+        } catch (e: Stopped) {
+            throw e // the complete ZIP stays: "Resume" unpacks it without loading it again
+        } catch (e: Exception) {
+            deletePartial(part); throw e
         }
+        deletePartial(part)
     }
 
-    /** Downloads [url] into [file], continuing a partial file; checks the expected size. */
-    private fun fetchResumable(req: DownloadRequest, url: String, file: File, expected: Long) {
-        // Exact version marker of the server file (ETag, else Last-Modified) next to the partial file
-        val meta = File(file.path + ".version")
-        var attempts = 0
-        while (true) {
-            checkCancel(req)
-            val have = file.length().takeIf { file.exists() } ?: 0L
-            if (expected > 0 && have == expected) return
-            val c = Http.open(url, fromByte = have)
-            // Continue only the same version: if the map changed on the server, it answers with the whole file
-            val version = meta.takeIf { have > 0 && it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
-            if (version != null) c.setRequestProperty("If-Range", version)
-            try {
-                val code = c.responseCode
-                val append = code == 206
-                require(code == 200 || code == 206) { "HTTP $code" }
-                val total = if (append) have + c.contentLengthLong else c.contentLengthLong
-                if (expected > 0 && total > 0) require(total == expected) { "the map changed on the server – open the download page again" }
-                if (!append) (c.getHeaderField("ETag") ?: c.getHeaderField("Last-Modified"))?.let { meta.writeText(it) }
-                c.inputStream.use { input ->
-                    java.io.FileOutputStream(file, append).use { out ->
-                        val buf = ByteArray(256 * 1024)
-                        var done = if (append) have else 0L
-                        while (true) {
-                            checkCancel(req)
-                            val n = input.read(buf); if (n < 0) break
-                            out.write(buf, 0, n); done += n
-                            progress(req, done, total)
-                        }
-                    }
-                }
-                if (expected <= 0 || file.length() == expected) { meta.delete(); return }
-            } catch (e: IOException) {
-                if (e is Cancelled || ++attempts > 5) throw e
-                Log.w(TAG, "download interrupted, resuming: ${e.message}")
-                SystemClock.sleep(3_000L * attempts)
-            } finally {
-                c.disconnect()
-            }
-        }
-    }
+    private fun deletePartial(part: File) { part.delete(); File(part.path + ".version").delete() }
 
     private fun progress(req: DownloadRequest, done: Long, total: Long) {
+        if (stopping) return
         val now = SystemClock.elapsedRealtime()
         if (now - lastNotify < 1000 && done != total) return
         lastNotify = now
@@ -230,47 +192,22 @@ class DownloadService : Service() {
         val have = Terrain.downloaded(this).keys
         val todo = req.tiles.filter { it !in have }
         require(StatFs(dir.path).availableBytes > todo.size * 20_000_000L) { "not enough free storage" }
+        val d = downloader(req)
         req.tiles.forEachIndexed { i, tile ->
             checkCancel(req)
             DownloadHub.put(DownloadJob(req, Phase.DOWNLOADING, i.toLong(), req.tiles.size.toLong()))
             notify("${req.title}: tile ${i + 1} / ${req.tiles.size}", i * 100 / req.tiles.size, 100)
-            if (tile !in have) fetchTile(tile, dir)
-        }
-    }
-
-    /** One tile: .hgt.gz from the server → checked → stored as $tile.zip (Mapsforge reads zipped hgt). */
-    private fun fetchTile(tile: String, dir: File) {
-        val c = Http.open(DemTiles.url(tile))
-        try {
-            val code = c.responseCode
-            if (code == 404 || code == 403) return // no data for this tile (e.g. open sea far out)
-            require(code == 200) { "HTTP $code" }
-            val tmp = File(dir, "$tile.zip.tmp")
-            var size = 0L
-            GZIPInputStream(c.inputStream.buffered()).use { input ->
-                ZipOutputStream(tmp.outputStream().buffered()).use { zip ->
-                    zip.putNextEntry(ZipEntry("$tile.hgt"))
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf); if (n < 0) break
-                        size += n
-                        require(size <= DemTiles.HGT_SIZES.max()) { "tile $tile too large" }
-                        zip.write(buf, 0, n)
-                    }
-                    zip.closeEntry()
-                }
-            }
-            if (size !in DemTiles.HGT_SIZES) { tmp.delete(); throw IOException("tile $tile has an unexpected size") }
-            if (!tmp.renameTo(File(dir, "$tile.zip"))) { tmp.delete(); throw IOException("cannot store $tile") }
-        } finally {
-            c.disconnect()
+            if (tile !in have) d.fetchTile(tile, dir)
         }
     }
 
     // ---------------------------------------------------------------- notification
 
-    private fun notify(text: String, progress: Int, max: Int) =
+    private fun notify(text: String, progress: Int, max: Int) {
+        // Never after the stop: the notification would stay without a service (ongoing, can't be swiped away)
+        if (stopping) return
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(text, progress, max))
+    }
 
     private fun notification(text: String, progress: Int, max: Int): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -287,6 +224,13 @@ class DownloadService : Service() {
     }
 
     override fun onDestroy() {
+        stopping = true
+        // Stopped by the system in the middle of a transfer: that job must not stay "running" (it couldn't be
+        // started again). Queued ones stay in the queue for the next start.
+        if (worker?.isActive == true) {
+            DownloadHub.jobs.value.filter { it.phase == Phase.DOWNLOADING || it.phase == Phase.UNPACKING }
+                .forEach { DownloadHub.put(DownloadJob(it.request, Phase.FAILED, error = stopReason)) }
+        }
         scope.cancel()
         super.onDestroy()
     }

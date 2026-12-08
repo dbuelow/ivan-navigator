@@ -67,7 +67,7 @@ internal fun rememberDownloadUi(storage: MapStorage, maps: List<MapStorage.MapEn
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val jobs by DownloadHub.jobs.collectAsState()
-    val catalog = remember { CatalogState() }
+    val catalog = remember { CatalogState(scope) }
     val mapDownloads = remember { MapDownloads(context) }
     val installedCount by DownloadHub.installed.collectAsState()
     val installedAtStart = remember { DownloadHub.installed.value }

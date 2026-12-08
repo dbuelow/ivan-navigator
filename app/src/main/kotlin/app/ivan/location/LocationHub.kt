@@ -37,24 +37,13 @@ object LocationHub {
      * Usual real time between two states (median of the last gaps): 1000 ms at 1 Hz, 100 ms at 10 Hz,
      * 50 ms for a 1 Hz ride replayed at 20× – how long the map takes to reach the next predicted pose.
      */
-    @Volatile var arrivalIntervalMs = 1000L
-        private set
-    private val gaps = ArrayDeque<Long>()
-    private var lastArrivalNanos = 0L
+    val arrivalIntervalMs: Long get() = rate.intervalMs
+    private val rate = ArrivalRate()
 
     @Synchronized
     internal fun publish(state: NavState) {
         val nanos = System.nanoTime()
-        if (lastArrivalNanos != 0L) {
-            val gap = (nanos - lastArrivalNanos) / 1_000_000L
-            // Pauses (GPS lost, replay waiting) are no rate
-            if (gap <= MAX_GAP_MS) {
-                gaps.addLast(gap)
-                while (gaps.size > GAPS) gaps.removeFirst()
-                arrivalIntervalMs = gaps.sorted()[gaps.size / 2]
-            }
-        }
-        lastArrivalNanos = nanos
+        rate.arrived(nanos)
         publishedAtNanos = nanos
         publishedAtMs = android.os.SystemClock.elapsedRealtime()
         _state.value = state
@@ -62,11 +51,7 @@ object LocationHub {
 
     /** A replay starts or ends: the rate changes at once – don't carry the old one over. */
     @Synchronized
-    private fun forgetRate() {
-        gaps.clear()
-        lastArrivalNanos = 0L
-        arrivalIntervalMs = 1000L
-    }
+    private fun forgetRate() = rate.reset()
     internal fun requestQuit() { _quit.tryEmit(Unit) }
     internal fun setSimulating(on: Boolean) { _simulating.value = on }
     private val replays = java.util.concurrent.atomic.AtomicInteger()
@@ -75,7 +60,37 @@ object LocationHub {
         forgetRate()
         _replayingRide.value = (if (on) replays.incrementAndGet() else replays.decrementAndGet()) > 0
     }
+}
 
-    private const val GAPS = 9
-    private const val MAX_GAP_MS = 2_000L
+/** Usual time between arrivals: median of the last [GAPS] gaps; pauses over [MAX_GAP_MS] are no rate. Not thread-safe. */
+internal class ArrivalRate {
+    private val gaps = ArrayDeque<Long>()
+    private var lastNanos = 0L
+    @Volatile var intervalMs = DEFAULT_MS
+        private set
+
+    fun arrived(nanos: Long) {
+        if (lastNanos != 0L) {
+            val gap = (nanos - lastNanos) / 1_000_000L
+            // Pauses (GPS lost, replay waiting) are no rate
+            if (gap <= MAX_GAP_MS) {
+                gaps.addLast(gap)
+                while (gaps.size > GAPS) gaps.removeFirst()
+                intervalMs = gaps.sorted()[gaps.size / 2]
+            }
+        }
+        lastNanos = nanos
+    }
+
+    fun reset() {
+        gaps.clear()
+        lastNanos = 0L
+        intervalMs = DEFAULT_MS
+    }
+
+    companion object {
+        const val DEFAULT_MS = 1000L
+        const val GAPS = 9
+        const val MAX_GAP_MS = 2_000L
+    }
 }

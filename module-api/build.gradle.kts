@@ -13,6 +13,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Unit tests run on the JVM: Android calls in tested code (e.g. Log) return defaults
+    testOptions { unitTests.isReturnDefaultValues = true }
     buildFeatures { compose = true }
 }
 
@@ -26,4 +28,9 @@ dependencies {
     api(libs.activity.compose)
     // Map overlays draw with Mapsforge's canvas
     api(libs.mapsforge.core)
+
+    testImplementation(libs.kotlin.test.junit5)
+    testRuntimeOnly(libs.junit.launcher)
 }
+
+tasks.withType<Test>().configureEach { useJUnitPlatform() }

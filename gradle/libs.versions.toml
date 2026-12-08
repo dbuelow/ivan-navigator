@@ -21,6 +21,10 @@ mapsforge-themes = { group = "com.github.mapsforge.mapsforge", name = "mapsforge
 mapsforge-map-android = { group = "com.github.mapsforge.mapsforge", name = "mapsforge-map-android", version.ref = "mapsforge" }
 androidsvg = { group = "com.caverock", name = "androidsvg", version.ref = "androidsvg" }
 coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+# Unit tests of the Android modules (plain JVM, JUnit 5)
+kotlin-test-junit5 = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit5", version.ref = "kotlin" }
+junit-launcher = { group = "org.junit.platform", name = "junit-platform-launcher" }
+coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

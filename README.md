@@ -45,6 +45,9 @@ keyAlias=…
 keyPassword=…
 ```
 
+Dependencies are checked against the checksums in `gradle/verification-metadata.xml`. After changing a dependency,
+update them with `./gradlew --write-verification-metadata sha256 assembleDebug assembleRelease test lint`.
+
 Project layout: `:core` (pure Kotlin: GPX, track matching, navigation), `:module-api`, `:app`, `:modules:*` –
 details in [MODULES.md](MODULES.md).
 

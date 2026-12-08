@@ -44,6 +44,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Unit tests run on the JVM: Android calls in tested code (e.g. Log) return defaults
+    testOptions { unitTests.isReturnDefaultValues = true }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -73,4 +75,10 @@ dependencies {
     implementation(libs.mapsforge.themes)
     implementation(libs.mapsforge.map.android)
     implementation(libs.androidsvg)
+
+    testImplementation(libs.kotlin.test.junit5)
+    testRuntimeOnly(libs.junit.launcher)
+    testImplementation(libs.coroutines.test)
 }
+
+tasks.withType<Test>().configureEach { useJUnitPlatform() }

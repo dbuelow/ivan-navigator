@@ -1,0 +1,159 @@
+package app.ivan.download
+
+import app.ivan.core.download.DemTiles
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.util.zip.GZIPInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+/** The rider cancelled this download: its partial file is not needed any more. */
+class Cancelled : IOException("cancelled")
+
+/** Android stopped the download service (time limit): the partial file is kept for "Resume". */
+class Stopped : IOException("stopped")
+
+/**
+ * The transfer part of [DownloadService], without Android: resumable map downloads, unpacking and elevation tiles.
+ * Everything blocking checks [check] with every block, so a cancel or a stop takes effect at once.
+ */
+class Downloader(
+    /** Opens an HTTP connection, continuing at the given byte (see [Http.open]). */
+    private val open: (url: String, fromByte: Long) -> HttpURLConnection = Http::open,
+    /** Throws [Cancelled] or [Stopped] when the transfer has to end. */
+    private val check: () -> Unit = {},
+    /** Pause before another attempt after a broken connection (ms). */
+    private val sleep: (Long) -> Unit = Thread::sleep,
+    /** Free bytes on the storage holding the file (Android: StatFs). */
+    private val freeBytes: (File) -> Long,
+) {
+    /**
+     * Downloads [url] into [file], continuing a partial file; checks the expected size ([expected] ≤ 0: unknown).
+     * [progress] gets bytes done and total.
+     */
+    fun fetchResumable(url: String, file: File, expected: Long, progress: (done: Long, total: Long) -> Unit = { _, _ -> }) {
+        // Exact version marker of the server file (ETag, else Last-Modified) next to the partial file
+        val meta = File(file.path + ".version")
+        var attempts = 0
+        while (true) {
+            check()
+            val have = file.length().takeIf { file.exists() } ?: 0L
+            if (expected > 0 && have == expected) return
+            val c = open(url, have)
+            // Continue only the same version: if the map changed on the server, it answers with the whole file
+            val version = meta.takeIf { have > 0 && it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
+            if (version != null) c.setRequestProperty("If-Range", version)
+            var received = 0L
+            val failure: IOException = try {
+                val code = c.responseCode
+                val append = code == 206
+                require(code == 200 || code == 206) { "HTTP $code" }
+                val total = if (append) have + c.contentLengthLong else c.contentLengthLong
+                if (expected > 0 && total > 0) require(total == expected) { "the map changed on the server – open the download page again" }
+                if (!append) (c.getHeaderField("ETag") ?: c.getHeaderField("Last-Modified"))?.let { meta.writeText(it) }
+                c.inputStream.use { input ->
+                    java.io.FileOutputStream(file, append).use { out ->
+                        var done = if (append) have else 0L
+                        copy(input, out) { n -> received += n; done += n; progress(done, total) }
+                    }
+                }
+                if (expected <= 0 || file.length() == expected) { meta.delete(); return }
+                IOException("connection ended early")
+            } catch (e: IOException) {
+                if (e is Cancelled || e is Stopped) throw e
+                e
+            } finally {
+                c.disconnect()
+            }
+            // Broken off: try again from where it broke. Only attempts that brought nothing count – a weak
+            // connection that breaks now and then still gets there, a dead one gives up.
+            attempts = if (received > 0) 0 else attempts + 1
+            if (attempts > MAX_ATTEMPTS) throw failure
+            sleep(RETRY_PAUSE_MS * attempts.coerceAtLeast(1))
+        }
+    }
+
+    /**
+     * Unpacks the map files from a downloaded ZIP into [mapsDir]. Each one must pass [verify] (a readable Mapsforge
+     * map) before it replaces anything. Only the file name of an entry is used, never its path. Returns the names.
+     */
+    fun unpackMaps(zipFile: File, mapsDir: File, verify: (File) -> Unit): List<String> = ZipFile(zipFile).use { zip ->
+        val entries = zip.entries().toList().filter { !it.isDirectory && it.name.endsWith(".map", ignoreCase = true) }
+        require(entries.isNotEmpty()) { "no map in the archive" }
+        entries.map { e ->
+            check()
+            val name = safeName(e.name.substringAfterLast('/'))
+            require(e.size < 0 || freeBytes(mapsDir) > e.size + UNPACK_RESERVE) { "not enough free storage to unpack" }
+            val tmp = File(mapsDir, "$name.tmp")
+            try {
+                zip.getInputStream(e).use { input -> tmp.outputStream().use { copy(input, it) } }
+                try { verify(tmp) } catch (x: Exception) { throw IOException("downloaded map is not readable", x) }
+                val target = File(mapsDir, name)
+                if (!tmp.renameTo(target)) throw IOException("cannot store $name")
+            } finally {
+                tmp.delete()
+            }
+            name
+        }
+    }
+
+    /**
+     * One elevation tile: .hgt.gz from the server → checked → stored as `<tile>.zip` (Mapsforge reads zipped hgt).
+     * Returns false if the server has no data for it (e.g. open sea).
+     */
+    fun fetchTile(tile: String, dir: File): Boolean {
+        val c = open(DemTiles.url(tile), 0)
+        try {
+            val code = c.responseCode
+            if (code == 404 || code == 403) return false
+            require(code == 200) { "HTTP $code" }
+            val tmp = File(dir, "$tile.zip.tmp")
+            try {
+                var size = 0L
+                GZIPInputStream(c.inputStream.buffered()).use { input ->
+                    ZipOutputStream(tmp.outputStream().buffered()).use { zip ->
+                        zip.putNextEntry(ZipEntry("$tile.hgt"))
+                        copy(input, zip) { n ->
+                            size += n
+                            require(size <= DemTiles.HGT_SIZES.max()) { "tile $tile too large" }
+                        }
+                        zip.closeEntry()
+                    }
+                }
+                if (size !in DemTiles.HGT_SIZES) throw IOException("tile $tile has an unexpected size")
+                if (!tmp.renameTo(File(dir, "$tile.zip"))) throw IOException("cannot store $tile")
+            } finally {
+                tmp.delete()
+            }
+            return true
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Copies block by block, checking [check] before each block. */
+    private fun copy(input: InputStream, out: OutputStream, onBlock: (Int) -> Unit = {}) {
+        val buf = ByteArray(BLOCK)
+        while (true) {
+            check()
+            val n = input.read(buf); if (n < 0) break
+            out.write(buf, 0, n)
+            onBlock(n)
+        }
+    }
+
+    companion object {
+        const val MAX_ATTEMPTS = 5
+        const val RETRY_PAUSE_MS = 3_000L
+        private const val BLOCK = 256 * 1024
+        /** Free space kept when unpacking. */
+        const val UNPACK_RESERVE = 50_000_000L
+
+        /** A file name from a URL or archive, reduced to safe characters. */
+        fun safeName(name: String) = name.replace(Regex("[^A-Za-z0-9._()+-]"), "_")
+    }
+}
