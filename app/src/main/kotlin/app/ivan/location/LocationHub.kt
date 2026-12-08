@@ -20,6 +20,10 @@ object LocationHub {
     /** A recorded ride is being replayed (a kind of simulation). */
     val replayingRide: StateFlow<Boolean> = _replayingRide.asStateFlow()
 
+    private val _replayControl = MutableStateFlow<ReplayControl?>(null)
+    /** Controls of the ride replay that runs (slider on the map). */
+    val replayControl: StateFlow<ReplayControl?> = _replayControl.asStateFlow()
+
     private val _quit = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     /** "Quit" from the notification – the activity closes itself. */
     val quit: SharedFlow<Unit> = _quit.asSharedFlow()
@@ -56,9 +60,10 @@ object LocationHub {
     internal fun setSimulating(on: Boolean) { _simulating.value = on }
     private val replays = java.util.concurrent.atomic.AtomicInteger()
     /** Counted: a cancelled replay may finish after the next one started. */
-    internal fun setReplayingRide(on: Boolean) {
+    internal fun setReplayingRide(on: Boolean, control: ReplayControl? = null) {
         forgetRate()
         _replayingRide.value = (if (on) replays.incrementAndGet() else replays.decrementAndGet()) > 0
+        if (on) _replayControl.value = control else _replayControl.compareAndSet(control, null)
     }
 }
 

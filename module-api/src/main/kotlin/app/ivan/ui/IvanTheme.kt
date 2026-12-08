@@ -1,13 +1,19 @@
 package app.ivan.ui
 
+import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -48,11 +54,53 @@ object IvanColors {
     val Trail = Color(0xFF79D98A)
 }
 
-/** The one bright accent – chosen in Map style. */
+/** The one bright accent – chosen in Map style. [SYSTEM] takes Android's wallpaper colors (Android 12+), else ice blue. */
 enum class IvanAccent(val label: String, val colors: AccentColors) {
     ICE("Ice blue", AccentColors(Color(0xFF8EE6F5), Color(0xFF052730), Color(0xFF1F5666), Color(0xFF0F2C38))),
     LIME("Trail lime", AccentColors(Color(0xFFC9F26A), Color(0xFF1C2A00), Color(0xFF24453A), Color(0xFF10251F))),
+    SYSTEM("System", ICE.colors);
+
+    companion object {
+        /** The choices on this device: "System" needs Android 12 (wallpaper colors). */
+        val available: List<IvanAccent> get() = if (Build.VERSION.SDK_INT >= 31) entries else entries - SYSTEM
+    }
 }
+
+/**
+ * Colors of an accent on this device. [IvanAccent.SYSTEM]: the wallpaper palette of Android 12+ (its dark-theme
+ * primary, a light tone), made readable on Ivan's dark cards by [readableAccent]; older Android: ice blue.
+ */
+@Composable
+fun resolveAccent(accent: IvanAccent): AccentColors {
+    if (accent != IvanAccent.SYSTEM || Build.VERSION.SDK_INT < 31) return accent.colors
+    val context = LocalContext.current
+    val config = LocalConfiguration.current // the palette changes with the wallpaper (Android recreates the screen)
+    return remember(context, config) {
+        val s = dynamicDarkColorScheme(context)
+        readableAccent(s.primary, s.onPrimary, s.primaryContainer, s.primaryContainer.blendWith(IvanColors.Night, 0.6f))
+    }
+}
+
+/**
+ * Accent colors that stay readable in sunlight: the accent at least 7:1 against Ivan's night background (lightened
+ * towards white if needed), text on it at least 4.5:1 (else Ivan's night color).
+ */
+fun readableAccent(accent: Color, onAccent: Color, heroTop: Color, heroBottom: Color): AccentColors {
+    var a = accent
+    var step = 0
+    while (contrast(a, IvanColors.Night) < 7.0 && step++ < 20) a = a.blendWith(Color.White, 0.1f)
+    val on = if (contrast(onAccent, a) >= 4.5) onAccent else IvanColors.Night
+    return AccentColors(a, on, heroTop, heroBottom)
+}
+
+/** WCAG contrast ratio of two opaque colors (1..21). */
+fun contrast(a: Color, b: Color): Double {
+    val la = a.luminance() + 0.05; val lb = b.luminance() + 0.05
+    return (maxOf(la, lb) / minOf(la, lb)).toDouble()
+}
+
+private fun Color.blendWith(other: Color, f: Float) =
+    Color(red + (other.red - red) * f, green + (other.green - green) * f, blue + (other.blue - blue) * f, 1f)
 
 /**
  * Colors of an accent: [accent] itself, [onAccent] for text and icons on it, [soft] (tinted background of
@@ -63,10 +111,11 @@ class AccentColors(val accent: Color, val onAccent: Color, val heroTop: Color, v
 }
 
 private val LocalIvanAccent = staticCompositionLocalOf { IvanAccent.ICE }
+private val LocalAccentColors = staticCompositionLocalOf { IvanAccent.ICE.colors }
 
 /** Colors of the current accent (set by [IvanDarkTheme]). */
 val accentColors: AccentColors
-    @Composable @ReadOnlyComposable get() = LocalIvanAccent.current.colors
+    @Composable @ReadOnlyComposable get() = LocalAccentColors.current
 
 private val darkScheme = darkColorScheme(
     primary = IvanAccent.ICE.colors.accent, onPrimary = IvanAccent.ICE.colors.onAccent,
@@ -140,9 +189,10 @@ private val typography = Typography().let { t ->
 @Composable
 fun IvanDarkTheme(highContrast: Boolean = false, accent: IvanAccent? = null, content: @Composable () -> Unit) {
     val a = accent ?: LocalIvanAccent.current
+    val colors = resolveAccent(a)
     val base = if (highContrast) darkHighContrast else darkScheme
-    val scheme = base.copy(primary = a.colors.accent, onPrimary = a.colors.onAccent, onSecondary = a.colors.onAccent)
-    CompositionLocalProvider(LocalIvanAccent provides a) {
+    val scheme = base.copy(primary = colors.accent, onPrimary = colors.onAccent, onSecondary = colors.onAccent)
+    CompositionLocalProvider(LocalIvanAccent provides a, LocalAccentColors provides colors) {
         MaterialTheme(colorScheme = scheme, typography = typography, content = content)
     }
 }

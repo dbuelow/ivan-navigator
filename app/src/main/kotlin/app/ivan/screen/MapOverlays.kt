@@ -5,6 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -38,8 +41,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.setValue
@@ -71,6 +77,7 @@ import app.ivan.core.nav.NavState
 import app.ivan.core.nav.SurfaceClass
 import app.ivan.location.LocationHub
 import app.ivan.location.NavService
+import app.ivan.location.ReplayControl
 import app.ivan.map.IvanMap
 import app.ivan.map.OverviewMap
 import app.ivan.module.StatusChip
@@ -211,7 +218,10 @@ internal fun MapOverlays(
             if (simulating) {
                 val context = LocalContext.current
                 val replaying by LocationHub.replayingRide.collectAsState()
-                Button(onClick = { NavService.stopSimulation(context) }) { Text(if (replaying) "Stop replay" else "Stop simulation") }
+                val control by LocationHub.replayControl.collectAsState()
+                val c = control
+                if (replaying && c != null) ReplayBar(c) { NavService.stopSimulation(context) }
+                else Button(onClick = { NavService.stopSimulation(context) }) { Text(if (replaying) "Stop replay" else "Stop simulation") }
             }
         }
     }
@@ -323,6 +333,52 @@ private fun Banner(text: String, action: String, color: Color = Color(0xF0D50000
         Button(onClick = onClick) { Text(action, maxLines = 1, softWrap = false) }
     }
 }
+
+/** A ride replay: time of the ride, slider to jump to another point, speed, stop. */
+@Composable
+private fun ReplayBar(control: ReplayControl, onStop: () -> Unit) {
+    val position by control.positionMs.collectAsState()
+    val duration = control.durationMs.coerceAtLeast(1L)
+    // While the thumb is dragged it shows the dragged point; the jump happens when it is let go
+    var dragged by remember(control) { mutableStateOf<Float?>(null) }
+    var speed by remember(control) { mutableStateOf(control.speed) }
+    val shownMs = dragged?.let { (it * duration).toLong() } ?: position
+    Surface(
+        // Wide: kept above the map's scale bar in the bottom right corner
+        Modifier.padding(bottom = SCALE_BAR_CLEARANCE).widthIn(max = 520.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = IvanColors.Night.copy(alpha = 0.94f),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    REPLAY_CLOCK.format(Instant.ofEpochMilli(control.clockAt(shownMs))),
+                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                    onClick = {
+                        speed = REPLAY_SPEEDS.firstOrNull { it > speed } ?: REPLAY_SPEEDS.first()
+                        control.speed = speed
+                    },
+                ) { Text("${speed.toInt()}×", maxLines = 1, softWrap = false) }
+                Button(onClick = onStop) { Text("Stop replay", maxLines = 1, softWrap = false) }
+            }
+            Slider(
+                value = dragged ?: (position.toFloat() / duration).coerceIn(0f, 1f),
+                onValueChange = { dragged = it },
+                onValueChangeFinished = { dragged?.let { control.seek((it * duration).toLong()) }; dragged = null },
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        }
+    }
+}
+
+private val REPLAY_SPEEDS = listOf(1.0, 5.0, 20.0)
+private val SCALE_BAR_CLEARANCE = 28.dp
+private val REPLAY_CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
 
 /** Round button of the menu bar; [highlighted] marks a paused state (follow mode off). */
 @Composable

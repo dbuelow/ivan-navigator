@@ -349,7 +349,7 @@ private fun MapStylePage(s: Settings, onReload: () -> Unit, onBack: () -> Unit) 
             Segments("Map size", listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f), s.mapScale, ::percent) { s.mapScale = it; onReload() }
             Segments("Label size", listOf(0.85f, 1.0f, 1.2f, 1.4f), s.labelScale, ::percent) { s.labelScale = it; onReload() }
             Segments("Night mode", NightMode.entries, s.nightMode, ::nightLabel, note = "Auto switches at sunset and sunrise") { s.nightMode = it }
-            Segments("Accent color", IvanAccent.entries, s.accent, { it.label }, note = "Menu, buttons and the cards on the map") { s.accent = it }
+            Segments("Accent color", IvanAccent.available, s.accent, { it.label }, note = "Menu, buttons and the cards on the map") { s.accent = it }
             Spacer(Modifier.size(6.dp))
         }
         val toggles = listOf<@Composable (Modifier) -> Unit>(

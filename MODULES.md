@@ -56,7 +56,9 @@ code now decides differently than on the road.
 
 To *watch* a logged ride, the Ride log page has a Replay button per file (1×/5×/20×): `ModuleHost.replay()` plays the
 fixes instead of GPS (marked simulated, not recorded or logged) and follows the logged tracks – found in the track list
-by fingerprint, or added from the log's copy. When it ends (or "Stop replay"), the track followed before returns. The core test `RideLogReplayTest` also prints a report for
+by fingerprint, or added from the log's copy. A bar on the map shows the ride's time of day; its slider jumps to any
+point (pauses shortened to 3 s; the track followed there is followed, the navigation starts afresh) and a button
+changes the speed. When it ends (or "Stop replay"), the track followed before returns. The core test `RideLogReplayTest` also prints a report for
 logs in `testdata/ridelogs` (gitignored – they contain positions).
 
 Modules never change the core's pages (Tracks, Maps, Map style, Cockpit). New places are added to

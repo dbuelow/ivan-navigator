@@ -71,7 +71,8 @@ internal fun RideLogPage(host: ModuleHost) {
         )
         SectionTitle("Replay")
         Hint("Plays a logged ride on the map instead of GPS, following the track that was followed then. " +
-            "Close the menu to watch; GPS returns when the ride ends or with Stop. Replays are not logged.")
+            "Close the menu to watch: the bar on the map jumps to any point of the ride and changes the speed. " +
+            "GPS returns when the ride ends or with Stop. Replays are not logged.")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Speed", style = MaterialTheme.typography.bodyLarge)
             for (s in SPEEDS) FilterChip(selected = speed == s, onClick = { speed = s; RideLogModule.replaySpeed = s }, label = { Text("$s×") })
