@@ -1,0 +1,123 @@
+package app.ivan.core.gpx
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class GpxParserTest {
+
+    private fun parse(xml: String) = GpxParser.parse(xml.trimIndent().byteInputStream(), "Test")
+
+    @Test
+    fun `parses tracks, segments, waypoints and metadata name`() {
+        val gpx = parse(
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="t" xmlns="http://www.topografix.com/GPX/1/1">
+              <metadata><name>TET Test</name></metadata>
+              <wpt lat="46.0" lon="14.0"><name>CAMPING_A</name><desc>nice</desc></wpt>
+              <trk><name>Day 1</name>
+                <trkseg>
+                  <trkpt lat="46.0" lon="14.0"><ele>300.5</ele><time>2026-01-01T00:00:00Z</time></trkpt>
+                  <trkpt lat="46.01" lon="14.0"/>
+                </trkseg>
+                <trkseg>
+                  <trkpt lat="46.0105" lon="14.0"/>
+                </trkseg>
+              </trk>
+              <trk><name>Day 1 Hard</name>
+                <trkseg><trkpt lat="46.0" lon="14.1"/><trkpt lat="46.1" lon="14.1"/></trkseg>
+              </trk>
+            </gpx>
+            """,
+        )
+        assertEquals("TET Test", gpx.name)
+        assertEquals(listOf("Day 1", "Day 1 Hard"), gpx.tracks.map { it.name })
+        // segments of a track are concatenated, tracks are not
+        assertEquals(3, gpx.tracks[0].points.size)
+        assertEquals(300.5, gpx.tracks[0].points[0].ele)
+        assertNull(gpx.tracks[0].points[1].ele)
+        assertEquals(1, gpx.waypoints.size)
+        assertEquals("CAMPING_A", gpx.waypoints[0].name)
+        assertEquals("nice", gpx.waypoints[0].description)
+    }
+
+    @Test
+    fun `track length uses cumulative distance`() {
+        val gpx = parse(
+            """
+            <gpx xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>
+              <trkpt lat="46.0" lon="14.0"/><trkpt lat="46.01" lon="14.0"/><trkpt lat="46.02" lon="14.0"/>
+            </trkseg></trk></gpx>
+            """,
+        )
+        val t = gpx.tracks.single()
+        assertEquals(2 * 1112.0, t.lengthMeters, 5.0) // 0.01° latitude ≈ 1112 m
+        assertEquals(0.0, t.cumulativeMeters[0])
+        assertEquals("Test 1", t.name) // fallback name
+    }
+
+    @Test
+    fun `routes are read as tracks and GPX 1_0 without namespace works`() {
+        val gpx = parse(
+            """
+            <gpx version="1.0"><name>Old</name>
+              <rte><name>R</name><rtept lat="1" lon="2"/><rtept lat="1.1" lon="2"/></rte>
+            </gpx>
+            """,
+        )
+        assertEquals("Old", gpx.name)
+        assertEquals("R", gpx.tracks.single().name)
+    }
+
+    @Test
+    fun `tracks with fewer than two points are skipped`() {
+        val gpx = parse("""<gpx><trk><trkseg><trkpt lat="1" lon="2"/></trkseg></trk><wpt lat="1" lon="2"/></gpx>""")
+        assertTrue(gpx.tracks.isEmpty())
+        assertEquals(1, gpx.waypoints.size)
+    }
+
+    @Test
+    fun `invalid input is rejected`() {
+        assertFailsWith<GpxParseException> { parse("not xml") }
+        assertFailsWith<GpxParseException> { parse("<gpx></gpx>") }
+        assertFailsWith<GpxParseException> { parse("""<gpx><wpt lat="95" lon="2"/></gpx>""") }
+        assertFailsWith<GpxParseException> { parse("""<gpx><wpt lon="2"/></gpx>""") }
+    }
+
+    /** Real files from testdata/gpx (not in the repo) – skipped if missing. */
+    @Test
+    fun `real TET and ACT files`() {
+        val dir = File(System.getProperty("ivan.testdata") ?: return, "gpx")
+        File(dir, "TETSLO.gpx").takeIf { it.exists() }?.let { f ->
+            val gpx = f.inputStream().buffered().use { GpxParser.parse(it) }
+            assertEquals(1, gpx.tracks.size)
+            assertEquals(9712, gpx.tracks[0].points.size)
+            assertEquals(386.4, gpx.tracks[0].lengthMeters / 1000, 0.5)
+            assertEquals(43, gpx.waypoints.size)
+        }
+        File(dir, "ACTHR.gpx").takeIf { it.exists() }?.let { f ->
+            val gpx = f.inputStream().buffered().use { GpxParser.parse(it) }
+            assertEquals(10, gpx.tracks.size)
+            assertEquals(1005.5, gpx.tracks.sumOf { it.lengthMeters } / 1000, 1.0) // sum of the stages without the gaps between them
+        }
+    }
+
+    @Test
+    fun `unnamed tracks get a made-up name that is marked as such`() {
+        val gpx = parse(
+            """
+            <gpx version="1.1" creator="t">
+              <trk><trkseg><trkpt lat="46.0" lon="14.0"/><trkpt lat="46.01" lon="14.0"/></trkseg></trk>
+              <trk><name>  </name><trkseg><trkpt lat="46.0" lon="14.1"/><trkpt lat="46.01" lon="14.1"/></trkseg></trk>
+              <trk><name>Day 3</name><trkseg><trkpt lat="46.0" lon="14.2"/><trkpt lat="46.01" lon="14.2"/></trkseg></trk>
+            </gpx>
+            """,
+        )
+        assertEquals(listOf("Test 1", "Test 2", "Day 3"), gpx.tracks.map { it.name })
+        assertEquals(listOf(false, false, true), gpx.tracks.map { it.hasOwnName })
+    }
+}

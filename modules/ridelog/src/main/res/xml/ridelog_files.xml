@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-files-path name="ridelog" path="ridelog/" />
+    <!-- Fallback when there is no external storage -->
+    <files-path name="ridelog_internal" path="ridelog/" />
+</paths>

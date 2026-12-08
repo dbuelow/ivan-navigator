@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ivan logo: north arrow with "N", sticker style (white outline) – traced as a vector -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="65dp"
+    android:height="100dp"
+    android:viewportWidth="300"
+    android:viewportHeight="462">
+    <group android:translateX="-160" android:translateY="-78">
+        <!-- sticker outline -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M306,231 L192,505 L306,447 L420,505 Z"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineJoin="round"
+            android:strokeWidth="36" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M269,97 H342 A16,16 0 0 1 358,113 V202 A16,16 0 0 1 342,218 H269 A16,16 0 0 1 253,202 V113 A16,16 0 0 1 269,97 Z" />
+        <!-- arrow: black, left half white -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M306,231 L192,505 L306,447 L420,505 Z"
+            android:strokeColor="#000000"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M305,258 L213,482 L305,435 Z" />
+        <!-- N -->
+        <path
+            android:fillColor="#000000"
+            android:pathData="M270,113 L284,113 L330,188 L330,113 L342,113 L342,207 L327,207 L282,133 L282,207 L270,207 Z" />
+    </group>
+</vector>

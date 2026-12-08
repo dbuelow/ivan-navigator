@@ -1,0 +1,45 @@
+package app.ivan.ridelog
+
+import app.ivan.core.nav.GpsFix
+import app.ivan.core.ridelog.JsonLine
+import app.ivan.module.ReplayStep
+import java.io.File
+
+/** Reads a ride log as replay steps: its fixes (with the time since the previous one) and track changes. */
+internal object RideLogSteps {
+
+    fun read(log: File): List<ReplayStep> {
+        val tracksDir = File(log.parentFile, "tracks")
+        val out = ArrayList<ReplayStep>()
+        var lastRx: Long? = null
+        log.useLines { lines ->
+            for (line in lines) {
+                // A line cut off by a crash or a foreign line is skipped
+                val r = runCatching { JsonLine.parse(line) }.getOrNull() ?: continue
+                when (r["type"]) {
+                    "track" -> {
+                        val fp = r["fp"] as? String
+                        out += ReplayStep.Follow(fp, fp?.let { File(tracksDir, "$it.gpx") }, r["rev"] == true)
+                    }
+                    "session" -> lastRx = null // other process/boot: the receive clock may have jumped
+                    "nav" -> {
+                        val lat = r.num("lat") ?: continue
+                        val lon = r.num("lon") ?: continue
+                        val t = r.long("t") ?: continue
+                        val rx = r.long("rx") ?: t
+                        val wait = lastRx?.let { (rx - it).coerceAtLeast(0L) } ?: 0L
+                        lastRx = rx
+                        out += ReplayStep.Fix(
+                            GpsFix(lat, lon, r.num("gpsSpd"), r.num("brg"), r.num("acc"), t, r["sim"] == true, r.num("alt"), rx),
+                            wait,
+                        )
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun Map<String, Any?>.num(k: String) = (this[k] as? Number)?.toDouble()
+    private fun Map<String, Any?>.long(k: String) = (this[k] as? Number)?.toLong()
+}

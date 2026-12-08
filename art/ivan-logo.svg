@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 78 300 462" width="300" height="462">
+  <!-- sticker: white outline around arrow and N -->
+  <path d="M306,231 L192,505 L306,447 L420,505 Z" fill="#fff" stroke="#fff" stroke-width="36" stroke-linejoin="round"/>
+  <rect x="253" y="97" width="105" height="121" rx="16" fill="#fff"/>
+  <!-- arrow: black, left half white -->
+  <path d="M306,231 L192,505 L306,447 L420,505 Z" fill="#000" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M305,258 L213,482 L305,435 Z" fill="#fff"/>
+  <!-- N -->
+  <path d="M270,113 L284,113 L330,188 L330,113 L342,113 L342,207 L327,207 L282,133 L282,207 L270,207 Z" fill="#000"/>
+</svg>

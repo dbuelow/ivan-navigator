@@ -1,0 +1,58 @@
+# Ivan – the navigator
+
+Off-road motorcycle navigation for Android: offline maps, GPX tracks to follow, large controls for gloves.
+No account, no cloud, no ads, no tracking, no sounds.
+
+<p>
+  <img src="docs/screenshots/map.jpg" width="270" alt="Map with the followed track, curve and navigation cards">
+  <img src="docs/screenshots/menu.jpg" width="270" alt="Menu with the followed track, its figures and quick switches">
+</p>
+
+## What it does
+
+- **Offline map** – [OpenAndroMaps](https://www.openandromaps.org) (Mapsforge format) with the Elevate theme: track
+  grades, contour lines, hillshading. Several maps at once (across borders). Download regions in the app or add
+  `*.map` files you already have.
+- **Follow a GPX track** (TET, ACT, your own): distance left, arrow back to the track when off it, wrong-direction
+  warning, next curve, gates, barriers and fords, the next fuel station, climb ahead, reverse direction, next stage of
+  a multi-day file. GPX and ZIP import, also via "share with Ivan".
+- **Built for riding** – track-up or north-up, auto-zoom by speed, night map, high contrast, dark "Ivan Night" look,
+  portrait and landscape (bike mount), screen stays on, GPS keeps running in the background, 1–10 Hz receivers.
+- **Optional modules**, all off by default: ride recording (GPX export), start with the device (hardwired navigation
+  tablets), ride log (debug). See [MODULES.md](MODULES.md).
+
+## Install
+
+Download the APK from [Releases](../../releases) and install it (Android 10 or newer; allow installing from this
+source). Ivan needs the location permission; notifications are used for the background GPS and downloads.
+
+## Build
+
+Requirements: JDK 17+, Android SDK (compileSdk 37).
+
+```sh
+./gradlew assembleDebug        # debug build (includes "Simulate ride")
+./gradlew test lint            # unit tests and lint
+./gradlew assembleRelease      # release build
+```
+
+The release build is signed only if `keystore/keystore.properties` exists (not in the repository):
+
+```properties
+storeFile=../keystore/your-release.jks
+storePassword=…
+keyAlias=…
+keyPassword=…
+```
+
+Project layout: `:core` (pure Kotlin: GPX, track matching, navigation), `:module-api`, `:app`, `:modules:*` –
+details in [MODULES.md](MODULES.md).
+
+## License
+
+Ivan is free software under the [GNU General Public License v3.0](LICENSE).
+
+It bundles third-party components with their own licenses – among them the Elevate map theme, which is licensed for
+**non-commercial use only**. See [THIRD_PARTY.md](THIRD_PARTY.md). Map data © OpenStreetMap contributors (ODbL).
+OpenAndroMaps is free and financed by donations – if you use its maps, consider
+[supporting it](https://www.openandromaps.org/en/donate).

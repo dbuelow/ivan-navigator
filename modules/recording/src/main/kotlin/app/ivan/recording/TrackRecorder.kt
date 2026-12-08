@@ -1,0 +1,184 @@
+package app.ivan.recording
+
+import android.content.Context
+import android.util.Log
+import app.ivan.core.distanceMeters
+import app.ivan.core.gpx.GpxRecording
+import app.ivan.core.gpx.RecordingFilter
+import app.ivan.core.nav.GpsFix
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+import java.io.Writer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.concurrent.thread
+import androidx.core.content.edit
+
+/**
+ * Records the ridden track as GPX into `files/recordings/`. Runs with every fix of the GPS service,
+ * so it continues with the screen off and in the background. Every point is written and flushed at
+ * once; a recording interrupted by a crash or an empty battery continues in the same file (new
+ * segment) at the next start, until the rider stops it.
+ *
+ * Threads: fixes, start and stop come from the main thread; continuing a recording at app start reads
+ * the file in the background. The UI never waits for that: the recording shows as running ("continuing")
+ * at once, and the lock is only held for short file writes.
+ */
+object TrackRecorder {
+    private const val TAG = "TrackRecorder"
+    private const val PREFS = "recording"
+    private const val KEY_FILE = "file"
+    private const val KEY_STARTED = "startedAt"
+    private const val LENGTHS = "recording_lengths"
+
+    /** [resuming]: an interrupted recording is being read back – distance not known yet. */
+    data class Stats(val file: File, val startedAtMs: Long, val distanceM: Double, val points: Int, val resuming: Boolean = false)
+
+    private val _stats = MutableStateFlow<Stats?>(null)
+    /** Current recording (null = not recording). Changes with every recorded point. */
+    val stats: StateFlow<Stats?> = _stats.asStateFlow()
+    private val _recording = MutableStateFlow(false)
+    /** Only on/off – for screens that don't need the numbers (no recomposition per point). */
+    val recording: StateFlow<Boolean> = _recording.asStateFlow()
+
+    /** Recorded positions for the map (breadcrumb). */
+    val path = RecordedPath()
+
+    /** Record simulated rides too (debug builds, for testing). */
+    var recordSimulated = false
+    private lateinit var appContext: Context
+    private var writer: Writer? = null
+    private var filter = RecordingFilter()
+    private val lock = Any()
+
+    fun dir(context: Context) = File(context.filesDir, "recordings").apply { mkdirs() }
+
+    /** Module switched on (also at every app start): continue a recording that was not stopped (crash, battery, Quit). */
+    fun init(context: Context) {
+        appContext = context.applicationContext
+        if (_recording.value) return
+        val name = prefs().getString(KEY_FILE, null) ?: return
+        val file = File(dir(appContext), name)
+        if (!file.exists()) { prefs().edit { clear() }; return }
+        val started = prefs().getLong(KEY_STARTED, file.lastModified())
+        // Shown as running right away; reading a long recording back takes a moment – in the background
+        _stats.value = Stats(file, started, 0.0, 0, resuming = true)
+        _recording.value = true
+        thread(name = "recording-resume") {
+            val segments = runCatching {
+                GpxRecording.repairTail(file)
+                file.bufferedReader().useLines { GpxRecording.readSegments(it) }
+            }.onFailure { Log.e(TAG, "cannot read recording $file", it) }.getOrDefault(emptyList())
+            synchronized(lock) {
+                // Stopped while it was being read? Then stop() has finished the file already
+                if (_stats.value?.file != file) return@thread
+                runCatching {
+                    filter = RecordingFilter().apply { resume(segments) }
+                    path.reset(segments)
+                    writer = file.appendingWriter().apply { if (segments.isNotEmpty()) { write(GpxRecording.SEGMENT_BREAK); flush() } }
+                    _stats.value = Stats(file, started, filter.distanceM, segments.sumOf { it.size })
+                }.onFailure { Log.e(TAG, "cannot continue recording $file", it) }
+            }
+        }
+    }
+
+    fun start() {
+        if (_recording.value) return // also while an interrupted one is being continued
+        synchronized(lock) {
+            val now = System.currentTimeMillis()
+            val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date(now))
+            val file = uniqueFile("Ride_$stamp")
+            val title = "Ride " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(now))
+            try {
+                writer = file.appendingWriter().apply { write(GpxRecording.header(title)); flush() }
+            } catch (e: Exception) {
+                Log.e(TAG, "cannot start recording", e); return
+            }
+            filter = RecordingFilter()
+            path.reset(emptyList())
+            prefs().edit { putString(KEY_FILE, file.name).putLong(KEY_STARTED, now) }
+            _stats.value = Stats(file, now, 0.0, 0)
+            _recording.value = true
+        }
+    }
+
+    /** Finishes the file (valid GPX). Returns it, or null if nothing was recorded (then it is deleted). */
+    fun stop(): File? = synchronized(lock) {
+        val s = _stats.value ?: return null
+        runCatching {
+            val w = writer
+            if (w != null) {
+                w.write(GpxRecording.FOOTER); w.close()
+            } else {
+                // Still being continued in the background: finish the file directly
+                GpxRecording.repairTail(s.file)
+                s.file.appendText(GpxRecording.FOOTER)
+            }
+        }.onFailure { Log.e(TAG, "closing recording", it) }
+        writer = null
+        prefs().edit { clear() }
+        _stats.value = null
+        _recording.value = false
+        path.reset(emptyList())
+        val points = if (s.resuming) s.file.bufferedReader().useLines { GpxRecording.readPoints(it) }.size else s.points
+        if (points < 2) { s.file.delete(); null } else s.file
+    }
+
+    /** Every fix of the GPS service. Simulated rides only with [recordSimulated]. */
+    fun onFix(fix: GpsFix) {
+        if (!_recording.value || (fix.simulated && !recordSimulated)) return
+        synchronized(lock) {
+            val w = writer ?: return // not started or still being continued
+            val newSegment = filter.startsSegment
+            if (!filter.accept(fix.lat, fix.lon, fix.accuracyM, fix.timeMillis)) return
+            try {
+                w.write(GpxRecording.point(fix.lat, fix.lon, fix.altitudeM, fix.timeMillis))
+                w.flush()
+            } catch (e: Exception) {
+                Log.e(TAG, "writing point", e); return
+            }
+            path.add(fix.lat, fix.lon, newSegment)
+            _stats.value = _stats.value?.let { it.copy(distanceM = filter.distanceM, points = it.points + 1) }
+        }
+    }
+
+    /** Finished recordings, newest first (the running one is not included). */
+    fun list(context: Context): List<File> {
+        val running = _stats.value?.file
+        return dir(context).listFiles { f -> f.isFile && f.name.endsWith(".gpx") && f != running }.orEmpty()
+            .sortedByDescending { it.lastModified() }
+    }
+
+    /**
+     * Length of a finished recording in meters (within segments). Remembered per file and modification
+     * time – reading long recordings again each time the menu opens takes seconds.
+     */
+    fun lengthM(context: Context, file: File): Double {
+        val cache = context.getSharedPreferences(LENGTHS, Context.MODE_PRIVATE)
+        val stamp = "${file.lastModified()}:${file.length()}"
+        cache.getString(file.name, null)?.split(';')?.takeIf { it.size == 2 && it[0] == stamp }?.let { return it[1].toDouble() }
+        val segments = file.bufferedReader().useLines { GpxRecording.readSegments(it) }
+        val m = segments.sumOf { s -> s.zipWithNext { a, b -> distanceMeters(a, b) }.sum() }
+        cache.edit { putString(file.name, "$stamp;$m") }
+        return m
+    }
+
+    fun delete(context: Context, file: File) {
+        file.delete()
+        context.getSharedPreferences(LENGTHS, Context.MODE_PRIVATE).edit { remove(file.name) }
+    }
+
+    private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun uniqueFile(base: String): File {
+        val d = dir(appContext)
+        var f = File(d, "$base.gpx"); var n = 2
+        while (f.exists()) f = File(d, "$base (${n++}).gpx")
+        return f
+    }
+
+    private fun File.appendingWriter(): Writer = java.io.FileOutputStream(this, true).bufferedWriter(Charsets.UTF_8)
+}

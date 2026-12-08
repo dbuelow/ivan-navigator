@@ -1,0 +1,21 @@
+plugins {
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
+}
+
+// Module "Start with the device": Ivan opens by itself after the device has started (hardwired navigation tablets).
+android {
+    namespace = "app.ivan.autostart"
+    compileSdk = 37
+    defaultConfig { minSdk = 29 }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation(project(":module-api"))
+    implementation(libs.activity.compose)
+}

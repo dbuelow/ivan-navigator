@@ -1,0 +1,113 @@
+package app.ivan.core.gpx
+
+import app.ivan.core.GeoPoint
+import app.ivan.core.destination
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class GpxRecordingTest {
+
+    private val start = GeoPoint(46.3055, 13.4171)
+
+    @Test
+    fun `written recording is valid GPX and can be read back unfinished`() {
+        val pts = (0 until 10).map { destination(start, 90.0, it * 20.0) }
+        val sb = StringBuilder(GpxRecording.header("Ride <3 & co"))
+        pts.take(5).forEachIndexed { i, p -> sb.append(GpxRecording.point(p.lat, p.lon, 500.0 + i, 1_764_770_000_000L + i * 1000L)) }
+        // Interrupted (crash) – continues in a new segment
+        assertFalse(GpxRecording.isFinished(sb.toString()))
+        assertEquals(5, GpxRecording.readPoints(sb.lineSequence()).size)
+        sb.append(GpxRecording.SEGMENT_BREAK)
+        pts.drop(5).forEach { p -> sb.append(GpxRecording.point(p.lat, p.lon, null, 1_764_770_100_000L)) }
+        sb.append(GpxRecording.FOOTER)
+        assertTrue(GpxRecording.isFinished(sb.toString()))
+
+        val gpx = GpxParser.parse(sb.toString().byteInputStream())
+        assertEquals("Ride <3 & co", gpx.tracks.single().name)
+        assertEquals("Ride <3 & co", gpx.name)
+        val t = gpx.tracks.single()
+        assertEquals(10, t.points.size)
+        assertEquals(pts[3].lat, t.points[3].lat, 1e-7)
+        assertEquals(503.0, t.points[3].ele!!, 1e-9)
+        assertEquals(180.0, t.lengthMeters, 0.5)
+        val back = GpxRecording.readPoints(sb.lineSequence())
+        assertEquals(10, back.size)
+        back.forEachIndexed { i, p -> assertEquals(pts[i].lat, p.lat, 1e-7); assertEquals(pts[i].lon, p.lon, 1e-7) }
+    }
+
+    @Test
+    fun `half written line is cut off before continuing`() {
+        val f = java.io.File.createTempFile("rec", ".gpx")
+        try {
+            f.writeText(GpxRecording.header("R") + GpxRecording.point(46.0, 14.0, 1.0, 0) + GpxRecording.point(46.001, 14.0, 1.0, 1000) +
+                "<trkpt lat=\"46.002\" lon=\"14.0\"><ele>1.0</el") // power loss mid-line
+            GpxRecording.repairTail(f)
+            f.appendText(GpxRecording.SEGMENT_BREAK + GpxRecording.point(46.0013, 14.0, 1.0, 2000) + GpxRecording.FOOTER)
+            val gpx = f.inputStream().use { GpxParser.parse(it) }
+            assertEquals(3, gpx.tracks.sumOf { it.points.size })
+            val segs = f.bufferedReader().useLines { GpxRecording.readSegments(it) }
+            assertEquals(listOf(2, 1), segs.map { it.size })
+            GpxRecording.repairTail(f) // complete file: unchanged
+            assertTrue(GpxRecording.isFinished(f.readText()))
+        } finally { f.delete() }
+    }
+
+    @Test
+    fun `geoid height from the built-in grid`() {
+        // Android's AltitudeConverter at Bovec: GPS 300.0 m → 252.2 m above sea level (geoid 47.8 m)
+        // Found by its absolute path from any class (the release build renames Geoid – review 6 tablet crash)
+        assertTrue(Thread.currentThread().contextClassLoader.getResource(app.ivan.core.Geoid.RESOURCE.removePrefix("/")) != null)
+        assertTrue(app.ivan.core.Geoid.available)
+        assertEquals(47.8, app.ivan.core.Geoid.heightM(46.3055, 13.4171), 1.0)
+        assertEquals(-104.4, app.ivan.core.Geoid.heightM(5.0, 78.0), 0.05)    // grid node south of India (Indian Ocean low)
+        assertTrue(app.ivan.core.Geoid.heightM(89.99, 179.99).isFinite())
+        assertTrue(app.ivan.core.Geoid.heightM(-90.0, -180.0).isFinite())
+    }
+
+    @Test
+    fun `filter ignores jitter and inaccurate fixes`() {
+        val f = RecordingFilter()
+        assertTrue(f.accept(start.lat, start.lon, 5.0))
+        // Standing: ±3 m jitter adds nothing
+        repeat(20) { k ->
+            val p = destination(start, k * 137.0 % 360, 3.0)
+            assertFalse(f.accept(p.lat, p.lon, 6.0))
+        }
+        assertEquals(0.0, f.distanceM)
+        // Inaccurate fix far away is dropped
+        val far = destination(start, 0.0, 200.0)
+        assertFalse(f.accept(far.lat, far.lon, 80.0))
+        // Riding: every 10 m counted
+        for (k in 1..10) {
+            val p = destination(start, 90.0, k * 10.0)
+            assertTrue(f.accept(p.lat, p.lon, 5.0))
+        }
+        assertEquals(100.0, f.distanceM, 0.5)
+
+        // Resume after restart: distance within segments, no distance across the gap
+        val g = RecordingFilter()
+        g.resume(listOf(listOf(start, destination(start, 90.0, 50.0)), listOf(destination(start, 0.0, 1000.0), destination(start, 0.0, 1030.0))))
+        assertEquals(80.0, g.distanceM, 0.5)
+        val elsewhere = destination(start, 180.0, 20_000.0)
+        assertTrue(g.accept(elsewhere.lat, elsewhere.lon, 5.0))
+        assertEquals(80.0, g.distanceM, 0.5)
+    }
+
+    @Test
+    fun `filter keeps about one point a second also from a 10 Hz receiver`() {
+        fun points(stepMs: Long): Int {
+            val f = RecordingFilter()
+            var n = 0
+            for (i in 0 until (60_000L / stepMs).toInt()) { // one minute at 50 km/h
+                val p = destination(start, 90.0, 14.0 * i * stepMs / 1000.0)
+                if (f.accept(p.lat, p.lon, 5.0, 1_000_000L + i * stepMs)) n++
+            }
+            return n
+        }
+        assertEquals(60, points(1000L)) // 1 Hz: every fix as before
+        // 10 Hz: one point every 0.9–1 s (900 ms leave room for the jitter of 1 Hz receivers)
+        assertTrue(points(100L) in 60..67, "10 Hz: ${points(100L)} points a minute")
+    }
+}

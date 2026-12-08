@@ -1,0 +1,12 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+# Maps and tracks are licensed/large – keep them out of the repo
+testdata
+*.map
+dist
+keystore/
+.emulator.log

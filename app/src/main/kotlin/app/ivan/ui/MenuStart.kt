@@ -1,0 +1,511 @@
+package app.ivan.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.ivan.core.nav.ObstacleKind
+import app.ivan.core.nav.SurfaceClass
+import app.ivan.gpx.GpxRepository
+import app.ivan.map.MapStorage
+import app.ivan.module.IvanModule
+import app.ivan.settings.NightMode
+import app.ivan.settings.Settings
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** What the map and terrain data say about the followed track (tiles on the start page). */
+class TrackSummary(
+    /** Shares (0–1) of the known surface, paved → trail; null without a map. */
+    val surface: List<Pair<SurfaceClass, Double>>?,
+    val upM: Double?,
+    val downM: Double?,
+    val maxM: Double?,
+    /** Elevation along the track in travel direction, a few dozen values for the small chart. */
+    val profile: List<Double>?,
+    val fuelCount: Int,
+    /** Gates, barriers and fords on the track; null without a map. */
+    val obstacles: Map<ObstacleKind, Int>?,
+)
+
+/** The start page: title, the followed track, its key figures, quick switches and the menu entries as tiles. */
+@Composable
+internal fun RootPage(
+    entries: List<GpxRepository.Entry>,
+    activeKey: String?,
+    activeReversed: Boolean,
+    tracks: TrackActions,
+    summary: TrackSummary?,
+    progress: TrackProgress?,
+    maps: List<MapStorage.MapEntry>,
+    settings: Settings,
+    hasCompass: Boolean,
+    modules: ModulesUi,
+    onPage: (MenuPage) -> Unit,
+    wide: Boolean,
+    stopped: StoppedTrack?,
+    onStopped: (StoppedTrack) -> Unit,
+) {
+    val active = remember(entries, activeKey) {
+        entries.firstNotNullOfOrNull { e -> e.gpx.tracks.indices.firstOrNull { e.trackKey(it) == activeKey }?.let { e to it } }
+    }
+    // What is going on: title, the followed track (or the undo of "Stop"), its figures, module cards
+    val status: @Composable () -> Unit = {
+        Header { onPage(MenuPage.ABOUT) }
+        when {
+            active != null -> {
+                val (entry, index) = active
+                HeroCard(entry, index, activeReversed, progress, compact = wide, onReverse = tracks.onReverse) {
+                    onStopped(StoppedTrack(entry.trackKey(index), activeReversed, displayName(entry, index)))
+                    tracks.onFollow(null)
+                }
+            }
+            stopped != null -> UndoCard(stopped) { tracks.onRestore(stopped.key, stopped.reversed) }
+            else -> NoTrackCard(entries.isEmpty()) { onPage(MenuPage.TRACKS) }
+        }
+        for (m in modules.enabled) m.MenuCard(modules.host)
+        if (active != null) FigureTiles(summary, progress)
+    }
+    // Where to go: quick switches and the menu entries
+    val places: @Composable () -> Unit = {
+        QuickSwitches(settings, hasCompass, narrow = wide)
+        val trackCount = entries.sumOf { it.gpx.tracks.size }
+        val tiles = listOf(
+            NavTile(IvanIcons.Route, "Tracks", if (entries.isEmpty()) "Import GPX or ZIP" else "${plural(entries.size, "file")} · ${plural(trackCount, "track")}", MenuPage.TRACKS),
+            NavTile(IvanIcons.Map, if (wide) "Maps" else "Maps & terrain", plural(maps.size, "map") + if (settings.demFolder != null) " · terrain" else "", MenuPage.MAPS),
+            NavTile(IvanIcons.Style, "Map style", "${percent(settings.mapScale)} · night ${nightLabel(settings.nightMode).lowercase()}", MenuPage.MAP_STYLE),
+            NavTile(IvanIcons.Cockpit, "Cockpit", cockpitSummary(settings), MenuPage.COCKPIT),
+        )
+        TileGrid(tiles) { t, m -> NavTileView(t, m) { onPage(t.page) } }
+        ModulesTile(modules) { onPage(MenuPage.MODULES) }
+    }
+    val gap = Arrangement.spacedBy(10.dp)
+    if (wide) {
+        // Landscape: what is going on (left) next to where to go (right)
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = gap) { status() }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp), verticalArrangement = gap) { places() }
+        }
+    } else {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) { status(); places() }
+    }
+}
+
+/** "Ivan – the navigator" with the ⓘ button; the whole line opens "About". */
+@Composable
+private fun Header(onAbout: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onAbout).padding(start = 2.dp, top = 2.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Ivan", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "– the navigator", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 8.dp, top = 4.dp),
+        )
+        RoundButton(IvanIcons.Info, "About Ivan", onAbout)
+    }
+}
+
+/** The followed track: name, how far along (large), progress bar, Reverse and Stop. */
+@Composable
+private fun HeroCard(
+    entry: GpxRepository.Entry,
+    index: Int,
+    reversed: Boolean,
+    progress: TrackProgress?,
+    compact: Boolean,
+    onReverse: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val track = entry.gpx.tracks[index]
+    val accent = accentColors
+    val white = Color.White
+    val soft = Color.White.copy(alpha = 0.72f)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+            .drawBehind {
+                drawRect(Brush.linearGradient(listOf(accent.heroTop, accent.heroBottom), Offset.Zero, Offset(size.width, size.height)))
+                drawRect(Brush.radialGradient(listOf(accent.accent.copy(alpha = 0.20f), Color.Transparent), Offset(size.width, 0f), size.width * 0.8f))
+            }
+            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(30.dp))
+            .padding(18.dp),
+    ) {
+        Pill(if (reversed) "Following · reversed" else "Following")
+        Text(
+            displayName(entry, index), style = MaterialTheme.typography.titleLarge, color = white,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp),
+        )
+        val details = listOfNotNull(
+            entry.title.takeIf { entry.gpx.tracks.size > 1 },
+            km(track.lengthMeters),
+            plural(entry.gpx.waypoints.size, "waypoint").takeIf { entry.gpx.waypoints.isNotEmpty() && entry.gpx.tracks.size == 1 },
+        ).joinToString(" · ")
+        Text(details, style = MaterialTheme.typography.bodyMedium, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+        val big = if (compact) 38.sp else 50.sp
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
+            if (progress != null) {
+                Text(kmNumber(progress.doneM), style = MapNumber, fontSize = big, color = white, modifier = Modifier.alignByBaseline())
+                Text(" km done", style = MaterialTheme.typography.titleSmall, color = soft, modifier = Modifier.alignByBaseline().weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(km(progress.remainingM), style = MaterialTheme.typography.titleLarge, color = white, maxLines = 1)
+                    val total = progress.doneM + progress.remainingM
+                    Text("to go · ${(progress.doneM / total.coerceAtLeast(1.0) * 100).roundToInt()} %", style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 1)
+                }
+            } else {
+                Text(kmNumber(track.lengthMeters), style = MapNumber, fontSize = big, color = white, modifier = Modifier.alignByBaseline())
+                Text(" km", style = MaterialTheme.typography.titleSmall, color = soft, modifier = Modifier.alignByBaseline().weight(1f))
+                Text("Waiting for the\nposition on the track", style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2)
+            }
+        }
+        progress?.let { ProgressBar((it.doneM / (it.doneM + it.remainingM).coerceAtLeast(1.0)).toFloat()) }
+        Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            HeroButton(IvanIcons.Swap, "Reverse", white, Modifier.weight(1f), onReverse)
+            HeroButton(IvanIcons.Stop, "Stop", IvanColors.Danger, Modifier.weight(1f), onStop)
+        }
+    }
+}
+
+/** Label in a pill with a glowing dot ("FOLLOWING"). */
+@Composable
+private fun Pill(text: String) {
+    Row(
+        Modifier.background(Color.White.copy(alpha = 0.10f), CircleShape).padding(horizontal = 11.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        Text(
+            text.uppercase(Locale.US), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, modifier = Modifier.padding(start = 7.dp),
+        )
+    }
+}
+
+@Composable
+private fun ProgressBar(fraction: Float) {
+    val accent = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+        val h = 10.dp.toPx(); val top = (size.height - h) / 2; val r = CornerRadius(h / 2)
+        val x = size.width * fraction.coerceIn(0f, 1f)
+        drawRoundRect(Color.White.copy(alpha = 0.12f), Offset(0f, top), Size(size.width, h), r)
+        if (x > 0f) drawRoundRect(
+            Brush.horizontalGradient(listOf(accent.copy(alpha = 0.5f), accent), 0f, x),
+            Offset(0f, top), Size(x.coerceAtLeast(h), h), r,
+        )
+        val knob = Offset(x.coerceIn(9.dp.toPx(), size.width - 9.dp.toPx()), size.height / 2)
+        drawCircle(accent.copy(alpha = 0.25f), 11.dp.toPx(), knob)
+        drawCircle(Color.White, 8.dp.toPx(), knob)
+    }
+}
+
+@Composable
+private fun HeroButton(icon: ImageVector, text: String, iconColor: Color, modifier: Modifier, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick, modifier = modifier.heightIn(min = 50.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color.White.copy(alpha = 0.13f), contentColor = Color.White),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = iconColor)
+        Spacer(Modifier.width(8.dp))
+        Text(text, maxLines = 1, style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** Shown for a few seconds after "Stop": follow the same track again. */
+@Composable
+private fun UndoCard(stopped: StoppedTrack, onUndo: () -> Unit) {
+    Tile(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Stopped following “${stopped.name}”", style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onUndo) { Text("Undo", fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+/** No track followed: the way to the track list. */
+@Composable
+private fun NoTrackCard(noTracks: Boolean, onTracks: () -> Unit) {
+    Tile(Modifier.fillMaxWidth(), onClick = onTracks) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconSquare(IvanIcons.Route)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text("No track followed", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (noTracks) "Import a GPX or ZIP file" else "Choose one under Tracks",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(IvanIcons.Open, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- figures of the followed track
+
+/** Surface, climb, fuel and obstacles of the followed track as tiles (what the map knows). */
+@Composable
+private fun FigureTiles(summary: TrackSummary?, progress: TrackProgress?) {
+    if (summary == null) {
+        Hint("Analysing the track …")
+        return
+    }
+    val tiles = buildList<@Composable (Modifier) -> Unit> {
+        summary.surface?.takeIf { it.isNotEmpty() }?.let { parts -> add { m -> SurfaceTile(parts, m) } }
+        if (summary.upM != null) add { m -> ClimbTile(summary, m) }
+        add { m -> FuelTile(summary.fuelCount, progress, m) }
+        summary.obstacles?.let { o -> add { m -> ObstacleTile(o, m) } }
+    }
+    TileGrid(tiles) { t, m -> t(m.heightIn(min = 104.dp)) }
+}
+
+@Composable
+private fun FigureLabel(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+@Composable
+private fun FigureValue(value: String, unit: String) {
+    Row(Modifier.padding(top = 6.dp)) {
+        Text(value, style = MapNumber, fontSize = 24.sp, modifier = Modifier.alignByBaseline())
+        Text(" $unit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+    }
+}
+
+@Composable
+private fun FigureNote(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+internal fun surfaceColor(c: SurfaceClass) = when (c) {
+    SurfaceClass.PAVED -> IvanColors.Paved
+    SurfaceClass.GRAVEL -> IvanColors.Gravel
+    SurfaceClass.UNPAVED -> IvanColors.Unpaved
+    SurfaceClass.TRAIL -> IvanColors.Trail
+    SurfaceClass.UNKNOWN -> Color.Gray
+}
+
+@Composable
+private fun SurfaceTile(parts: List<Pair<SurfaceClass, Double>>, modifier: Modifier) {
+    Tile(modifier) {
+        FigureLabel(IvanIcons.Layers, "Surface")
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(10.dp).clip(CircleShape), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            for ((c, share) in parts) Box(Modifier.weight(share.toFloat().coerceAtLeast(0.01f)).height(10.dp).background(surfaceColor(c)))
+        }
+        // Legend: the largest shares (the bar shows all)
+        Column(Modifier.padding(top = 8.dp)) {
+            for ((c, share) in parts.sortedByDescending { it.second }.take(3)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).background(surfaceColor(c), RoundedCornerShape(2.dp)))
+                    Text(
+                        "${c.name.lowercase()} ${(share * 100).roundToInt()} %", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClimbTile(s: TrackSummary, modifier: Modifier) {
+    Tile(modifier) {
+        FigureLabel(IvanIcons.Terrain, "Climb")
+        FigureValue("↑ ${s.upM!!.roundToInt()}", "m")
+        s.profile?.takeIf { it.size >= 3 }?.let { Sparkline(it) }
+        FigureNote(listOfNotNull(s.downM?.let { "↓ ${it.roundToInt()} m" }, s.maxM?.let { "top ${it.roundToInt()} m" }).joinToString(" · "))
+    }
+}
+
+@Composable
+private fun Sparkline(values: List<Double>) {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().height(24.dp).padding(top = 6.dp)) {
+        val min = values.min(); val span = (values.max() - min).coerceAtLeast(50.0)
+        val path = Path()
+        values.forEachIndexed { i, v ->
+            val x = size.width * i / (values.size - 1)
+            val y = (size.height - (v - min) / span * size.height).toFloat()
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, color, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun FuelTile(count: Int, progress: TrackProgress?, modifier: Modifier) {
+    Tile(modifier) {
+        val next = progress?.nextFuelM
+        FigureLabel(IvanIcons.Fuel, if (next != null) "Next fuel" else "Fuel")
+        if (next != null) {
+            FigureValue(kmNumber(next), "km")
+            FigureNote(progress.nextFuelName ?: plural(count, "station") + " near the track")
+        } else {
+            FigureValue("$count", if (count == 1) "station" else "stations")
+            FigureNote(if (count == 0) "None near the track" else "near the track")
+        }
+    }
+}
+
+@Composable
+private fun ObstacleTile(counts: Map<ObstacleKind, Int>, modifier: Modifier) {
+    Tile(modifier) {
+        FigureLabel(IvanIcons.Gate, "On the track")
+        fun name(k: ObstacleKind, n: Int) = when (k) {
+            ObstacleKind.GATE -> if (n == 1) "gate" else "gates"
+            ObstacleKind.BARRIER -> if (n == 1) "barrier" else "barriers"
+            ObstacleKind.FORD -> if (n == 1) "ford" else "fords"
+        }
+        val main = ObstacleKind.entries.firstOrNull { (counts[it] ?: 0) > 0 }
+        if (main == null) {
+            FigureValue("0", "obstacles")
+            FigureNote("No gates, barriers or fords on the map")
+        } else {
+            val n = counts[main] ?: 0
+            FigureValue("$n", name(main, n))
+            val rest = ObstacleKind.entries.filter { it != main }.joinToString(" · ") { "${counts[it] ?: 0} ${name(it, counts[it] ?: 0)}" }
+            FigureNote(rest)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- quick switches and entries
+
+/** The options changed while riding, one tap each: night map, auto-zoom, compass when standing, high contrast. */
+@Composable
+private fun QuickSwitches(s: Settings, hasCompass: Boolean, narrow: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val m = Modifier.weight(1f)
+        QuickSwitch(IvanIcons.Night, if (s.nightMode == NightMode.AUTO) (if (narrow) "Auto" else "Night auto") else "Night", s.nightMode != NightMode.OFF, m) {
+            // Off → on → auto (sunset/sunrise) → off
+            s.nightMode = when (s.nightMode) { NightMode.OFF -> NightMode.ON; NightMode.ON -> NightMode.AUTO; NightMode.AUTO -> NightMode.OFF }
+        }
+        QuickSwitch(IvanIcons.AutoZoom, if (narrow) "Zoom" else "Auto-zoom", s.autoZoom, m) { s.autoZoom = !s.autoZoom }
+        QuickSwitch(IvanIcons.Compass, "Compass", s.compassWhenStanding && hasCompass, m, enabled = hasCompass) { s.compassWhenStanding = !s.compassWhenStanding }
+        QuickSwitch(IvanIcons.Contrast, "Contrast", s.highContrast, m) { s.highContrast = !s.highContrast }
+    }
+}
+
+@Composable
+private fun QuickSwitch(icon: ImageVector, label: String, on: Boolean, modifier: Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    val fg = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+        on -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        checked = on, onCheckedChange = { onClick() }, enabled = enabled, modifier = modifier.height(76.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = if (on) accentColors.soft else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (on) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else tileBorder(),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, Modifier.size(24.dp), tint = fg)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+private class NavTile(val icon: ImageVector, val title: String, val subtitle: String, val page: MenuPage)
+
+@Composable
+private fun NavTileView(t: NavTile, modifier: Modifier, onClick: () -> Unit) {
+    Tile(modifier.heightIn(min = 116.dp), onClick = onClick) {
+        Row(Modifier.fillMaxWidth()) {
+            IconSquare(t.icon)
+            Spacer(Modifier.weight(1f))
+            Icon(IvanIcons.Open, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
+        Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** "Modules" across the full width; switched-on modules show their marker (e.g. "● REC"). */
+@Composable
+private fun ModulesTile(modules: ModulesUi, onClick: () -> Unit) {
+    Tile(Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconSquare(IvanIcons.Module)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text("Modules", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (modules.enabled.isEmpty()) "Extra features – all off" else "${modules.enabled.size} of ${modules.all.size} on",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                )
+            }
+            for (m in modules.enabled) key(m.id) { ModuleChip(m) }
+            Icon(IvanIcons.Open, null, Modifier.padding(start = 6.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ModuleChip(m: IvanModule) {
+    val chip by m.statusChip.collectAsState()
+    chip?.let { c ->
+        Text(
+            c.text, color = c.color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 6.dp).background(c.color.copy(alpha = 0.16f), CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** Kilometers as a large number: one decimal below 10 km. */
+internal fun kmNumber(m: Double): String = String.format(Locale.US, if (m < 10_000) "%.1f" else "%.0f", m / 1000)

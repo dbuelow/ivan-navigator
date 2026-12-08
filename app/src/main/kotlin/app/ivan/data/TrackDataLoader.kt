@@ -1,0 +1,114 @@
+package app.ivan.data
+
+import android.util.Log
+import app.ivan.core.gpx.Track
+import app.ivan.core.nav.ElevationProfile
+import app.ivan.core.nav.FuelStation
+import app.ivan.core.nav.MapNode
+import app.ivan.core.nav.MapWay
+import app.ivan.core.nav.TrackSurface
+import app.ivan.core.nav.simplifyIndices
+import org.mapsforge.core.model.Tile
+import org.mapsforge.core.util.MercatorProjection
+import org.mapsforge.map.layer.hills.DemFolder
+import org.mapsforge.map.datastore.MapDataStore
+import org.mapsforge.map.elevation.ElevationAPI
+import kotlin.math.cos
+import kotlin.math.floor
+
+/** Map- and terrain-derived data for one track (computed in the background, direction independent). */
+class TrackData(val track: Track, val fuel: List<FuelStation>, val surface: TrackSurface?, val elevation: ElevationProfile?)
+
+/**
+ * Reads what the offline map knows about the surroundings of a track: fuel stations, the ways the
+ * track runs on (surface) and gates/barriers/fords. Elevation comes from the GPX file or, if missing,
+ * from the elevation data folder (DEM, *.hgt).
+ */
+object TrackDataLoader {
+    private const val TAG = "TrackDataLoader"
+    private const val TILE_ZOOM: Byte = 14 // ≈ 2.4 km tiles at 45°
+    private const val TILE_SIZE = 256
+
+    /** Tags the surface/obstacle analysis needs – everything else is dropped to keep memory low. */
+    private val WAY_TAGS = setOf("highway", "surface", "tracktype", "ford")
+
+    /**
+     * Reads the corridor along [track]. [ensureActive] is called per tile so a cancelled load (the rider
+     * switched tracks) stops early instead of running to the end in parallel with the next one.
+     */
+    fun load(track: Track, store: MapDataStore, dem: DemFolder?, ensureActive: () -> Unit = {}): TrackData {
+        val t0 = System.currentTimeMillis()
+        val ways = ArrayList<MapWay>()
+        val nodes = ArrayList<MapNode>()
+        val fuel = ArrayList<FuelStation>()
+        val seenFuel = HashSet<Long>()
+        fun addFuel(lat: Double, lon: Double, name: String?) {
+            // ~100 m grid key: the same station from neighbouring tiles / as point and area counts once
+            val key = (lat * 1e3).toLong() * 1_000_003L + (lon * 1e3).toLong()
+            if (seenFuel.add(key)) fuel += FuelStation(lat, lon, name)
+        }
+        for (tile in tilesAlong(track)) {
+            ensureActive()
+            val result = runCatching { store.readMapData(tile) }.getOrNull() ?: continue
+            for (p in result.pois) {
+                val tags = p.tags.associate { it.key to it.value }
+                if (tags["amenity"] == "fuel") {
+                    addFuel(p.position.latitude, p.position.longitude, tags["name"])
+                } else if (tags.containsKey("barrier") || tags.containsKey("ford")) {
+                    nodes += MapNode(p.position.latitude, p.position.longitude, tags)
+                }
+            }
+            for (w in result.ways) {
+                // Fuel stations are often mapped as areas, not points
+                if (w.tags.any { it.key == "amenity" && it.value == "fuel" }) {
+                    w.latLongs.firstOrNull()?.takeIf { it.isNotEmpty() }?.let { ring ->
+                        addFuel(ring.sumOf { it.latitude } / ring.size, ring.sumOf { it.longitude } / ring.size, w.tags.firstOrNull { it.key == "name" }?.value)
+                    }
+                    continue
+                }
+                if (w.tags.none { it.key == "highway" || it.key == "ford" }) continue
+                val tags = w.tags.filter { it.key in WAY_TAGS }.associate { it.key to it.value }
+                for (part in w.latLongs) {
+                    if (part.size < 2) continue
+                    ways += MapWay(DoubleArray(part.size) { part[it].latitude }, DoubleArray(part.size) { part[it].longitude }, tags)
+                }
+            }
+        }
+        ensureActive()
+        val surface = runCatching { TrackSurface(track, ways, nodes) }.onFailure { Log.w(TAG, "surface failed", it) }.getOrNull()
+        val elevation = ElevationProfile.fromGpx(track) ?: dem?.let { demProfile(track, it) }
+        Log.i(TAG, "track data: ${fuel.size} fuel, ${ways.size} ways, ${nodes.size} nodes, elevation=${elevation != null} in ${System.currentTimeMillis() - t0} ms")
+        return TrackData(track, fuel, surface, elevation)
+    }
+
+    /** Zoom-14 tiles covering a corridor of about ±1 tile around the track. */
+    private fun tilesAlong(track: Track): List<Tile> {
+        val idx = simplifyIndices(track.points, 200.0)
+        val mapSize = MercatorProjection.getMapSize(TILE_ZOOM, TILE_SIZE)
+        val set = LinkedHashSet<Long>()
+        fun add(lat: Double, lon: Double) {
+            val tx = floor(MercatorProjection.longitudeToPixelX(lon, mapSize) / TILE_SIZE).toLong()
+            val ty = floor(MercatorProjection.latitudeToPixelY(lat, mapSize) / TILE_SIZE).toLong()
+            for (dx in -1L..1L) for (dy in -1L..1L) set += ((tx + dx) shl 32) or ((ty + dy) and 0xffffffffL)
+        }
+        // also intermediate points every ~1 km so long simplified segments are covered
+        for (j in 0 until idx.size - 1) {
+            val a = track.points[idx[j]]; val b = track.points[idx[j + 1]]
+            val km = kotlin.math.hypot((b.lat - a.lat) * 111.32, (b.lon - a.lon) * 111.32 * cos(Math.toRadians(a.lat)))
+            val steps = km.toInt().coerceAtLeast(1)
+            for (s in 0 until steps) add(a.lat + (b.lat - a.lat) * s / steps, a.lon + (b.lon - a.lon) * s / steps)
+        }
+        track.points.last().let { add(it.lat, it.lon) }
+        return set.map { Tile((it ushr 32).toInt(), (it and 0xffffffffL).toInt(), TILE_ZOOM, TILE_SIZE) }
+    }
+
+    private fun demProfile(track: Track, folder: DemFolder): ElevationProfile? = runCatching {
+        val api = ElevationAPI(folder)
+        val e = DoubleArray(track.points.size) { i ->
+            val p = track.points[i]
+            val v = api.getElevation(p.lat, p.lon)
+            if (ElevationAPI.isValid(v)) v else Double.NaN
+        }
+        ElevationProfile.of(track, e)
+    }.onFailure { Log.w(TAG, "DEM elevation failed", it) }.getOrNull()
+}
