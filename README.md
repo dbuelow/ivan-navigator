@@ -4,7 +4,7 @@ Off-road motorcycle navigation for Android: offline maps, GPX tracks to follow, 
 No account, no cloud, no ads, no tracking, no sounds.
 
 <p>
-  <img src="docs/screenshots/map.jpg" width="270" alt="Map with the followed track, curve and navigation cards">
+  <img src="docs/screenshots/map.jpg" width="270" alt="Map with the followed track, status line, curve and navigation cards">
   <img src="docs/screenshots/menu.jpg" width="270" alt="Menu with the followed track, its figures and quick switches">
 </p>
 
