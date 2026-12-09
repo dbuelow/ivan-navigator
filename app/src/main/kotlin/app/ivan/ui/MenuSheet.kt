@@ -417,16 +417,33 @@ private fun AboutPage(onBack: () -> Unit) {
         }
         Card {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Data & licenses", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Map data © OpenStreetMap contributors (ODbL), OpenAndroMaps · Map theme Elevate by Tobias Kühn (CC BY-NC-SA 4.0) · " +
-                        "Map engine Mapsforge (LGPL-3.0) · Font Inter (SIL Open Font License 1.1) · Elevation data: Mapzen Terrain Tiles on AWS (SRTM, EU-DEM, GMTED and others)",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text("Maps", style = MaterialTheme.typography.titleSmall)
+                AboutText(
+                    "Maps by OpenAndroMaps – free, made by volunteers and financed by donations. If you ride with them, " +
+                        "please support the project: openandromaps.org/en/donate",
+                )
+                AboutText(
+                    "Map theme Elevate by Tobias Kühn (openandromaps.org), included unmodified. Licensed CC BY-NC-SA 4.0 – " +
+                        "non-commercial use only: Ivan is free and is never sold.",
+                )
+                AboutText("Map data © OpenStreetMap contributors (ODbL).")
+            }
+        }
+        Card {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Other components", style = MaterialTheme.typography.titleSmall)
+                AboutText(
+                    "Map engine Mapsforge (LGPL-3.0) · Font Inter (SIL Open Font License 1.1) · Elevation data: " +
+                        "Mapzen Terrain Tiles on AWS (SRTM, EU-DEM, GMTED and others)",
                 )
             }
         }
     }
 }
+
+@Composable
+private fun AboutText(text: String) =
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 // ---------------------------------------------------------------- modules
 
