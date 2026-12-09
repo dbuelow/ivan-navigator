@@ -127,9 +127,8 @@ class DownloadUi(
     val catalog: CatalogState,
     /** Installed maps by catalog key (zip name without ".zip", e.g. "Slovenia") → date of the installed version. */
     val installed: Map<String, Long>,
-    /** Downloaded elevation tiles, e.g. "N46E013". */
-    val terrainTiles: Set<String>,
-    val terrainBytes: Long,
+    /** Downloaded elevation tiles (e.g. "N46E013") → bytes. */
+    val terrainSizes: Map<String, Long>,
     /** Partial map downloads (catalog key → bytes loaded) – e.g. after Ivan was closed by the system. */
     val partials: Map<String, Long>,
     val onDeletePartial: (String) -> Unit,
@@ -137,7 +136,11 @@ class DownloadUi(
     val onCancel: (String) -> Unit,
     val onClearFinished: () -> Unit,
     val onDeleteTerrain: () -> Unit,
+    /** Deletes these downloaded elevation tiles (e.g. the ones no map uses). */
+    val onDeleteTerrainTiles: (Set<String>) -> Unit,
 ) {
+    val terrainTiles: Set<String> get() = terrainSizes.keys
+    val terrainBytes: Long get() = terrainSizes.values.sum()
     fun job(id: String) = jobs.firstOrNull { it.id == id }
 }
 

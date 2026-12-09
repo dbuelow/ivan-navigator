@@ -74,7 +74,8 @@ internal fun rememberDownloadUi(storage: MapStorage, maps: List<MapStorage.MapEn
     // Reload once everything queued is done – not after each map (the list would jump under the finger)
     val anyActive = jobs.any { it.active }
     LaunchedEffect(installedCount, anyActive) { if (installedCount > installedAtStart && !anyActive) reload() }
-    val terrain by produceState(emptyMap<String, Long>(), installedCount) {
+    var terrainVersion by remember { mutableIntStateOf(0) }
+    val terrain by produceState(emptyMap<String, Long>(), installedCount, terrainVersion) {
         value = withContext(Dispatchers.IO) { Terrain.downloaded(context).mapValues { it.value.length() } }
     }
     // Partial downloads – refreshed whenever the job list changes (cancel/finish) or something was deleted
@@ -93,7 +94,7 @@ internal fun rememberDownloadUi(storage: MapStorage, maps: List<MapStorage.MapEn
     }
     return DownloadUi(
         jobs = jobs, catalog = catalog, installed = installedMaps,
-        terrainTiles = terrain.keys, terrainBytes = terrain.values.sum(),
+        terrainSizes = terrain,
         partials = partials,
         onDeletePartial = { key -> scope.launch { withContext(Dispatchers.IO) { DownloadService.deletePartial(context, key) }; partialsVersion++ } },
         onDownload = { DownloadService.enqueue(context, it) },
@@ -102,6 +103,14 @@ internal fun rememberDownloadUi(storage: MapStorage, maps: List<MapStorage.MapEn
         onDeleteTerrain = {
             scope.launch {
                 withContext(Dispatchers.IO) { Terrain.downloadDir(context).listFiles()?.forEach { it.delete() } }
+                terrainVersion++
+                reload()
+            }
+        },
+        onDeleteTerrainTiles = { names ->
+            scope.launch {
+                withContext(Dispatchers.IO) { Terrain.downloaded(context).filterKeys { it in names }.values.forEach { it.delete() } }
+                terrainVersion++
                 reload()
             }
         },

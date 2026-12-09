@@ -78,7 +78,9 @@ import app.ivan.R
 import app.ivan.core.gpx.BoundingBox
 import app.ivan.core.gpx.Track
 import app.ivan.gpx.GpxRepository
+import app.ivan.core.download.DemTiles
 import app.ivan.map.MapStorage
+import app.ivan.map.TerrainUsage
 import app.ivan.settings.NightMode
 import app.ivan.settings.Settings
 import kotlinx.coroutines.delay
@@ -313,9 +315,47 @@ private fun MapsPage(
                 }
                 TextButton(onClick = onPickDem) { Text("Choose") }
             }
+            if (settings.demFolder == null && downloads.terrainTiles.isNotEmpty()) TerrainByMap(maps, downloads)
         }
     }
 }
+
+/** Which map the downloaded elevation tiles belong to – and the ones no map uses any more (deletable). */
+@Composable
+private fun TerrainByMap(maps: List<MapStorage.MapEntry>, downloads: DownloadUi) {
+    val usage = remember(maps, downloads.terrainSizes) {
+        TerrainUsage(
+            maps.mapNotNull { m -> m.bounds?.let { b -> mapTitle(m) to DemTiles.tilesFor(b[0], b[1], b[2], b[3]) } },
+            downloads.terrainSizes,
+        )
+    }
+    val note = MaterialTheme.colorScheme.onSurfaceVariant
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+    Column(Modifier.padding(start = 54.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
+        for (u in usage.perMap) Row(Modifier.padding(vertical = 4.dp, horizontal = 0.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(u.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(
+                when (u.have) {
+                    0 -> "not downloaded"
+                    u.needed -> "${plural(u.have, "tile")} · ${mb(u.bytes)}"
+                    else -> "${u.have} of ${u.needed} tiles · ${mb(u.bytes)}"
+                },
+                style = MaterialTheme.typography.bodySmall, color = note, modifier = Modifier.padding(start = 8.dp, end = 8.dp),
+            )
+        }
+        if (usage.unused.isNotEmpty()) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Not used by any map", style = MaterialTheme.typography.bodyMedium)
+                Text("${plural(usage.unused.size, "tile")} · ${mb(usage.unused.values.sum())}", style = MaterialTheme.typography.bodySmall, color = note)
+            }
+            var confirm by remember { mutableStateOf(false) }
+            if (confirm) DangerButton("Delete") { confirm = false; downloads.onDeleteTerrainTiles(usage.unused.keys) }
+            else TextButton(onClick = { confirm = true }) { Text("Delete") }
+        }
+    }
+}
+
+private fun mapTitle(map: MapStorage.MapEntry) = map.name.removeSuffix(".map").removeSuffix("_oam.osm").replace('_', ' ')
 
 @Composable
 private fun MapRow(map: MapStorage.MapEntry, onRemove: (MapStorage.MapEntry) -> Unit, extra: @Composable () -> Unit = {}) {
@@ -324,7 +364,7 @@ private fun MapRow(map: MapStorage.MapEntry, onRemove: (MapStorage.MapEntry) -> 
         Icon(IvanIcons.Map, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(
-                map.name.removeSuffix(".map").removeSuffix("_oam.osm").replace('_', ' '),
+                mapTitle(map),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(String.format(Locale.US, "%.1f GB", map.sizeBytes / 1e9), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
