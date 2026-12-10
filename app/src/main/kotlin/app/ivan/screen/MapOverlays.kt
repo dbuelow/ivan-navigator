@@ -55,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -341,7 +342,7 @@ private fun ReplayBar(control: ReplayControl, onStop: () -> Unit) {
     val duration = control.durationMs.coerceAtLeast(1L)
     // While the thumb is dragged it shows the dragged point; the jump happens when it is let go
     var dragged by remember(control) { mutableStateOf<Float?>(null) }
-    var speed by remember(control) { mutableStateOf(control.speed) }
+    var speed by remember(control) { mutableDoubleStateOf(control.speed) }
     val shownMs = dragged?.let { (it * duration).toLong() } ?: position
     Surface(
         // Wide: kept above the map's scale bar in the bottom right corner
