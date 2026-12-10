@@ -98,6 +98,48 @@ class RecordingTest {
     }
 
     @Test
+    fun `a damaged interrupted recording continues, and stopping it while it is read back does not throw`() {
+        val ctx = Ctx(tmp)
+        val dir = TrackRecorder.dir(ctx)
+        val file = File(dir, "Ride_y.gpx").apply {
+            writeText(GpxRecording.header("Ride") + GpxRecording.point(46.0, 14.0, null, 0L) +
+                "<trkpt lat=\"46.1.2\" lon=\"14.0\"><time>x</time></trkpt>\n" + GpxRecording.point(46.001, 14.0, null, 1000L))
+        }
+        val prefs = ctx.getSharedPreferences("recording", 0)
+        prefs.edit().putString("file", file.name).putLong("startedAt", 5L).apply()
+        TrackRecorder.init(ctx)
+        waitResumed()
+        assertEquals(2, TrackRecorder.stats.value!!.points, "the damaged line is skipped")
+        assertNotNull(TrackRecorder.stop())
+        // Stopped right away, while the file is still being read back
+        file.writeText(GpxRecording.header("Ride") + GpxRecording.point(46.0, 14.0, null, 0L) +
+            "<trkpt lat=\"46.1.2\" lon=\"14.0\">\n" + GpxRecording.point(46.001, 14.0, null, 1000L))
+        prefs.edit().putString("file", file.name).putLong("startedAt", 5L).apply()
+        TrackRecorder.init(ctx)
+        assertEquals(file, TrackRecorder.stop(), "kept, finished with the footer")
+        assertTrue(GpxRecording.isFinished(file.readText()))
+        assertFalse(TrackRecorder.recording.value)
+    }
+
+    @Test
+    fun `lengths of finished recordings are remembered per file version and forgotten on delete`() {
+        val ctx = Ctx(tmp)
+        val file = File(TrackRecorder.dir(ctx), "Ride_z.gpx").apply {
+            writeText(GpxRecording.header("Ride") + (0 until 3).joinToString("") { GpxRecording.point(46.0 + it * 0.001, 14.0, null, 1000L * it) } + GpxRecording.FOOTER)
+        }
+        val m = TrackRecorder.lengthM(ctx, file)
+        assertEquals(222.6, m, 1.0)
+        val cache = ctx.getSharedPreferences("recording_lengths", 0)
+        assertTrue(cache.getString(file.name, null)!!.endsWith(";$m"))
+        // The cached value is used while the file is unchanged
+        cache.edit().putString(file.name, "${file.lastModified()}:${file.length()};1234.0").apply()
+        assertEquals(1234.0, TrackRecorder.lengthM(ctx, file))
+        assertTrue(TrackRecorder.list(ctx).contains(file))
+        TrackRecorder.delete(ctx, file)
+        assertFalse(file.exists()); assertNull(cache.getString(file.name, null))
+    }
+
+    @Test
     fun `an interrupted recording continues in a new segment`() {
         val ctx = Ctx(tmp)
         // State after a crash: the file has a header and points, but no footer

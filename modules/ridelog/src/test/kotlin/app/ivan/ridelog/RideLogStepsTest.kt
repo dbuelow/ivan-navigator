@@ -41,4 +41,23 @@ class RideLogStepsTest {
         assertEquals(0, (steps[4] as ReplayStep.Fix).waitMs, "the clock never runs backwards")
         assertNull((steps[5] as ReplayStep.Follow).fingerprint)
     }
+
+    @Test
+    fun `impossible values of an edited log are cleaned like GPS, impossible positions dropped`() {
+        val log = File(tmp, "ride-log_2026-12-09.jsonl")
+        log.writeText(
+            """
+            {"type":"nav","t":1000,"rx":100,"lat":46.1,"lon":14.2,"gpsSpd":1e309,"brg":-1e309,"acc":-4,"alt":1e400}
+            {"type":"nav","t":2000,"rx":1100,"lat":95.0,"lon":14.2}
+            {"type":"nav","t":3000,"rx":2100,"lat":46.2,"lon":-1e309}
+            {"type":"nav","t":4000,"rx":3100,"lat":46.3,"lon":14.3,"gpsSpd":8,"brg":450}
+            """.trimIndent(),
+        )
+        val fixes = RideLogSteps.read(log).map { assertIs<ReplayStep.Fix>(it) }
+        assertEquals(2, fixes.size)
+        val f = fixes[0].fix
+        assertNull(f.speedMps); assertNull(f.bearingDeg); assertNull(f.accuracyM); assertNull(f.altitudeM)
+        assertEquals(90.0, fixes[1].fix.bearingDeg)
+        assertEquals(3000, fixes[1].waitMs, "the gap counts from the last kept fix")
+    }
 }

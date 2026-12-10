@@ -19,6 +19,7 @@ class AutoZoom(private val hysteresisKmh: Double = 5.0) {
         private set
 
     fun update(speedKmh: Double): Int {
+        if (!speedKmh.isFinite()) return zoom // no band fits – keep the zoom (fixes are cleaned before, see GpsFix.sanitized)
         val target = bands.first { speedKmh < it.maxKmh }.zoom
         if (target == zoom) return zoom
         val idx = bands.indexOfFirst { it.zoom == zoom }

@@ -3,6 +3,7 @@ package app.ivan.modules
 import android.Manifest
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -44,35 +45,45 @@ import androidx.core.content.edit
  * default). The core only talks to modules through here: GPS fixes, map overlays, status markers,
  * notification text, background GPS. A failing module is logged – it never stops navigation.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
-object Modules {
-    private const val TAG = "Modules"
-
-    /** All modules, in the order of the module list. */
-    val all: List<IvanModule> = listOf(RecordingModule, AutostartModule, RideLogModule)
-
-    private val _enabled = MutableStateFlow<List<IvanModule>>(emptyList())
-    /** Switched-on modules (in [all] order). */
-    val enabled: StateFlow<List<IvanModule>> = _enabled.asStateFlow()
-
+object Modules : ModuleRegistry(listOf(RecordingModule, AutostartModule, RideLogModule)) {
     lateinit var host: AppHost
         private set
 
     /** At app start: switch on what was on. */
     fun init(app: Application) {
         host = AppHost(app)
-        val prefs = prefs(app)
+        start(app.getSharedPreferences("modules", Context.MODE_PRIVATE), host)
+    }
+}
+
+/** Which of [all] are switched on (stored in [prefs]) and the calls to them – [Modules] in the app, own instances in tests. */
+@OptIn(ExperimentalCoroutinesApi::class)
+open class ModuleRegistry(
+    /** All modules, in the order of the module list. */
+    val all: List<IvanModule>,
+) {
+    private lateinit var prefs: SharedPreferences
+    private lateinit var moduleHost: ModuleHost
+
+    private val _enabled = MutableStateFlow<List<IvanModule>>(emptyList())
+    /** Switched-on modules (in [all] order). */
+    val enabled: StateFlow<List<IvanModule>> = _enabled.asStateFlow()
+
+    /** Switch on what was on. */
+    fun start(prefs: SharedPreferences, host: ModuleHost) {
+        this.prefs = prefs
+        moduleHost = host
         _enabled.value = all.filter { prefs.getBoolean(it.id, false) }
         for (m in _enabled.value) guarded(m, "enable") { m.onEnable(host) }
     }
 
     fun setEnabled(module: IvanModule, on: Boolean) {
         if (on == (module in _enabled.value)) return
-        prefs(host.context).edit { putBoolean(module.id, on) }
+        prefs.edit { putBoolean(module.id, on) }
         if (on) {
             synchronized(this) {
                 _enabled.value = all.filter { it === module || it in _enabled.value }
-                guarded(module, "enable") { module.onEnable(host) }
+                guarded(module, "enable") { module.onEnable(moduleHost) }
                 val (track, reversed) = followed
                 guarded(module, "onTrack") { module.onTrack(track, reversed) }
             }
@@ -80,7 +91,7 @@ object Modules {
             guarded(module, "disable") { module.onDisable() }
             _enabled.value = _enabled.value - module
         }
-        host.redrawMap()
+        moduleHost.redrawMap()
     }
 
     fun byId(id: String?): IvanModule? = all.firstOrNull { it.id == id }
@@ -129,7 +140,9 @@ object Modules {
         try { block() } catch (e: Exception) { Log.e(TAG, "module ${m.id}: $what failed", e) }
     }
 
-    private fun prefs(c: Context) = c.getSharedPreferences("modules", Context.MODE_PRIVATE)
+    private companion object {
+        const val TAG = "Modules"
+    }
 }
 
 /** What Ivan offers the modules. */

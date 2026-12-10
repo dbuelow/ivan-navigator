@@ -52,6 +52,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 
 /** A finished ride recording in the list. */
 private class RecordingFile(val file: File, val lengthM: Double, val modifiedMs: Long) {
@@ -192,5 +193,5 @@ private fun RecordingRow(r: RecordingFile, actions: RowActions) {
 
 private fun duration(ms: Long): String {
     val min = (ms / 60_000).coerceAtLeast(0)
-    return "%d:%02d h".format(min / 60, min % 60)
+    return "%d:%02d h".format(Locale.US, min / 60, min % 60)
 }

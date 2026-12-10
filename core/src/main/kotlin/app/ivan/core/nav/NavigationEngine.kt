@@ -5,6 +5,7 @@ import app.ivan.core.angleDiff
 import app.ivan.core.bearingDegrees
 import app.ivan.core.destination
 import app.ivan.core.distanceMeters
+import app.ivan.core.normalizeDegrees
 import app.ivan.core.gpx.Track
 import app.ivan.core.gpx.Waypoint
 import kotlin.math.abs
@@ -21,7 +22,23 @@ data class GpsFix(
     val altitudeM: Double? = null,
     /** Monotonic receive time (e.g. SystemClock.elapsedRealtime) – independent of GPS/device clock. */
     val receivedAtMs: Long = timeMillis,
-)
+) {
+    /**
+     * The fix with impossible values removed – everything that enters Ivan goes through here (GPS, ride logs):
+     * a speed, bearing, accuracy or altitude that is not finite (or a negative speed/accuracy) becomes unknown;
+     * a position that is not finite or outside ±90°/±180° makes the whole fix unusable (null). Mock-location apps
+     * and faulty GNSS drivers do deliver such values.
+     */
+    fun sanitized(): GpsFix? {
+        if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+        val s = speedMps?.takeIf { it.isFinite() && it >= 0.0 }
+        val b = bearingDeg?.takeIf { it.isFinite() }?.let(::normalizeDegrees)
+        val a = accuracyM?.takeIf { it.isFinite() && it >= 0.0 }
+        val alt = altitudeM?.takeIf { it.isFinite() }
+        return if (s == speedMps && b == bearingDeg && a == accuracyM && alt == altitudeM) this
+        else copy(speedMps = s, bearingDeg = b, accuracyM = a, altitudeM = alt)
+    }
+}
 
 /** Where and how to draw the own position. */
 data class DisplayPose(val lat: Double, val lon: Double, val headingDeg: Double?)
@@ -164,7 +181,12 @@ class NavigationEngine {
         extras.elevation?.let { elevation = it }
     }
 
-    fun update(fix: GpsFix): NavState {
+    /**
+     * The navigation result for the next fix. Impossible speed/bearing/accuracy values are ignored here as well
+     * ([GpsFix.sanitized]); sources drop fixes with an unusable position before (this throws for them).
+     */
+    fun update(input: GpsFix): NavState {
+        val fix = requireNotNull(input.sanitized()) { "unusable position" }
         val now = fix.receivedAtMs
         val dt = lastFixTime?.let { (now - it) / 1000.0 }?.takeIf { it > 0 } ?: 1.0
         lastFixTime = now

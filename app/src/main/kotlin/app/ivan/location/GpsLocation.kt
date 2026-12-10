@@ -22,7 +22,8 @@ class GpsLocation(context: Context) {
         // Full implementation: before Android 11 the other methods are abstract (a lambda would crash
         // with AbstractMethodError on the first status change)
         val l = object : LocationListener {
-            override fun onLocationChanged(location: Location) = onFix(location.toFix())
+            // Impossible values (NaN speed from mock-location apps …) are cleaned, an unusable position dropped
+            override fun onLocationChanged(location: Location) { location.toFix().sanitized()?.let(onFix) }
             @Deprecated("Deprecated in Android 10") override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
             override fun onProviderEnabled(provider: String) = Unit
             override fun onProviderDisabled(provider: String) = Unit

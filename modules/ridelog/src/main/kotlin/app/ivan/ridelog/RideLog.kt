@@ -187,6 +187,9 @@ internal object RideLog {
         old.delete()
     }
 
+    /** Waits until everything handed to the log thread is written (tests). */
+    internal fun awaitWritten() { io.submit {}.get() }
+
     /** Log files, newest first. */
     fun list(context: Context): List<File> =
         dir(context).listFiles { f -> f.isFile && f.name.endsWith(".jsonl") }.orEmpty().sortedByDescending { it.name }

@@ -42,6 +42,20 @@ class DownloadCatalogTest {
     }
 
     @Test
+    fun `elevation tile names use ASCII digits whatever the device language`() {
+        val old = java.util.Locale.getDefault()
+        try {
+            for (tag in listOf("ar-EG", "fa", "mr", "bn", "ne")) {
+                java.util.Locale.setDefault(java.util.Locale.forLanguageTag(tag))
+                assertEquals("N46E013", DemTiles.nameFor(46.3055, 13.4171), tag)
+                assertEquals("${DemTiles.BASE_URL}N46/N46E013.hgt.gz", DemTiles.url(DemTiles.tilesFor(46.1, 13.1, 46.2, 13.2).single()), tag)
+            }
+        } finally {
+            java.util.Locale.setDefault(old)
+        }
+    }
+
+    @Test
     fun `elevation tile names and coverage`() {
         assertEquals("N46E013", DemTiles.nameFor(46.3055, 13.4171))
         assertEquals("S34W071", DemTiles.nameFor(-33.45, -70.66))

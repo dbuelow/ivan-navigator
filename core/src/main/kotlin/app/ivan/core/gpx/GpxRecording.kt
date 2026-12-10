@@ -40,7 +40,11 @@ object GpxRecording {
         val segments = mutableListOf<MutableList<GeoPoint>>(mutableListOf())
         for (l in lines) {
             if (l.startsWith("</trkseg><trkseg>")) { if (segments.last().isNotEmpty()) segments.add(mutableListOf()); continue }
-            POINT.find(l)?.let { segments.last() += GeoPoint(it.groupValues[1].toDouble(), it.groupValues[2].toDouble()) }
+            // A damaged line ("46.1.2", out of range) is skipped – the rest of the recording stays readable
+            val m = POINT.find(l) ?: continue
+            val lat = m.groupValues[1].toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: continue
+            val lon = m.groupValues[2].toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: continue
+            segments.last() += GeoPoint(lat, lon)
         }
         return segments.filter { it.isNotEmpty() }
     }

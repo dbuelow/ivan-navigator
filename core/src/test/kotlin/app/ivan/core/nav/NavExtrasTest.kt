@@ -117,6 +117,23 @@ class NavExtrasTest {
     }
 
     @Test
+    fun `a long map way segment is indexed along its line, cheaply and completely`() {
+        // 2-point way along the whole track (3 km in one segment): every sample finds it
+        val t = buildTrack(0.0 to 3000.0, step = 20.0)
+        val a = destination(t.points.first().toGeoPoint(), 90.0, 4.0); val b = destination(t.points.last().toGeoPoint(), 90.0, 4.0)
+        val s = TrackSurface(t, listOf(MapWay(doubleArrayOf(a.lat, b.lat), doubleArrayOf(a.lon, b.lon), mapOf("highway" to "track", "tracktype" to "grade2"))), emptyList())
+        assertEquals(3.0, s.summaryKm[SurfaceClass.GRAVEL]!!, 0.03)
+        // A 4° diagonal segment (damaged map): indexed in well under a second (bounding box: out of memory)
+        val diag = Track("d", (0..200).map { TrackPoint(46.0 + it * 1e-4, 14.0 + it * 1e-4) })
+        val long = MapWay(doubleArrayOf(44.0, 48.0), doubleArrayOf(12.0, 16.0), mapOf("highway" to "track", "tracktype" to "grade3"))
+        val t0 = System.nanoTime()
+        val d = TrackSurface(diag, listOf(long), emptyList())
+        assertTrue((System.nanoTime() - t0) / 1e6 < 1000, "built in ${(System.nanoTime() - t0) / 1e6} ms")
+        assertEquals(SurfaceClass.UNPAVED, d.surfaceAt(1000.0))
+        assertEquals(0.0, d.summaryKm[SurfaceClass.UNKNOWN]!!, 0.03)
+    }
+
+    @Test
     fun `surface classes and obstacles along the track`() {
         val t = buildTrack(0.0 to 3000.0, step = 20.0)
         val ways = listOf(

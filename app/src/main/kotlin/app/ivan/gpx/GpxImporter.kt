@@ -9,6 +9,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
@@ -120,7 +121,7 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
             val md = MessageDigest.getInstance("SHA-256")
             val buf = ByteArray(64 * 1024)
             while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
-            md.digest().joinToString("") { "%02x".format(it) }
+            md.digest().joinToString("") { "%02x".format(Locale.ROOT, it) }
         }
     }
 }

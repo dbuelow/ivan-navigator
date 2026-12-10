@@ -1,5 +1,6 @@
 package app.ivan.core.download
 
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 
@@ -16,7 +17,8 @@ object DemTiles {
     /** Name of the tile containing the point, e.g. N46E013, S34W071. */
     fun nameFor(lat: Double, lon: Double): String {
         val la = floor(lat).toInt(); val lo = floor(lon).toInt()
-        return (if (la >= 0) "N" else "S") + "%02d".format(abs(la)) + (if (lo >= 0) "E" else "W") + "%03d".format(abs(lo))
+        // Locale.ROOT: with e.g. Arabic as device language "%02d" would write Arabic-Indic digits
+        return (if (la >= 0) "N" else "S") + "%02d".format(Locale.ROOT, abs(la)) + (if (lo >= 0) "E" else "W") + "%03d".format(Locale.ROOT, abs(lo))
     }
 
     /** All tiles touching the bounding box (SRTM covers 60°S..60°N; beyond that nothing is returned). */

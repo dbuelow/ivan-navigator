@@ -75,13 +75,14 @@ class RideLogReplay(private val tracks: Map<String, Track>) {
                 "nav" -> {
                     val lat = rec.num("lat"); val lon = rec.num("lon"); val t = rec.long("t")
                     if (lat == null || lon == null || t == null) { report.broken++; continue }
-                    report.fixes++
                     val fix = GpsFix(
                         lat = lat, lon = lon,
                         speedMps = rec.num("gpsSpd"), bearingDeg = rec.num("brg"), accuracyM = rec.num("acc"),
                         timeMillis = t, simulated = rec["sim"] == true,
                         altitudeM = rec.num("alt"), receivedAtMs = rec.long("rx") ?: t,
-                    )
+                    ).sanitized()
+                    if (fix == null) { report.broken++; continue } // cleaned like GPS: an impossible position is dropped
+                    report.fixes++
                     val state = engine.update(fix)
                     if (!trackKnown) { report.withoutTrack++; continue }
                     if (warmUp < WARM_UP) { warmUp++; report.warmUp++; continue }

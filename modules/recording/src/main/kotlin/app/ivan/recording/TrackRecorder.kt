@@ -123,7 +123,8 @@ object TrackRecorder {
         _stats.value = null
         _recording.value = false
         path.reset(emptyList())
-        val points = if (s.resuming) s.file.bufferedReader().useLines { GpxRecording.readPoints(it) }.size else s.points
+        // Still being continued: count what the file holds (unreadable → keep the file rather than lose a ride)
+        val points = if (s.resuming) runCatching { s.file.bufferedReader().useLines { GpxRecording.readPoints(it) }.size }.getOrDefault(2) else s.points
         if (points < 2) { s.file.delete(); null } else s.file
     }
 

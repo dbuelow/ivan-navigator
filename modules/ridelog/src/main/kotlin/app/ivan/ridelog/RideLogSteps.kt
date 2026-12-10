@@ -27,12 +27,12 @@ internal object RideLogSteps {
                         val lon = r.num("lon") ?: continue
                         val t = r.long("t") ?: continue
                         val rx = r.long("rx") ?: t
+                        // An edited or foreign log can hold impossible values (1e309, latitude 95): cleaned like GPS
+                        val fix = GpsFix(lat, lon, r.num("gpsSpd"), r.num("brg"), r.num("acc"), t, r["sim"] == true, r.num("alt"), rx)
+                            .sanitized() ?: continue
                         val wait = lastRx?.let { (rx - it).coerceAtLeast(0L) } ?: 0L
                         lastRx = rx
-                        out += ReplayStep.Fix(
-                            GpsFix(lat, lon, r.num("gpsSpd"), r.num("brg"), r.num("acc"), t, r["sim"] == true, r.num("alt"), rx),
-                            wait,
-                        )
+                        out += ReplayStep.Fix(fix, wait)
                     }
                 }
             }

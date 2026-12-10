@@ -38,6 +38,19 @@ class GpxRecordingTest {
     }
 
     @Test
+    fun `a damaged point line is skipped, the rest stays readable`() {
+        val lines = sequenceOf(
+            GpxRecording.header("Ride"),
+            GpxRecording.point(46.0, 14.0, null, 0L),
+            "<trkpt lat=\"46.1.2\" lon=\"14.0\"><time>x</time></trkpt>",
+            "<trkpt lat=\"95.0\" lon=\"14.0\"><time>x</time></trkpt>",
+            "<trkpt lat=\"46.0\" lon=\"-.\"><time>x</time></trkpt>",
+            GpxRecording.point(46.001, 14.0, null, 1000L),
+        ).flatMap { it.lineSequence() }
+        assertEquals(listOf(GeoPoint(46.0, 14.0), GeoPoint(46.001, 14.0)), GpxRecording.readPoints(lines))
+    }
+
+    @Test
     fun `half written line is cut off before continuing`() {
         val f = java.io.File.createTempFile("rec", ".gpx")
         try {

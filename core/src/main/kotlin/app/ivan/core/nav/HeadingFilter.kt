@@ -18,7 +18,7 @@ class HeadingFilter(
 
     /** @param dtSeconds time since the previous fix (gaps count as one second) */
     fun update(bearingDeg: Double?, speedMps: Double?, dtSeconds: Double = 1.0): Double? {
-        if (bearingDeg == null || speedMps == null || speedMps < minSpeedMps) return heading
+        if (bearingDeg == null || speedMps == null || !bearingDeg.isFinite() || !(speedMps >= minSpeedMps)) return heading
         val current = heading
         val a = if (dtSeconds >= 1.0) alpha else 1.0 - Math.pow(1.0 - alpha, dtSeconds.coerceAtLeast(0.0))
         heading = if (current == null) normalizeDegrees(bearingDeg)

@@ -7,7 +7,6 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
-import kotlin.math.max
 import kotlin.math.min
 
 /** A map way (e.g. read from the offline map) with OSM-like tags. */
@@ -146,11 +145,15 @@ class TrackSurface(track: Track, ways: List<MapWay>, nodes: List<MapNode>) {
         private val grid = HashMap<Long, MutableList<Long>>() // value = way index shl 32 | segment index
 
         init {
+            // Only the cells along each segment, not its whole bounding box: a long segment (damaged map) costs
+            // cells in proportion to its length, not its area
             ways.forEachIndexed { wi, w ->
                 for (i in 0 until w.lats.size - 1) {
-                    val y0 = floor(min(w.lats[i], w.lats[i + 1]) / cell).toLong(); val y1 = floor(max(w.lats[i], w.lats[i + 1]) / cell).toLong()
-                    val x0 = floor(min(w.lons[i], w.lons[i + 1]) / cell).toLong(); val x1 = floor(max(w.lons[i], w.lons[i + 1]) / cell).toLong()
-                    for (gx in x0..x1) for (gy in y0..y1) grid.getOrPut(key(gx, gy)) { ArrayList() } += (wi.toLong() shl 32) or i.toLong()
+                    val v = (wi.toLong() shl 32) or i.toLong()
+                    forEachCellOnLine(w.lons[i] / cell, w.lats[i] / cell, w.lons[i + 1] / cell, w.lats[i + 1] / cell) { gx, gy ->
+                        val list = grid.getOrPut(key(gx, gy)) { ArrayList(2) }
+                        if (list.lastOrNull() != v) list += v
+                    }
                 }
             }
         }
