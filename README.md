@@ -66,6 +66,13 @@ devices and in other terrain. These files contain your positions, so please don'
 open an issue saying what you have, and we agree on a private way to send it. Your data is treated confidentially:
 used only for testing Ivan, never published or passed on, and deleted whenever you ask.
 
+You are also welcome to dig in yourself: the Ride log page replays a logged ride on the map (slider, 1×/5×/20×),
+and `./gradlew :core:replay` runs your logs against the current code and reports every point where the navigation
+now decides differently – handy for finding a problem and for checking a fix (see
+[MODULES.md](MODULES.md#ride-log-and-replay)). An issue or pull request based on such a finding is very welcome;
+describe the spot (time of day, km along the track) instead of attaching the log if you'd rather keep your
+positions private.
+
 ## License
 
 Ivan is free software under the [GNU General Public License v3.0](LICENSE).
