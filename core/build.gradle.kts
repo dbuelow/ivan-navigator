@@ -29,6 +29,8 @@ tasks.test {
 tasks.test {
     // Path to local (unversioned) test data for tests with real GPX files
     systemProperty("ivan.testdata", rootProject.file("testdata").absolutePath)
+    // Fuzz tests: a few hundred inputs per build; a deep run with -Pfuzz.iterations=20000
+    systemProperty("fuzz.iterations", providers.gradleProperty("fuzz.iterations").getOrElse("300"))
 }
 
 // Replays ride logs against the current navigation: ./gradlew :core:replay [--args="<logs or folders> --gpx <folder>"]

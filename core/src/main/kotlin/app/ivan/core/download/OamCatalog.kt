@@ -48,6 +48,7 @@ object OamCatalog {
             val (file, date, size) = m.destructured
             val modified = runCatching { LocalDateTime.parse(date, DATE).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull()
                 ?: return@mapNotNull null
-            CatalogMap(folder, file.removeSuffix(".zip").replace('_', ' '), groupUrl(folder) + file, size.toLong(), modified)
+            val bytes = size.toLongOrNull() ?: return@mapNotNull null // more digits than any real file
+            CatalogMap(folder, file.removeSuffix(".zip").replace('_', ' '), groupUrl(folder) + file, bytes, modified)
         }.toList()
 }

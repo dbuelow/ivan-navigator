@@ -5,6 +5,13 @@ import app.ivan.core.distanceMeters
 
 data class TrackPoint(val lat: Double, val lon: Double, val ele: Double? = null) {
     fun toGeoPoint() = GeoPoint(lat, lon)
+
+    companion object {
+        /** Elevations outside this range (or not finite) are treated as unknown – Dead Sea to above Everest. */
+        val PLAUSIBLE_ELEVATION_M = -500.0..9_000.0
+
+        fun plausibleElevation(e: Double?): Double? = e?.takeIf { it.isFinite() && it in PLAUSIBLE_ELEVATION_M }
+    }
 }
 
 data class Waypoint(val lat: Double, val lon: Double, val name: String?, val description: String?)

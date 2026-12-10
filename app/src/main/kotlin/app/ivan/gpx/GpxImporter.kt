@@ -3,10 +3,13 @@ package app.ivan.gpx
 import android.util.Log
 import app.ivan.core.gpx.GpxFile
 import app.ivan.core.gpx.GpxParser
+import java.io.EOFException
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
+import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
 /**
@@ -45,8 +48,17 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
             for (e in gpx) {
                 val part = File.createTempFile("zip", ".gpx", tempDir)
                 try {
-                    // The declared size can be wrong – the copy counts the real bytes
-                    part.outputStream().use { out -> zip.getInputStream(e).use { unpacked += copyLimited(it, out, MAX_GPX_BYTES, e.name) } }
+                    // The declared size can be wrong – the copy counts the real bytes. An entry that can't be
+                    // unpacked (damaged archive) is skipped like an invalid GPX; the limits still end the import.
+                    val copied = try {
+                        part.outputStream().use { out -> zip.getInputStream(e).use { copyLimited(it, out, MAX_GPX_BYTES, e.name) } }
+                    } catch (x: IOException) {
+                        if (x !is ZipException && x !is EOFException) throw x // e.g. storage full: not the archive's fault
+                        unpacked += part.length()
+                        require(unpacked <= MAX_ZIP_UNPACKED_BYTES) { "archive unpacks to more than ${MAX_ZIP_UNPACKED_BYTES / 1_000_000} MB" }
+                        Log.w(TAG, "skipping unreadable ${e.name} in zip", x); continue
+                    }
+                    unpacked += copied
                     require(unpacked <= MAX_ZIP_UNPACKED_BYTES) { "archive unpacks to more than ${MAX_ZIP_UNPACKED_BYTES / 1_000_000} MB" }
                     runCatching { importFile(part, e.name.substringAfterLast('/')) }
                         .onSuccess { out += it }.onFailure { Log.w(TAG, "skipping ${e.name} in zip", it) }

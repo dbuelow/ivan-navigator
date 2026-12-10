@@ -36,6 +36,9 @@ Requirements: JDK 17+, Android SDK (compileSdk 37).
 ./gradlew assembleRelease      # release build
 ```
 
+The unit tests include fuzz tests for untrusted files (GPX, ZIP, map catalog, map files) with a few hundred
+mutated inputs each; a deeper run: `./gradlew test -Pfuzz.iterations=20000`.
+
 The release build is signed only if `keystore/keystore.properties` exists (not in the repository):
 
 ```properties

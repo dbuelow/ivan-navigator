@@ -160,9 +160,10 @@ internal fun summarize(d: TrackData, reversed: Boolean): TrackSummary {
     }
     return TrackSummary(
         surface = surface,
-        upM = e?.let { if (reversed) it.totalDownM else it.totalUpM },
-        downM = e?.let { if (reversed) it.totalUpM else it.totalDownM },
-        maxM = e?.maxM,
+        // The profile only holds plausible elevations; finite here also keeps the tile's rounding safe
+        upM = e?.let { if (reversed) it.totalDownM else it.totalUpM }?.takeIf { it.isFinite() },
+        downM = e?.let { if (reversed) it.totalUpM else it.totalDownM }?.takeIf { it.isFinite() },
+        maxM = e?.maxM?.takeIf { it.isFinite() },
         profile = profile,
         fuelCount = d.fuel.size,
         obstacles = d.surface?.obstacles?.onTrack?.groupingBy { it.item.kind }?.eachCount(),

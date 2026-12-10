@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 @Composable
 fun ElevationCard(profile: ElevationProfile, alongM: Double, reversed: Boolean, modifier: Modifier = Modifier, rangeM: Double = 10_000.0) {
     val pts = profile.ahead(alongM, reversed, rangeM)
-    if (pts.size < 3) return
+    if (pts.size < 3 || pts.any { !it.second.isFinite() }) return
     val accent = MaterialTheme.colorScheme.primary
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val minE = pts.minOf { it.second }; val maxE = pts.maxOf { it.second }

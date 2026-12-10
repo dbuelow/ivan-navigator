@@ -158,4 +158,50 @@ class TrackMatcherTest {
             }
         }
     }
+
+    @Test
+    fun `a far-off glitch point does not blow up the spatial index`() {
+        val base = buildTrack(0.0 to 3000.0)
+        val pts = base.points.toMutableList().apply { add(30, TrackPoint(0.5, 0.5)) } // segments of ~5000 km
+        val track = Track("t", pts)
+        val t0 = System.nanoTime()
+        val m = TrackMatcher(track)
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue(ms < 2_000, "index took $ms ms")
+        val p = base.points[10]
+        assertTrue(m.projectNear(p.lat, p.lon, 50.0)!!.first < 1.0)
+        // The long segment itself is indexed along its line: its middle is found
+        val a = pts[29]; val mid = TrackPoint((a.lat + 0.5) / 2, (a.lon + 0.5) / 2)
+        assertTrue(m.projectNear(mid.lat, mid.lon, 2_000.0) != null)
+    }
+
+    @Test
+    fun `the spatial index finds every segment in range`() {
+        // Random long and short segments, some exactly along cell edges and through cell corners
+        val rnd = Random(7)
+        repeat(20) { round ->
+            val pts = MutableList(25) { TrackPoint(46.0 + rnd.nextDouble(0.0, 0.2), 14.0 + rnd.nextDouble(0.0, 0.2)) }
+            if (round % 2 == 0) { pts[3] = TrackPoint(46.01, 14.01); pts[4] = TrackPoint(46.03, 14.03); pts[5] = TrackPoint(46.03, 14.1) }
+            val track = Track("t", pts)
+            val m = TrackMatcher(track)
+            repeat(100) {
+                val q = TrackPoint(46.0 + rnd.nextDouble(-0.02, 0.22), 14.0 + rnd.nextDouble(-0.02, 0.22))
+                val brute = pts.zipWithNext().minOf { (a, b) -> segmentDistance(q, a, b) }
+                val found = m.projectNear(q.lat, q.lon, 400.0)
+                when {
+                    brute <= 390.0 -> assertTrue(found != null && kotlin.math.abs(found.first - brute) < 2.0, "round $round: brute $brute, found $found")
+                    brute >= 410.0 -> assertEquals(null, found)
+                }
+            }
+        }
+    }
+
+    /** Point–segment distance by dense sampling of the segment (independent of the matcher's math). */
+    private fun segmentDistance(q: TrackPoint, a: TrackPoint, b: TrackPoint): Double {
+        val n = (app.ivan.core.distanceMeters(a.toGeoPoint(), b.toGeoPoint()) / 0.5).toInt().coerceAtLeast(1)
+        return (0..n).minOf { k ->
+            val f = k.toDouble() / n
+            app.ivan.core.distanceMeters(q.toGeoPoint(), GeoPoint(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f))
+        }
+    }
 }

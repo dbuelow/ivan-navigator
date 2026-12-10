@@ -81,6 +81,25 @@ class GpxParserTest {
     }
 
     @Test
+    fun `implausible elevations count as unknown, 0-0 points are dropped`() {
+        val gpx = parse(
+            """
+            <gpx><trk><trkseg>
+              <trkpt lat="46.0" lon="14.0"><ele>500</ele></trkpt>
+              <trkpt lat="0" lon="0"><ele>0</ele></trkpt>
+              <trkpt lat="46.001" lon="14.0"><ele>Infinity</ele></trkpt>
+              <trkpt lat="46.002" lon="14.0"><ele>1e309</ele></trkpt>
+              <trkpt lat="46.003" lon="14.0"><ele>NaN</ele></trkpt>
+              <trkpt lat="46.004" lon="14.0"><ele>12000</ele></trkpt>
+              <trkpt lat="46.005" lon="14.0"><ele>-420</ele></trkpt>
+            </trkseg></trk><wpt lat="0" lon="0"/><wpt lat="0" lon="14"/></gpx>
+            """,
+        )
+        assertEquals(listOf(500.0, null, null, null, null, -420.0), gpx.tracks.single().points.map { it.ele })
+        assertEquals(listOf(14.0), gpx.waypoints.map { it.lon }) // only exactly 0/0 is dropped
+    }
+
+    @Test
     fun `invalid input is rejected`() {
         assertFailsWith<GpxParseException> { parse("not xml") }
         assertFailsWith<GpxParseException> { parse("<gpx></gpx>") }

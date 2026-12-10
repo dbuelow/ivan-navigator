@@ -1,6 +1,7 @@
 package app.ivan.core.nav
 
 import app.ivan.core.gpx.Track
+import app.ivan.core.gpx.TrackPoint
 import kotlin.math.max
 import kotlin.math.min
 
@@ -65,10 +66,12 @@ class ElevationProfile private constructor(val lengthM: Double, val elevations: 
         private const val SMOOTH_M = 150.0
 
         /**
-         * Builds the profile from per-point elevations of [track] (NaN = unknown). Returns null if fewer
+         * Builds the profile from per-point [elevations] of [track] (NaN = unknown). Returns null if fewer
          * than 80 % of the points have an elevation.
          */
-        fun of(track: Track, pointElevations: DoubleArray): ElevationProfile? {
+        fun of(track: Track, elevations: DoubleArray): ElevationProfile? {
+            // Not finite or implausible (broken file or DEM) counts as unknown – totals must stay finite
+            val pointElevations = DoubleArray(elevations.size) { TrackPoint.plausibleElevation(elevations[it]) ?: Double.NaN }
             val known = pointElevations.count { !it.isNaN() }
             if (known < 0.8 * pointElevations.size || known < 2) return null
             val cum = track.cumulativeMeters

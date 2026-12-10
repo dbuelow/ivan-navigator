@@ -260,12 +260,18 @@ class TrackMatcher(
         return result
     }
 
+    /**
+     * Each segment goes into the cells its line passes through (grid traversal), not into all cells of its
+     * bounding box: the cost grows with the segment's length, not its area – a long diagonal segment (e.g. to a
+     * glitched point far away) would otherwise cover millions of cells.
+     */
     private fun buildGrid(): Map<Long, IntArray> {
         val m = HashMap<Long, MutableList<Int>>()
         for (i in 0 until n - 1) {
-            val x0 = floor(min(lons[i], lons[i + 1]) / cellDeg).toLong(); val x1 = floor(max(lons[i], lons[i + 1]) / cellDeg).toLong()
-            val y0 = floor(min(lats[i], lats[i + 1]) / cellDeg).toLong(); val y1 = floor(max(lats[i], lats[i + 1]) / cellDeg).toLong()
-            for (gx in x0..x1) for (gy in y0..y1) m.getOrPut(key(gx, gy)) { ArrayList() }.add(i)
+            forEachCellOnLine(lons[i] / cellDeg, lats[i] / cellDeg, lons[i + 1] / cellDeg, lats[i + 1] / cellDeg) { gx, gy ->
+                val cell = m.getOrPut(key(gx, gy)) { ArrayList(2) }
+                if (cell.lastOrNull() != i) cell.add(i)
+            }
         }
         return m.mapValues { it.value.toIntArray() }
     }
@@ -274,5 +280,34 @@ class TrackMatcher(
 
     private companion object {
         const val M_PER_DEG = 111_320.0
+
+        /**
+         * Calls [cell] for every grid cell (unit cells, coordinates in cell units) the line from (x0, y0) to
+         * (x1, y1) passes through, in order (Amanatides & Woo). Where the line passes exactly through a corner,
+         * both neighbouring cells are visited, so no touched cell is skipped.
+         */
+        inline fun forEachCellOnLine(x0: Double, y0: Double, x1: Double, y1: Double, cell: (Long, Long) -> Unit) {
+            var gx = floor(x0).toLong(); var gy = floor(y0).toLong()
+            val ex = floor(x1).toLong(); val ey = floor(y1).toLong()
+            val dx = x1 - x0; val dy = y1 - y0
+            val sx = if (dx > 0) 1L else -1L; val sy = if (dy > 0) 1L else -1L
+            val tdx = if (dx != 0.0) 1.0 / abs(dx) else Double.POSITIVE_INFINITY
+            val tdy = if (dy != 0.0) 1.0 / abs(dy) else Double.POSITIVE_INFINITY
+            var tx = if (dx > 0) (gx + 1 - x0) * tdx else if (dx < 0) (x0 - gx) * tdx else Double.POSITIVE_INFINITY
+            var ty = if (dy > 0) (gy + 1 - y0) * tdy else if (dy < 0) (y0 - gy) * tdy else Double.POSITIVE_INFINITY
+            // Bounded by the cells between start and end, whatever rounding does
+            var steps = abs(ex - gx) + abs(ey - gy)
+            cell(gx, gy)
+            while (steps > 0 && (gx != ex || gy != ey)) {
+                when {
+                    tx < ty -> { gx += sx; tx += tdx }
+                    ty < tx -> { gy += sy; ty += tdy }
+                    else -> { cell(gx + sx, gy); gx += sx; gy += sy; tx += tdx; ty += tdy; steps-- } // corner
+                }
+                steps--
+                cell(gx, gy)
+            }
+            if (gx != ex || gy != ey) cell(ex, ey)
+        }
     }
 }

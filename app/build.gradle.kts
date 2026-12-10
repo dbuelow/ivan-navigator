@@ -81,4 +81,10 @@ dependencies {
     testImplementation(libs.coroutines.test)
 }
 
-tasks.withType<Test>().configureEach { useJUnitPlatform() }
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    // Fuzz tests: a few hundred inputs per build; a deep run with -Pfuzz.iterations=20000
+    systemProperty("fuzz.iterations", providers.gradleProperty("fuzz.iterations").getOrElse("200"))
+    // Local (unversioned) test data – map files for the map fuzz test
+    systemProperty("ivan.testdata", rootProject.file("testdata").absolutePath)
+}

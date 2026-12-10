@@ -25,6 +25,15 @@ class DownloadCatalogTest {
     }
 
     @Test
+    fun `an entry with an impossible size is skipped, not the whole listing`() {
+        val html = """
+            <a href="Andorra.zip">Andorra.zip</a>        04-Nov-2026 13:58          5300000
+            <a href="Broken.zip">Broken.zip</a>          04-Nov-2026 13:58          99999999999999999999
+        """.trimIndent()
+        assertEquals(listOf("Andorra"), OamCatalog.parseListing(html, "europe").map { it.name })
+    }
+
+    @Test
     fun `parses the real europe listing`() {
         val html = javaClass.getResource("/oam-europe.html")!!.readText()
         val maps = OamCatalog.parseListing(html, "europe")

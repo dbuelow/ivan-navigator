@@ -58,6 +58,24 @@ class GpxImporterTest {
     }
 
     @Test
+    fun `an unreadable entry in a ZIP is skipped, the others are imported`() {
+        val data = zip(
+            "Part 1.gpx" to gpxXml("One").toByteArray(),
+            "Part 2.gpx" to gpxXml("Two", listOf(47.0 to 15.0, 47.01 to 15.0)).toByteArray(),
+            "Part 3.gpx" to gpxXml("Three", listOf(48.0 to 15.0, 48.01 to 15.0)).toByteArray(),
+        )
+        // Damage the compressed data of "Part 2.gpx": its local header is the first occurrence of the name (30 bytes
+        // in), the data follows name and extra field; 0xFF makes the first deflate block an invalid type
+        val name = "Part 2.gpx".toByteArray()
+        val at = (0..data.size - name.size).first { i -> name.indices.all { data[i + it] == name[it] } } - 30
+        val extra = (data[at + 28].toInt() and 0xff) or ((data[at + 29].toInt() and 0xff) shl 8)
+        data[at + 30 + name.size + extra] = 0xff.toByte()
+        val result = importer.import(data.inputStream(), "tet.zip")
+        assertEquals(listOf("One", "Three"), result.map { it.second.tracks.single().name })
+        assertEquals(setOf("Part 1.gpx", "Part 3.gpx"), dir.list()!!.toSet())
+    }
+
+    @Test
     fun `huge padding entries in a ZIP are not unpacked`() {
         // 1 GB of zeros as a non-GPX entry: a stream reader would have to inflate all of it (seconds)
         val bytes = ByteArrayOutputStream()

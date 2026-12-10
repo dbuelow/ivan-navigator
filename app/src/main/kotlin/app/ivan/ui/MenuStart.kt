@@ -27,11 +27,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,8 +48,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ivan.core.nav.ObstacleKind
@@ -194,7 +199,7 @@ private fun HeroCard(
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
             if (progress != null) {
                 Text(kmNumber(progress.doneM), style = MapNumber, fontSize = big, color = white, modifier = Modifier.alignByBaseline())
-                Text(" km done", style = MaterialTheme.typography.titleSmall, color = soft, modifier = Modifier.alignByBaseline().weight(1f))
+                Text(" km done", style = MaterialTheme.typography.titleSmall, color = soft, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alignByBaseline().weight(1f))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(km(progress.remainingM), style = MaterialTheme.typography.titleLarge, color = white, maxLines = 1)
                     val total = progress.doneM + progress.remainingM
@@ -202,8 +207,12 @@ private fun HeroCard(
                 }
             } else {
                 Text(kmNumber(track.lengthMeters), style = MapNumber, fontSize = big, color = white, modifier = Modifier.alignByBaseline())
-                Text(" km", style = MaterialTheme.typography.titleSmall, color = soft, modifier = Modifier.alignByBaseline().weight(1f))
-                Text("Waiting for the\nposition on the track", style = MaterialTheme.typography.bodySmall, color = soft, maxLines = 2)
+                // The unit never wraps; a long number (5 digits) takes the room from the hint instead
+                Text(" km", style = MaterialTheme.typography.titleSmall, color = soft, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline())
+                Text(
+                    "Waiting for the\nposition on the track", style = MaterialTheme.typography.bodySmall, color = soft,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f),
+                )
             }
         }
         progress?.let { ProgressBar((it.doneM / (it.doneM + it.remainingM).coerceAtLeast(1.0)).toFloat()) }
@@ -319,10 +328,17 @@ private fun FigureLabel(icon: ImageVector, text: String) {
 
 @Composable
 private fun FigureValue(value: String, unit: String) {
-    Row(Modifier.padding(top = 6.dp)) {
-        Text(value, style = MapNumber, fontSize = 24.sp, modifier = Modifier.alignByBaseline())
-        Text(" $unit", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alignByBaseline())
-    }
+    // One text on one line: as two texts in a row, a narrow tile put the unit on a line of its own. Too wide for
+    // the tile, the figure gets smaller (Compose's auto-size is not used: the tile rows are sized by intrinsics,
+    // which it does not report right).
+    val unitStyle = MaterialTheme.typography.bodyMedium.toSpanStyle().copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    var size by remember(value, unit) { mutableStateOf(24.sp) }
+    Text(
+        buildAnnotatedString { append(value); withStyle(unitStyle) { append(" $unit") } },
+        style = MapNumber, fontSize = size, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 6.dp),
+        onTextLayout = { if (it.hasVisualOverflow && size.value > 16f) size = (size.value - 2f).sp },
+    )
 }
 
 @Composable
@@ -369,7 +385,8 @@ private fun ClimbTile(s: TrackSummary, modifier: Modifier) {
         FigureLabel(IvanIcons.Terrain, "Climb")
         FigureValue("↑ ${s.upM!!.roundToInt()}", "m")
         s.profile?.takeIf { it.size >= 3 }?.let { Sparkline(it) }
-        FigureNote(listOfNotNull(s.downM?.let { "↓ ${it.roundToInt()} m" }, s.maxM?.let { "top ${it.roundToInt()} m" }).joinToString(" · "))
+        // Non-breaking spaces: a narrow tile wraps between the figures, not between a figure and its unit
+        FigureNote(listOfNotNull(s.downM?.let { "↓\u00A0${it.roundToInt()}\u00A0m" }, s.maxM?.let { "top\u00A0${it.roundToInt()}\u00A0m" }).joinToString(" · "))
     }
 }
 

@@ -95,7 +95,7 @@ object GpxParser {
             val value = text.toString().trim()
             val parent = parent()
             when (name) {
-                "ele" -> if (parent in POINT_ELEMENTS) ptEle = value.toDoubleOrNull()
+                "ele" -> if (parent in POINT_ELEMENTS) ptEle = TrackPoint.plausibleElevation(value.toDoubleOrNull())
                 "name" -> when (parent) {
                     "trk", "rte" -> trackName = value.ifEmpty { null }
                     "wpt" -> ptName = value.ifEmpty { null }
@@ -103,8 +103,9 @@ object GpxParser {
                     "gpx" -> if (fileName == null) fileName = value.ifEmpty { null } // GPX 1.0
                 }
                 "desc", "cmt" -> if (parent == "wpt" && ptDesc == null) ptDesc = value.ifEmpty { null }
-                "trkpt", "rtept" -> trackPoints?.add(TrackPoint(ptLat, ptLon, ptEle))
-                "wpt" -> if (parent == "gpx") waypoints += Waypoint(ptLat, ptLon, ptName, ptDesc)
+                // Exactly 0/0 is the "null island" of GPS glitches and broken exports, not a place on a ride
+                "trkpt", "rtept" -> if (!nullIsland()) trackPoints?.add(TrackPoint(ptLat, ptLon, ptEle))
+                "wpt" -> if (parent == "gpx" && !nullIsland()) waypoints += Waypoint(ptLat, ptLon, ptName, ptDesc)
                 "trk", "rte" -> if (parent == "gpx") {
                     val name = trackName ?: "$fallbackName ${tracks.size + 1}"
                     val parts = joinSegments(segments).filter { it.size >= 2 }
@@ -118,6 +119,8 @@ object GpxParser {
         }
 
         private fun parent(): String? = path.lastOrNull()
+
+        private fun nullIsland() = ptLat == 0.0 && ptLon == 0.0
 
         /** Joins consecutive segments of a track; a gap larger than [MAX_JOIN_GAP_M] starts a new track. */
         private fun joinSegments(segs: List<List<TrackPoint>>): List<List<TrackPoint>> {
