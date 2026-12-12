@@ -26,6 +26,12 @@ No account, no cloud, no ads, no tracking, no sounds.
 Download the APK from [Releases](../../releases) and install it (Android 10 or newer; allow installing from this
 source). Ivan needs the location permission; notifications are used for the background GPS and downloads.
 
+Ivan goes online only for downloads you start: the map list and maps from the OpenAndroMaps mirror (GWDG) and
+elevation tiles from AWS Open Data. Nothing else is sent anywhere – no analytics, no crash reports.
+
+Ivan is young (0.1.x). It is tested with unit and fuzz tests, on phones, a tablet and real rides; the long field test on
+a dedicated navigation tablet is still ahead. Reports of anything odd are welcome (see below).
+
 ## Build
 
 Requirements: JDK 17+, Android SDK (compileSdk 37).
