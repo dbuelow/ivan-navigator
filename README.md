@@ -77,7 +77,8 @@ positions private.
 
 Ivan is free software under the [GNU General Public License v3.0](LICENSE).
 
-It bundles third-party components with their own licenses – among them the Elevate map theme, which is licensed for
-**non-commercial use only**. See [THIRD_PARTY.md](THIRD_PARTY.md). Map data © OpenStreetMap contributors (ODbL).
+It bundles third-party components with their own licenses – among them the Elevate map theme by Tobias Kühn, included
+unmodified (CC BY-NC-SA 4.0 / CC BY-ND 4.0). OpenAndroMaps maps are licensed CC BY-NC-ND 4.0; map data © OpenStreetMap
+contributors (ODbL). See [THIRD_PARTY.md](THIRD_PARTY.md).
 OpenAndroMaps is free and financed by donations – if you use its maps, consider
 [supporting it](https://www.openandromaps.org/en/donate).

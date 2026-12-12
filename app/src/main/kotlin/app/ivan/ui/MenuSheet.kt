@@ -463,10 +463,15 @@ private fun AboutPage(onBack: () -> Unit) {
                         "please support the project: openandromaps.org/en/donate",
                 )
                 AboutText(
-                    "Map theme Elevate by Tobias Kühn (openandromaps.org), included unmodified. Licensed CC BY-NC-SA 4.0 – " +
-                        "non-commercial use only: Ivan is free and is never sold.",
+                    "Maps by OpenAndroMaps: CC BY-NC-ND 4.0 (creativecommons.org/licenses/by-nc-nd/4.0), " +
+                        "openandromaps.org/en/license. Map data © OpenStreetMap contributors (ODbL).",
                 )
-                AboutText("Map data © OpenStreetMap contributors (ODbL).")
+                AboutText(
+                    "Uses Elevate map theme by Tobias Kühn, openandromaps.org/en/legend/elevate-mountain-hike-theme – " +
+                        "included unmodified and complete. Licenses: CC BY-NC-SA 4.0 (non-commercial), CC BY-ND 4.0 " +
+                        "(commercial, unmodified): openandromaps.org/wp-content/users/tobias/licenses.txt",
+                )
+                AboutText("Ivan is free and is never sold.")
             }
         }
         Card {

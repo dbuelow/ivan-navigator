@@ -13,8 +13,8 @@ import java.util.zip.ZipInputStream
 private const val TAG = "ThemeLoader"
 
 /**
- * Map theme: OpenAndroMaps "Elevate" (bundled in assets/Elevate.zip, CC BY-NC-SA 4.0,
- * Tobias Kühn) with a fixed preset for off-road motorcycling.
+ * Map theme: OpenAndroMaps "Elevate" by Tobias Kühn, bundled unmodified and complete in assets/Elevate.zip
+ * (CC BY-NC-SA 4.0 / CC BY-ND 4.0, see THIRD_PARTY.md), with a fixed preset (its own style menu) for off-road motorcycling.
  */
 object ThemeLoader {
 

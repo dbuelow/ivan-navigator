@@ -172,7 +172,7 @@ internal fun DownloadPage(d: DownloadUi, onBack: () -> Unit) {
 
     PageHeader("Download maps", onBack)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Hint("Maps by OpenAndroMaps – free for private use and financed by donations: openandromaps.org. Map data © OpenStreetMap contributors. Downloads continue in the background.")
+        Hint("Maps by OpenAndroMaps (CC BY-NC-ND 4.0) – free for non-commercial use and financed by donations: openandromaps.org. Map data © OpenStreetMap contributors. Downloads continue in the background.")
 
         JobsCard(d)
         PartialsCard(d)

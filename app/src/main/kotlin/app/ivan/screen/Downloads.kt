@@ -52,7 +52,7 @@ internal fun NoMapsHint(onAddMaps: () -> Unit, downloads: DownloadUi) {
         Button(onClick = { showDownload = true }, modifier = Modifier.size(width = 280.dp, height = 64.dp)) { Text("Download maps", fontSize = 20.sp) }
         OutlinedButton(onClick = onAddMaps, modifier = Modifier.size(width = 280.dp, height = 56.dp)) { Text("Add map file", fontSize = 18.sp) }
         Text(
-            "Map data © OpenStreetMap contributors, OpenAndroMaps · Map theme Elevate by Tobias Kühn (CC BY-NC-SA 4.0)",
+            "Map data © OpenStreetMap contributors · Maps OpenAndroMaps (CC BY-NC-ND 4.0) · Map theme Elevate by Tobias Kühn",
             style = MaterialTheme.typography.bodySmall,
         )
     }
