@@ -11,9 +11,11 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import app.ivan.core.angleDiff
 import app.ivan.core.nav.DisplayPose
@@ -27,7 +29,9 @@ import app.ivan.settings.Settings
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -53,6 +57,9 @@ internal class MapCamera(context: Context, private val map: IvanMap) {
     var lastTouch = 0L
     /** Auto-zoom is paused until then after a manual zoom (0 = not paused). */
     var zoomPausedUntil = 0L
+    /** Counts manual zooms – wakes the camera while standing, so track-up places the position again. */
+    var zoomTicks by mutableIntStateOf(0)
+        private set
     /** Current map rotation, read only in the draw phase (no recomposition): off-track arrow, north needle. */
     val rotation = mutableFloatStateOf(0f)
     /** Smooth movement between fixes. */
@@ -64,6 +71,7 @@ internal class MapCamera(context: Context, private val map: IvanMap) {
     fun manualZoom(d: Int) {
         zoomPausedUntil = SystemClock.elapsedRealtime() + RESUME_AFTER_MS
         if (d > 0) map.zoomIn() else map.zoomOut()
+        zoomTicks++
     }
 
     /** Back to following the position, auto-zoom on again. */
@@ -87,12 +95,33 @@ internal class MapCamera(context: Context, private val map: IvanMap) {
 
     /** Called every second: riding again some time after the last touch → follow again. */
     fun autoResume(s: NavState?, gpsOk: Boolean, elapsed: Long) {
-        if (!follow && s != null && gpsOk && s.speedMps > 1.4 && elapsed - lastTouch > RESUME_AFTER_MS) follow = true
+        if (!follow && resumesFollow(s?.speedMps, gpsOk, elapsed - lastTouch)) follow = true
     }
 }
 
-/** What was last handed to the map (pose + camera mode) – to skip redundant redraws. */
-private class AppliedCamera(var pose: DisplayPose? = null, var follow: Boolean? = null, var trackUp: Boolean? = null, var zoom: Int? = null)
+/** Follow mode comes back by itself: riding (GPS fine, faster than walking) some time after the last touch. */
+internal fun resumesFollow(speedMps: Double?, gpsOk: Boolean, sinceTouchMs: Long): Boolean =
+    speedMps != null && gpsOk && speedMps > 1.4 && sinceTouchMs > RESUME_AFTER_MS
+
+/**
+ * What was last handed to the map – to skip redundant redraws. The map's zoom level counts too: in track-up the
+ * center lies ahead of the position by a share of the screen, so after a manual zoom it has to be placed again.
+ */
+internal class AppliedCamera {
+    private var pose: DisplayPose? = null
+    private var follow: Boolean? = null
+    private var trackUp: Boolean? = null
+    private var zoom: Int? = null
+    private var mapZoom: Int? = null
+
+    /** True (and remembered as applied) if anything changed since the last call that returned true. */
+    fun changed(pose: DisplayPose, follow: Boolean, trackUp: Boolean, zoom: Int?, mapZoom: Int): Boolean {
+        val p = this.pose
+        if (p != null && !pose.differs(p) && this.follow == follow && this.trackUp == trackUp && this.zoom == zoom && this.mapZoom == mapZoom) return false
+        this.pose = pose; this.follow = follow; this.trackUp = trackUp; this.zoom = zoom; this.mapZoom = mapZoom
+        return true
+    }
+}
 
 /** Touch, zoom keys, start position, compass and the smooth movement of the map with each fix. */
 @SuppressLint("ClickableViewAccessibility")
@@ -177,14 +206,13 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
             if (useCompass) compass.heading.value?.let { pose = pose.copy(headingDeg = it) }
             val zoom = if (settings.autoZoom && camera.zoomPausedUntil == 0L) s.autoZoom else null
             // Redraw only on a real change – standing still, the engine keeps the pose identical
-            val a = applied
-            if (a.pose == null || pose.differs(a.pose!!) || a.follow != follow || a.trackUp != trackUp || a.zoom != zoom) {
-                map.update(pose, follow, trackUp, zoom)
-                a.pose = pose; a.follow = follow; a.trackUp = trackUp; a.zoom = zoom
-            }
+            if (applied.changed(pose, follow, trackUp, zoom, map.zoomLevel)) map.update(pose, follow, trackUp, zoom)
             camera.rotation.floatValue = map.currentRotation
-            // Arrived: no frames until the next fix (with the compass: keep turning)
-            if (animation.arrived(t) && !useCompass) LocationHub.state.first { it !== s }
+            // Arrived: no frames until the next fix or a manual zoom (with the compass: keep turning)
+            if (animation.arrived(t) && !useCompass) {
+                val ticks = camera.zoomTicks
+                merge(LocationHub.state.filter { it !== s }, snapshotFlow { camera.zoomTicks }.filter { it != ticks }).first()
+            }
         }
     }
 }

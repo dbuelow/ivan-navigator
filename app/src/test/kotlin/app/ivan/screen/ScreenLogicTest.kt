@@ -1,5 +1,8 @@
 package app.ivan.screen
 
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import app.ivan.core.nav.DisplayPose
 import app.ivan.core.nav.MapNode
 import app.ivan.core.nav.MapWay
 import app.ivan.core.nav.SurfaceClass
@@ -48,5 +51,35 @@ class ScreenLogicTest {
         assertEquals(1, ahead.obstacles!!.values.sum())
         val bare = summarize(TrackData(track, emptyList(), null, null), false)
         assertNull(bare.profile); assertNull(bare.surface); assertEquals(0, bare.fuelCount)
+    }
+
+    @Test
+    fun `the camera redraws on a new pose, mode or zoom - also a manual zoom while standing`() {
+        val c = AppliedCamera()
+        val pose = DisplayPose(46.0, 14.0, 90.0)
+        assertTrue(c.changed(pose, follow = true, trackUp = true, zoom = null, mapZoom = 15), "first frame")
+        assertFalse(c.changed(pose, true, true, null, 15), "standing still: nothing to do")
+        assertTrue(c.changed(pose, true, true, null, 16), "zoomed in by hand: the look-ahead is placed again")
+        assertFalse(c.changed(pose, true, true, null, 16))
+        assertTrue(c.changed(pose.copy(lat = 46.001), true, true, null, 16), "moved")
+        assertTrue(c.changed(pose.copy(lat = 46.001), true, false, null, 16), "north-up")
+        assertTrue(c.changed(pose.copy(lat = 46.001), false, false, null, 16), "follow off")
+        assertTrue(c.changed(pose.copy(lat = 46.001), false, false, 14, 16), "auto-zoom")
+    }
+
+    @Test
+    fun `follow mode comes back only when riding with GPS some time after the last touch`() {
+        assertTrue(resumesFollow(5.0, gpsOk = true, sinceTouchMs = 10_001))
+        assertFalse(resumesFollow(5.0, gpsOk = true, sinceTouchMs = 9_000), "just touched")
+        assertFalse(resumesFollow(1.0, gpsOk = true, sinceTouchMs = 60_000), "walking pace / standing")
+        assertFalse(resumesFollow(5.0, gpsOk = false, sinceTouchMs = 60_000), "GPS lost")
+        assertFalse(resumesFollow(null, gpsOk = true, sinceTouchMs = 60_000), "no fix")
+    }
+
+    @Test
+    fun `GPS counts as lost ten seconds after the last fix`() {
+        assertTrue(gpsReceiving(true, publishedAtMs = 1_000, nowMs = 10_999))
+        assertFalse(gpsReceiving(true, publishedAtMs = 1_000, nowMs = 11_000))
+        assertFalse(gpsReceiving(false, publishedAtMs = 1_000, nowMs = 1_000), "no fix yet")
     }
 }

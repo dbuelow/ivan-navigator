@@ -59,8 +59,11 @@ internal class TrackController(private val repo: GpxRepository) {
         e.gpx.tracks.getOrNull(n)?.let { e.trackKey(n) to it }
     }
 
-    /** Re-read the GPX files from disk. */
-    suspend fun reload() { entries = withContext(Dispatchers.IO) { repo.loadAll() } }
+    /** Re-read the GPX files from disk (unchanged ones are kept, see [GpxRepository.loadAll]). */
+    suspend fun reload() {
+        val known = entries
+        entries = withContext(Dispatchers.IO) { repo.loadAll(known) }
+    }
 
     /** Follow a track (null = stop following). */
     fun follow(key: String?, reversed: Boolean = false) {

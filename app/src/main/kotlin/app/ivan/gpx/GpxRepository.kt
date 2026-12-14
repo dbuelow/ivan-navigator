@@ -19,17 +19,23 @@ class GpxRepository(private val context: Context) {
         /** The file's own name; without one the name of its only track; else the file name. */
         val title: String get() = gpx.name ?: gpx.tracks.singleOrNull()?.takeIf { it.hasOwnName }?.name ?: file.nameWithoutExtension
         fun trackKey(index: Int) = "${file.name}#$index"
+        /** Size and modification time when it was read – an unchanged file is not read again. */
+        internal val stamp = file.length() to file.lastModified()
     }
 
     private val dir = File(context.filesDir, "gpx").apply { mkdirs() }
     private val prefs = context.getSharedPreferences("tracks", Context.MODE_PRIVATE)
 
-    fun loadAll(): List<Entry> =
+    /**
+     * All GPX files. Entries of [known] whose file is unchanged are kept as they are – the same track objects, so
+     * a followed track isn't analysed again when another file is imported (and big files aren't parsed again).
+     */
+    fun loadAll(known: List<Entry> = emptyList()): List<Entry> =
         dir.listFiles { f -> f.isFile && f.name.endsWith(".gpx", ignoreCase = true) }
             .orEmpty()
             .sortedBy { it.name.lowercase() }
             .mapNotNull { f ->
-                runCatching { Entry(f, f.inputStream().buffered().use { GpxParser.parse(it, f.nameWithoutExtension) }) }
+                known.firstOrNull { it.file == f && it.stamp == (f.length() to f.lastModified()) } ?: runCatching { Entry(f, f.inputStream().buffered().use { GpxParser.parse(it, f.nameWithoutExtension) }) }
                     .onFailure { Log.w(TAG, "skipping unreadable ${f.name}", it) }
                     .getOrNull()
             }

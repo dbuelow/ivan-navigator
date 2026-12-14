@@ -134,7 +134,8 @@ class TracksLayer(private val density: Float) : Layer() {
         val old = tracks.associateBy { it.item.key }
         tracks = items.map { i -> old[i.key]?.takeIf { it.item.track === i.track && it.item.color == i.color } ?: Prepared(i) }
         val newActive = tracks.firstOrNull { it.item.key == activeKey }
-        if (newActive !== active || reversed != activeReversed) { surfaceRuns = null; obstacles = emptyList() }
+        // Surface and obstacles belong to the track, not to its direction or color: keep them unless it changed
+        if (!keepsTrackData(active?.item?.track, newActive?.item?.track)) { surfaceRuns = null; obstacles = emptyList() }
         active = newActive
         activeReversed = reversed
         activeAlong = null
@@ -488,6 +489,13 @@ class TracksLayer(private val density: Float) : Layer() {
             0xFFD500F9.toInt(), 0xFF2962FF.toInt(), 0xFF00B8D4.toInt(),
             0xFF6200EA.toInt(), 0xFF00C853.toInt(), 0xFFC51162.toInt(),
         )
+
+        /**
+         * Whether the active track's surface runs and obstacles stay valid when the layer gets a new track list:
+         * only while it is the same track – reversing it, a new color or other tracks changing keep them
+         * (nothing would set them again: the map data is loaded once per track).
+         */
+        internal fun keepsTrackData(old: Track?, new: Track?): Boolean = old != null && old === new
 
         fun colorFor(fileIndex: Int, trackIndex: Int) = COLORS[(fileIndex * 2 + trackIndex) % COLORS.size]
 

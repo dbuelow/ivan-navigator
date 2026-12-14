@@ -367,5 +367,5 @@ fun interpolate(a: DisplayPose, b: DisplayPose, t: Double): DisplayPose {
 
 /** True if the two poses differ noticeably (used to skip redundant redraws). */
 fun DisplayPose.differs(o: DisplayPose): Boolean =
-    abs(lat - o.lat) > 1e-7 || abs(lon - o.lon) > 1e-7 ||
+    abs(lat - o.lat) > 1e-7 || abs(lon - o.lon) > 1e-7 || (headingDeg == null) != (o.headingDeg == null) ||
         (headingDeg != null && o.headingDeg != null && abs(angleDiff(headingDeg, o.headingDeg)) > 0.2)

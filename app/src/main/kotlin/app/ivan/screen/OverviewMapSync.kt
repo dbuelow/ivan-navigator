@@ -27,8 +27,16 @@ internal fun rememberOverviewMap(settings: Settings, storage: MapStorage, tracks
 
     LaunchedEffect(settings.overviewMap) {
         if (settings.overviewMap && overview == null) {
-            val stores = withContext(Dispatchers.IO) { storage.openAll() }
-            overview = OverviewMap(context, stores.stores, ThemeLoader.load(context)).also { ov -> ov.view.tag = stores }
+            // Switched off again (or the screen left) while the files were opened: close them, nobody else will
+            var opened: MapStorage.OpenMaps? = null
+            try {
+                withContext(Dispatchers.IO) { opened = storage.openAll() }
+                val stores = opened!!
+                overview = OverviewMap(context, stores.stores, ThemeLoader.load(context)).also { ov -> ov.view.tag = stores }
+                opened = null // the overview owns them now
+            } finally {
+                opened?.close()
+            }
         } else if (!settings.overviewMap) {
             overview?.close()
             overview = null

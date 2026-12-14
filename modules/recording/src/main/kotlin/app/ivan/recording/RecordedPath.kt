@@ -43,7 +43,7 @@ class RecordedPath {
 
     /**
      * Visits the line at [zoom] inside the box (Mercator coordinates incl. margin): [moveTo] starts a new
-     * piece, [lineTo] continues it. The newest point is always included.
+     * piece, [lineTo] continues it. The newest point is included whenever the end of the line is visible.
      */
     @Synchronized
     fun visit(
@@ -64,9 +64,10 @@ class RecordedPath {
                 lastDrawn = i
             }
         }
-        // The newest point may have been left out at this level (closer than a pixel) – connect it
+        // The newest point may have been left out at this level (closer than a pixel) – connect it, but only to the
+        // last kept point: if that chunk was off screen, a line from an earlier part would cut across the map
         val last = n - 1
-        if (lastDrawn != -1 && lastDrawn != last && !newSegment[last]) lineTo(mx[last], my[last])
+        if (lastDrawn != -1 && lastDrawn == l.idx[l.count - 1] && lastDrawn != last && !newSegment[last]) lineTo(mx[last], my[last])
     }
 
     /** Points kept at one zoom level, in chunks of [CHUNK] with bounding boxes. */

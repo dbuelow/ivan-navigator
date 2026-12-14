@@ -187,4 +187,23 @@ class RecordingTest {
         p.reset(emptyList())
         assertEquals(0 to 0, visit(10))
     }
+
+    @Test
+    fun `looking back at an earlier part of the ride draws no line to the current position`() {
+        val p = RecordedPath()
+        p.reset(listOf(List(1000) { GeoPoint(46.0 + it * 0.0001, 14.0) })) // 110 km northwards
+        // Only the first ~10 km on screen
+        val minX = MapFrame.mercatorX(13.99); val maxX = MapFrame.mercatorX(14.01)
+        val minY = MapFrame.mercatorY(46.01); val maxY = MapFrame.mercatorY(45.999)
+        var maxLat = 0.0
+        p.visit(17, minX, minY, maxX, maxY, { _, y -> maxLat = maxOf(maxLat, lat(y)) }, { _, y -> maxLat = maxOf(maxLat, lat(y)) })
+        assertTrue(maxLat < 46.02, "nothing drawn far outside the view: reached $maxLat")
+        // The end of the ride on screen: its newest point is still connected
+        val near = MapFrame.mercatorY(46.0999)
+        var last: Double? = null
+        p.visit(17, minX, near - 0.001, maxX, near + 0.001, { _, y -> last = y }, { _, y -> last = y })
+        assertEquals(MapFrame.mercatorY(46.0 + 999 * 0.0001), last)
+    }
+
+    private fun lat(mercY: Double) = Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(Math.PI * (1 - 2 * mercY))))
 }

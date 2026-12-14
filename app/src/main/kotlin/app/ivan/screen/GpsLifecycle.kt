@@ -53,6 +53,9 @@ internal class GpsStatus(context: Context) {
         internal set
 }
 
+/** A fix was published less than [GPS_TIMEOUT_MS] ago (elapsed realtime) – otherwise GPS counts as lost. */
+internal fun gpsReceiving(hasFix: Boolean, publishedAtMs: Long, nowMs: Long): Boolean = hasFix && nowMs - publishedAtMs < GPS_TIMEOUT_MS
+
 private fun locationGranted(c: Context) =
     ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -112,7 +115,7 @@ internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, followingTrack: 
             val elapsed = SystemClock.elapsedRealtime()
             val s = LocationHub.state.value
             // When it really arrived – a replayed fix carries the ride's time
-            gps.gpsOk = s != null && elapsed - LocationHub.publishedAtMs < GPS_TIMEOUT_MS
+            gps.gpsOk = gpsReceiving(s != null, LocationHub.publishedAtMs, elapsed)
             map.setGpsState(s?.fix?.accuracyM, s != null && !gps.gpsOk)
             camera.autoResume(s, gps.gpsOk, elapsed)
             if (tick++ % 60 == 0) gps.battery = batteryState(context)

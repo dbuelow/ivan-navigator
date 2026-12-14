@@ -1,5 +1,6 @@
 package app.ivan.screen
 
+import kotlin.test.assertSame
 import app.ivan.gpx.GpxRepository
 import app.ivan.testing.FakeContext
 import kotlinx.coroutines.test.runTest
@@ -48,5 +49,28 @@ class TrackControllerTest {
         c.delete(c.entries.single())
         assertTrue(c.entries.isEmpty()); assertNull(c.activeKey); assertTrue(c.hidden.isEmpty())
         assertNull(c.activeTrack)
+    }
+
+    @Test
+    fun `reloading keeps unchanged files as they are and reads changed ones again`() = runTest {
+        val ctx = FakeContext(tmp)
+        val c = TrackController(GpxRepository(ctx))
+        c.add(File(tmp, "ACT.gpx").apply { writeText(twoDays()) })
+        c.follow("ACT.gpx#0")
+        val followed = c.activeTrack
+        // Importing another file must not hand the navigation a "new" track (it would analyse it again)
+        c.add(File(tmp, "Other.gpx").apply { writeText(twoDays().replace("Day", "Leg")) })
+        assertEquals(listOf("ACT.gpx", "Other.gpx"), c.entries.map { it.file.name })
+        assertSame(followed, c.activeTrack)
+        // The file changed on disk: read again
+        val stored = c.entries.first().file
+        stored.writeText(twoDays().replace("Day 1", "First day"))
+        stored.setLastModified(stored.lastModified() + 2_000)
+        c.reload()
+        assertEquals("First day", c.activeTrack?.name)
+        // Deleted outside Ivan: gone from the list
+        c.entries.last().file.delete()
+        c.reload()
+        assertEquals(listOf("ACT.gpx"), c.entries.map { it.file.name })
     }
 }

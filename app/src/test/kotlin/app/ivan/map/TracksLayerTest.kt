@@ -1,5 +1,8 @@
 package app.ivan.map
 
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import app.ivan.testing.straightTrack
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -19,5 +22,15 @@ class TracksLayerTest {
         assertNotEquals(TracksLayer.colorFor(0, 0), TracksLayer.colorFor(0, 1))
         assertNotEquals(TracksLayer.colorFor(0, 0), TracksLayer.colorFor(1, 0))
         assertEquals(TracksLayer.COLORS[0], TracksLayer.colorFor(0, 0))
+    }
+
+    @Test
+    fun `surface and obstacles stay with the active track when it is reversed or recolored, not when another one is followed`() {
+        val a = straightTrack(n = 3)
+        val b = straightTrack(n = 3)
+        assertTrue(TracksLayer.keepsTrackData(a, a), "same track: reverse, new color, other tracks changed")
+        assertFalse(TracksLayer.keepsTrackData(a, b), "another track (also the same file read again)")
+        assertFalse(TracksLayer.keepsTrackData(a, null), "stopped following")
+        assertFalse(TracksLayer.keepsTrackData(null, a), "nothing was followed")
     }
 }

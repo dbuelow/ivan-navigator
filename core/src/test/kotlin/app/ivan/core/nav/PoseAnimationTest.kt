@@ -86,4 +86,16 @@ class PoseAnimationTest {
         val p = anim.at(600_000_000L)
         assertTrue(p == own, "starts at $p")
     }
+
+    @Test
+    fun `a pose differs on a real move, a turn or a heading that appears or goes`() {
+        val p = DisplayPose(46.0, 14.0, 90.0)
+        assertTrue(!p.differs(p.copy(lat = 46.0 + 1e-8)), "jitter below a centimetre")
+        assertTrue(p.differs(p.copy(lat = 46.00001)))
+        assertTrue(p.differs(p.copy(headingDeg = 91.0)))
+        assertTrue(!p.differs(p.copy(headingDeg = 90.1)))
+        assertTrue(p.differs(p.copy(headingDeg = null)), "arrow → dot")
+        assertTrue(p.copy(headingDeg = null).differs(p), "dot → arrow")
+        assertTrue(!p.copy(headingDeg = null).differs(p.copy(headingDeg = null)))
+    }
 }
