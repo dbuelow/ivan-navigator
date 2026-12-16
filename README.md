@@ -29,8 +29,9 @@ source). Ivan needs the location permission; notifications are used for the back
 Ivan goes online only for downloads you start: the map list and maps from the OpenAndroMaps mirror (GWDG) and
 elevation tiles from AWS Open Data. Nothing else is sent anywhere – no analytics, no crash reports.
 
-Ivan is young (0.1.x). It is tested with unit and fuzz tests, on phones, a tablet and real rides; the long field test on
-a dedicated navigation tablet is still ahead. Reports of anything odd are welcome (see below).
+Ivan is young (0.1.x). It is tested with unit and fuzz tests, on phones, a tablet and real rides. Main test device since
+0.1.5: a HUGEROCK X72 navigation tablet (Android 16, 5 Hz GNSS); the long field test is still ahead. Reports of anything
+odd are welcome (see below).
 
 ## Build
 
