@@ -118,7 +118,7 @@ internal fun MapOverlays(
         val density = LocalDensity.current
         val layoutDir = LocalLayoutDirection.current
         val insets = WindowInsets.safeDrawing
-        // Portrait: bar at the bottom; landscape: rail on the right edge, its buttons sized for the height there is
+        // Portrait: bar at the bottom; landscape: rail centered on the right edge, its buttons sized for the height there is
         val rail = dockAsRail(maxWidth.value, maxHeight.value)
         val railSize = if (rail) {
             val usable = maxHeight - with(density) { (insets.getTop(this) + insets.getBottom(this)).toDp() }
@@ -186,7 +186,7 @@ internal fun MapOverlays(
             }
         }
 
-        Dock(dock, camera, map, settings, railSize, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(if (rail) Alignment.BottomEnd else Alignment.BottomCenter))
+        Dock(dock, camera, map, settings, railSize, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(if (rail) Alignment.CenterEnd else Alignment.BottomCenter))
 
         // Banners and the replay bar: above the bottom bar, or left of the rail
         Column(

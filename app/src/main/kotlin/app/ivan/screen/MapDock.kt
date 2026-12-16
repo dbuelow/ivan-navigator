@@ -214,7 +214,7 @@ private fun Bar(b: DockButtons, compact: Boolean) {
     }
 }
 
-/** Landscape: rail on the right edge – zoom on top, center and track-up, the menu at the bottom (closest to the thumb). */
+/** Landscape: rail on the right edge, vertically centered (the scale bar in the bottom right corner stays free) – zoom on top, center and track-up, the menu at the bottom (closest to the thumb). */
 @Composable
 private fun Rail(b: DockButtons, m: RailMetrics, compact: Boolean) {
     val h = m.button
