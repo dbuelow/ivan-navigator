@@ -25,8 +25,10 @@ abstract class IvanModule {
     /** Stable key (stored setting) – never change it. */
     abstract val id: String
     abstract val title: String
-    /** One line in the module list: what it does. */
+    /** What it does, short – on its tile in Menu → Modules (two lines at most). */
     abstract val description: String
+    /** Longer text on the module's page while it is off (what it does, what it records); default [description]. */
+    open val details: String get() = description
     abstract val icon: ImageVector
     /** Debug module (testing, field tests): listed in its own section, not needed for riding. */
     open val debug: Boolean get() = false
@@ -73,13 +75,22 @@ abstract class IvanModule {
     /** True while GPS must keep running with Ivan in the background (otherwise it pauses without a track). */
     open val keepsGpsRunning: StateFlow<Boolean> get() = ModuleDefaults.off
 
+    /** Short state on its tile while it is on (e.g. "recording"); null = just "On". */
+    open val status: StateFlow<String?> get() = ModuleDefaults.noText
+
     /** Optional card on the menu start page – for actions needed while riding (large, few). */
     @Composable
     open fun MenuCard(host: ModuleHost) {}
 
-    /** The module's page in Menu → Modules (below the page header with its title). */
+    /**
+     * True: it has its own page ([Page]) – a tap on its tile opens it (also while off: then Ivan shows [details]
+     * and "Switch on"). False: the tile only switches it.
+     */
+    open val hasPage: Boolean get() = true
+
+    /** The module's page in Menu → Modules while it is on (below the page header with its title and switch). */
     @Composable
-    abstract fun Page(host: ModuleHost)
+    open fun Page(host: ModuleHost) {}
 }
 
 /** What Ivan offers a module. */

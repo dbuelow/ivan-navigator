@@ -17,6 +17,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,6 +67,11 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import app.ivan.module.IvanModule
 import app.ivan.module.ModuleHost
 import app.ivan.BuildConfig
@@ -451,20 +462,52 @@ private fun AboutText(text: String) =
 
 // ---------------------------------------------------------------- modules
 
+/**
+ * Menu → Modules: one tile per module. A tap on the tile opens its page (also while off), the switch on the tile
+ * switches it right there. Debug modules in their own section.
+ */
 @Composable
 private fun ModulesPage(ui: ModulesUi, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    var confirm by remember { mutableStateOf<Pair<IvanModule, String>?>(null) }
+    val toggle = rememberModuleToggle(ui)
     PageHeader("Modules", onBack)
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Hint("Extra features beyond navigation. A module that is off does nothing and shows nothing.")
-        val (debug, features) = ui.all.partition { it.debug }
-        for (m in features) ModuleCard(m, ui, onOpen) { confirm = it }
-        if (debug.isNotEmpty()) {
-            SectionTitle("Debug")
-            Hint("For testing and field tests – they record data for analysis and are not needed for riding.")
-            for (m in debug) ModuleCard(m, ui, onOpen) { confirm = it }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = moduleColumns(maxWidth.value)
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Hint("Extra features beyond navigation. A module that is off does nothing and shows nothing.")
+            val (debug, features) = ui.all.partition { it.debug }
+            ModuleGrid(features, columns, ui, toggle, onOpen)
+            if (debug.isNotEmpty()) {
+                // Title and hint as one text: one line on the X72 (the page fits without scrolling), wraps on phones
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)) { append("DEBUG") }
+                        append("  for testing and field tests – not needed for riding")
+                    },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp),
+                )
+                ModuleGrid(debug, columns, ui, toggle, onOpen)
+            }
         }
     }
+}
+
+@Composable
+private fun ModuleGrid(
+    modules: List<IvanModule>, columns: Int, ui: ModulesUi, toggle: (IvanModule, Boolean) -> Unit, onOpen: (String) -> Unit,
+) = TileGrid(modules, columns) { m, mod ->
+    ModuleTile(m, m in ui.enabled, row = columns == 1, mod, onOpen = { if (m.hasPage) onOpen(m.id) else toggle(m, m !in ui.enabled) }) {
+        toggle(m, it)
+    }
+}
+
+/**
+ * Switching a module on or off from a tile or its page; asks first if switching off ends something
+ * ([IvanModule.disableWarning]).
+ */
+@Composable
+private fun rememberModuleToggle(ui: ModulesUi): (IvanModule, Boolean) -> Unit {
+    var confirm by remember { mutableStateOf<Pair<IvanModule, String>?>(null) }
     confirm?.let { (m, text) ->
         AlertDialog(
             onDismissRequest = { confirm = null },
@@ -474,38 +517,104 @@ private fun ModulesPage(ui: ModulesUi, onBack: () -> Unit, onOpen: (String) -> U
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
+    return { m, want ->
+        val warning = if (!want) m.disableWarning() else null
+        if (warning != null) confirm = m to warning else ui.onToggle(m, want)
+    }
 }
 
-/** One module: its switch and, while on, the way to its page. [onConfirm]: ask before switching off. */
+/**
+ * One module: icon, switch, name, what it does, its state. [row]: one full-width row (narrow screens) instead of a
+ * tile. The switch is its own touch target; the rest of the tile opens the page.
+ */
 @Composable
-private fun ModuleCard(m: IvanModule, ui: ModulesUi, onOpen: (String) -> Unit, onConfirm: (Pair<IvanModule, String>) -> Unit) {
-    val on = m in ui.enabled
-    Card {
-        ToggleRow(m.title, m.description, on) { want ->
-            val warning = if (!want) m.disableWarning() else null
-            if (warning != null) onConfirm(m to warning) else ui.onToggle(m, want)
+private fun ModuleTile(m: IvanModule, on: Boolean, row: Boolean, modifier: Modifier, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) {
+    val status by m.status.collectAsState()
+    val switch = @Composable {
+        Box(
+            Modifier.size(width = 64.dp, height = 48.dp)
+                .toggleable(value = on, role = Role.Switch, onValueChange = onSwitch)
+                .semantics { contentDescription = m.title },
+            contentAlignment = Alignment.Center,
+        ) { Switch(checked = on, onCheckedChange = null) }
+    }
+    val state = @Composable {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                moduleStatus(on, status), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (m.hasPage) Icon(IvanIcons.Chevron, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (on) {
-            Divider()
-            Row(
-                Modifier.fillMaxWidth().clickable { onOpen(m.id) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(m.icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                Text("Open", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                Icon(IvanIcons.Chevron, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Tile(modifier, on = on, onClick = onOpen) {
+        if (row) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconSquare(m.icon)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(m.title, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    state()
+                }
+                switch()
             }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                IconSquare(m.icon)
+                Spacer(Modifier.weight(1f))
+                switch()
+            }
+            Text(m.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+            Text(
+                m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            state()
         }
     }
 }
 
+/** A module's page: its switch in the header; while off, what it does and "Switch on" instead of its content. */
 @Composable
 private fun ModulePage(ui: ModulesUi, onBack: () -> Unit) {
-    val m = ui.enabled.firstOrNull { it.id == ui.openId }
-    PageHeader(m?.title ?: "Modules", onBack)
-    // Switched off meanwhile (or unknown after an update): nothing to show
-    if (m == null) { Hint("This module is switched off."); return }
-    m.Page(ui.host)
+    val m = ui.all.firstOrNull { it.id == ui.openId }
+    if (m == null) { PageHeader("Modules", onBack); Hint("This module is not available."); return }
+    val toggle = rememberModuleToggle(ui)
+    val on = m in ui.enabled
+    PageHeader(m.title, onBack) {
+        Box(
+            Modifier.size(width = 72.dp, height = 52.dp)
+                .toggleable(value = on, role = Role.Switch, onValueChange = { toggle(m, it) })
+                .semantics { contentDescription = m.title },
+            contentAlignment = Alignment.CenterEnd,
+        ) { Switch(checked = on, onCheckedChange = null) }
+    }
+    if (on) { m.Page(ui.host); return }
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconSquare(m.icon, 64.dp)
+            Text(
+                "Module is off", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp),
+            )
+        }
+        Text(m.details, style = MaterialTheme.typography.bodyLarge)
+        Button(onClick = { toggle(m, true) }, modifier = Modifier.height(56.dp)) {
+            Text("Switch on", style = MaterialTheme.typography.titleMedium)
+        }
+        Text(
+            "Off, it does nothing and shows nothing.", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 // ---------------------------------------------------------------- building blocks

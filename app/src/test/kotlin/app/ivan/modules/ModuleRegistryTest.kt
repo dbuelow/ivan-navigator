@@ -133,4 +133,12 @@ class ModuleRegistryTest {
         a.text.value = "from a"
         assertEquals("from a", r.notificationText.first(), "the first module with a text wins")
     }
+
+    @Test
+    fun `module defaults - details fall back to the description, it has a page, no extra status`() {
+        val m = FakeModule("x")
+        assertEquals(m.description, m.details)
+        assertTrue(m.hasPage)
+        assertNull(m.status.value)
+    }
 }

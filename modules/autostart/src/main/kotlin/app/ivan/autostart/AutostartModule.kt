@@ -46,7 +46,8 @@ private const val TAG = "Autostart"
 object AutostartModule : IvanModule() {
     override val id = "autostart"
     override val title = "Start with the device"
-    override val description = "Ivan opens by itself when the device starts – for tablets wired to the bike"
+    override val description = "Ivan opens when the device starts"
+    override val details = "Ivan opens by itself when the device starts – for tablets wired to the bike"
     override val icon = IvanIcons.Power
 
     private var context: Context? = null

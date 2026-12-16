@@ -74,6 +74,22 @@ class MenuTextTest {
     }
 
     @Test
+    fun `module tiles - three side by side in landscape, two on medium widths, rows on a phone in portrait`() {
+        assertEquals(3, moduleColumns(920f))  // X72 landscape (960 dp minus margins)
+        assertEquals(3, moduleColumns(840f))
+        assertEquals(2, moduleColumns(839f)); assertEquals(2, moduleColumns(766f))  // phone landscape
+        assertEquals(2, moduleColumns(500f))  // X72 portrait
+        assertEquals(1, moduleColumns(479f)); assertEquals(1, moduleColumns(320f))  // phone portrait
+    }
+
+    @Test
+    fun `module tile state - off, on, on with the module's status`() {
+        assertEquals("Off", moduleStatus(false, "recording"))
+        assertEquals("On", moduleStatus(true, null)); assertEquals("On", moduleStatus(true, " "))
+        assertEquals("On · recording", moduleStatus(true, " recording "))
+    }
+
+    @Test
     fun `small number formats`() {
         assertEquals("1 tile", plural(1, "tile")); assertEquals("0 tiles", plural(0, "tile"))
         assertEquals("175 %", percent(1.75f))

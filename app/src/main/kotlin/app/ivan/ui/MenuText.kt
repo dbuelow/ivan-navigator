@@ -54,3 +54,17 @@ internal fun fileMatches(
         TrackFilter.HIDDEN -> keys.any { it in hidden }
     }
 }
+
+/** Modules page: tiles side by side for the content width – full-width rows below 480 dp (phone portrait). */
+internal fun moduleColumns(widthDp: Float): Int = when {
+    widthDp >= 840f -> 3
+    widthDp >= 480f -> 2
+    else -> 1
+}
+
+/** State line on a module tile: "Off", "On" or "On · <the module's status>". */
+internal fun moduleStatus(on: Boolean, status: String?): String = when {
+    !on -> "Off"
+    status.isNullOrBlank() -> "On"
+    else -> "On · ${status.trim()}"
+}

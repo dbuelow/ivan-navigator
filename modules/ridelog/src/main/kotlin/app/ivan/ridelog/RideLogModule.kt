@@ -24,7 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 object RideLogModule : IvanModule() {
     override val id = "ridelog"
     override val title = "Ride log"
-    override val description = "Replays logged rides; records GPS, track matching, screen smoothness and battery while “Record rides” is on – for analysing field tests"
+    override val description = "Replays and records field tests"
+    override val details = "Replays logged rides; records GPS, track matching, screen smoothness and battery while “Record rides” is on – for analysing field tests"
     override val icon = IvanIcons.Log
     override val debug = true
 
@@ -32,9 +33,14 @@ object RideLogModule : IvanModule() {
     // Visible while it records: it costs a little battery and storage
     override val statusChip: StateFlow<StatusChip?> = chip
 
+    private val _status = MutableStateFlow<String?>(REPLAY_ONLY)
+    override val status: StateFlow<String?> = _status
+
     private val _recording = MutableStateFlow(false)
     /** True while rides are recorded (module on and "Record rides" on). */
     val recording: StateFlow<Boolean> = _recording
+
+    private const val REPLAY_ONLY = "replay only"
 
     private var host: ModuleHost? = null
     /** A replayed ride is not a ride: nothing of it goes into the log. */
@@ -69,12 +75,14 @@ object RideLogModule : IvanModule() {
     private fun startRecording(context: Context) {
         RideLog.start(context)
         _recording.value = true
+        _status.value = "recording rides"
         chip.value = StatusChip("LOG", Color(0xFF9FB4BD))
     }
 
     private fun stopRecording() {
         RideLog.stop()
         _recording.value = false
+        _status.value = REPLAY_ONLY
         chip.value = null
     }
 

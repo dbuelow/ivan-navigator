@@ -32,7 +32,8 @@ val RecordRed = Color(0xFFFF6B5E)
 object RecordingModule : IvanModule() {
     override val id = "recording"
     override val title = "Ride recording"
-    override val description = "Records the ridden track as GPX – share, save or follow it later"
+    override val description = "Records the ridden track as GPX"
+    override val details = "Records the ridden track as GPX – share, save or follow it later"
     override val icon = IvanIcons.Record
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -63,6 +64,10 @@ object RecordingModule : IvanModule() {
     // Updated every 100 m
     override val notificationText: StateFlow<String?> = TrackRecorder.stats
         .map { s -> s?.let { if (it.resuming) "Recording ride" else "Recording ride · " + String.format(Locale.US, "%.1f km", it.distanceM / 1000) } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    override val status: StateFlow<String?> = TrackRecorder.recording
+        .map { if (it) "recording" else null }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     override val keepsGpsRunning: StateFlow<Boolean> = TrackRecorder.recording
