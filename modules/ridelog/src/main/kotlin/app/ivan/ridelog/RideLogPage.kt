@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,7 +36,16 @@ import app.ivan.ui.DangerButton
 import app.ivan.ui.Divider
 import app.ivan.ui.Hint
 import app.ivan.ui.IvanIcons
-import app.ivan.ui.SectionTitle
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import app.ivan.ui.ToggleRow
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -47,59 +55,132 @@ import kotlinx.coroutines.withContext
 private const val MIME = "application/x-ndjson"
 private val SPEEDS = listOf(1, 5, 20)
 
-/** Module page: what is logged, and the log files (one per day) to share, save or delete. */
+/**
+ * Module page: the switch "Record rides" and the logged rides – each to replay, share, save or delete; the
+ * replay speed sits with them. Wide screens (landscape): recording left, the rides right.
+ */
 @Composable
 internal fun RideLogPage(host: ModuleHost) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val replaying by host.replaying.collectAsState()
+    val recording by RideLogModule.recording.collectAsState()
     // Kept while Ivan runs – the page is left and opened again between replays
     var speed by remember { mutableIntStateOf(RideLogModule.replaySpeed) }
     var version by remember { mutableIntStateOf(0) }
-    val files by produceState<List<Pair<File, Long>>?>(null, version) {
+    val files by produceState<List<Pair<File, Long>>?>(null, version, recording) {
         value = withContext(Dispatchers.IO) { RideLog.list(context).map { it to it.length() } }
     }
     val saveAs = rememberSaveAs(MIME)
 
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val record = @Composable {
+        RecordCard(recording) { on -> RideLogModule.setRecording(context, on); version++ }
         Hint(
-            "Logs every GPS fix with the track matching, once a minute battery, temperature and memory, and how " +
-                "smoothly the screen was drawn – one file per day, the last 30 days are kept, together with a copy " +
-                "of each followed track (for replaying a ride). " +
-                "Folder: Android/data/${context.packageName}/files/ridelog – reachable over USB, not by other apps. " +
+            "Folder: Android/data/${context.packageName}/files/ridelog – reachable over USB, not by other apps. " +
                 "The files contain your positions: share them only with whom you trust.",
         )
-        SectionTitle("Replay")
-        Hint("Plays a logged ride on the map instead of GPS, following the track that was followed then. " +
-            "Close the menu to watch: the bar on the map jumps to any point of the ride and changes the speed. " +
-            "GPS returns when the ride ends or with Stop. Replays are not logged.")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Speed", style = MaterialTheme.typography.bodyLarge)
-            for (s in SPEEDS) FilterChip(selected = speed == s, onClick = { speed = s; RideLogModule.replaySpeed = s }, label = { Text("$s×") })
-        }
-        if (replaying) Button(onClick = { host.stopReplay() }) { Text("Stop replay") }
-        val list = files ?: return@Column
-        if (list.isEmpty()) { Hint("Nothing logged yet – the log fills while GPS is running."); return@Column }
-        SectionTitle("Log files · ${list.size} · ${size(list.sumOf { it.second })}")
-        Card {
-            list.forEachIndexed { i, (f, bytes) ->
-                if (i > 0) Divider()
-                LogRow(f, bytes,
-                    onReplay = {
-                        scope.launch {
-                            val steps = withContext(Dispatchers.IO) { runCatching { RideLogSteps.read(f) }.getOrDefault(emptyList()) }
-                            if (steps.none { it is ReplayStep.Fix }) Toast.makeText(context, "No positions in this log", Toast.LENGTH_SHORT).show()
-                            else host.replay(steps, speed.toDouble())
-                        }
-                    },
-                    onShare = { shareFile(context, f, "${context.packageName}.ridelog", MIME, "Share ride log") },
-                    onSave = { saveAs(f) },
-                    onDelete = { f.delete(); version++ },
-                )
+    }
+    val rides = @Composable {
+        RidesCard(
+            files, recording, replaying, speed,
+            onSpeed = { speed = it; RideLogModule.replaySpeed = it },
+            onStop = { host.stopReplay() },
+            onReplay = { f ->
+                scope.launch {
+                    val steps = withContext(Dispatchers.IO) { runCatching { RideLogSteps.read(f) }.getOrDefault(emptyList()) }
+                    if (steps.none { it is ReplayStep.Fix }) Toast.makeText(context, "No positions in this log", Toast.LENGTH_SHORT).show()
+                    else host.replay(steps, speed.toDouble())
+                }
+            },
+            onShare = { f -> shareFile(context, f, "${context.packageName}.ridelog", MIME, "Share ride log") },
+            onSave = { f -> saveAs(f) },
+            onDelete = { f -> f.delete(); version++ },
+        )
+    }
+    BoxWithConstraints {
+        if (maxWidth >= 760.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(2f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { record() }
+                Column(Modifier.weight(3f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { rides() }
             }
+        } else {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { record(); rides() }
         }
     }
 }
+
+/** "Record rides": the module's own switch – the module on alone records nothing. */
+@Composable
+private fun RecordCard(recording: Boolean, onChange: (Boolean) -> Unit) {
+    Card {
+        ToggleRow("Record rides", if (recording) "On – recording while GPS runs" else "Off – nothing is written", recording, onChange = onChange)
+        Text(
+            "Logs every GPS fix with the track matching, once a minute battery, temperature and memory, and how smoothly " +
+                "the screen was drawn. One file per day, the last 30 days are kept, with a copy of each followed track.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+        )
+    }
+}
+
+/** The logged rides with everything done with them: replay (speed in the header), share, save, delete. */
+@Composable
+private fun RidesCard(
+    files: List<Pair<File, Long>>?, recording: Boolean, replaying: Boolean, speed: Int,
+    onSpeed: (Int) -> Unit, onStop: () -> Unit,
+    onReplay: (File) -> Unit, onShare: (File) -> Unit, onSave: (File) -> Unit, onDelete: (File) -> Unit,
+) {
+    val list = files ?: return
+    Card {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Logged rides", style = MaterialTheme.typography.titleMedium)
+                Text(ridesSummary(list.size, list.sumOf { it.second }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("Replay speed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 8.dp))
+            SingleChoiceSegmentedButtonRow {
+                SPEEDS.forEachIndexed { i, s ->
+                    SegmentedButton(
+                        selected = speed == s, onClick = { onSpeed(s) }, shape = SegmentedButtonDefaults.itemShape(i, SPEEDS.size),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                            activeBorderColor = MaterialTheme.colorScheme.primary, inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                        icon = {}, label = { Text("$s×", maxLines = 1, softWrap = false) },
+                    )
+                }
+            }
+        }
+        if (replaying) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("A ride is playing on the map", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Button(onClick = onStop) { Text("Stop replay") }
+            }
+        }
+        if (list.isEmpty()) {
+            Divider()
+            Text(emptyLogHint(recording), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            return@Card
+        }
+        list.forEach { (f, bytes) ->
+            Divider()
+            LogRow(f, bytes, onReplay = { onReplay(f) }, onShare = { onShare(f) }, onSave = { onSave(f) }, onDelete = { onDelete(f) })
+        }
+        Text(
+            "Replay plays the ride on the map instead of GPS, following the track followed then – close the menu to watch; " +
+                "the bar on the map jumps to any point. Works with recording off; replays are not recorded.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
+        )
+    }
+}
+
+/** "2 days · 1.6 MB". */
+internal fun ridesSummary(days: Int, bytes: Long): String = (if (days == 1) "1 day" else "$days days") + " · " + size(bytes)
+
+/** No log yet: what to do. */
+internal fun emptyLogHint(recording: Boolean): String =
+    if (recording) "Nothing logged yet – the log fills while GPS is running." else "Nothing logged yet – switch on “Record rides” to log your rides."
 
 @Composable
 private fun LogRow(f: File, bytes: Long, onReplay: () -> Unit, onShare: () -> Unit, onSave: () -> Unit, onDelete: () -> Unit) {
@@ -113,7 +194,9 @@ private fun LogRow(f: File, bytes: Long, onReplay: () -> Unit, onShare: () -> Un
             TextButton(onClick = { confirm = false }) { Text("Cancel") }
             DangerButton("Delete", onDelete)
         } else {
-            IconButton(onClick = onReplay) { Icon(IvanIcons.Play, "Replay ride") }
+            FilledTonalButton(onClick = onReplay, contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) {
+                Icon(IvanIcons.Play, null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)); Text("Replay")
+            }
             IconButton(onClick = onShare) { Icon(IvanIcons.Share, "Share") }
             IconButton(onClick = onSave) { Icon(IvanIcons.Save, "Save as …") }
             IconButton(onClick = { confirm = true }) { Icon(IvanIcons.Delete, "Delete log", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -121,7 +204,7 @@ private fun LogRow(f: File, bytes: Long, onReplay: () -> Unit, onShare: () -> Un
     }
 }
 
-private fun size(bytes: Long): String = when {
+internal fun size(bytes: Long): String = when {
     bytes >= 1_000_000 -> String.format(Locale.US, "%.1f MB", bytes / 1e6)
     else -> String.format(Locale.US, "%d kB", (bytes + 999) / 1000)
 }

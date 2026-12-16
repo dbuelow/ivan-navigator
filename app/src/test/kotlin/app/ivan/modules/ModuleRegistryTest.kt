@@ -38,6 +38,7 @@ private class FakeModule(override val id: String, val failing: Boolean = false) 
     override val wantsFrameStats get() = id == "b"
 
     private fun call(what: String) { calls += what; if (failing) error("$id broke in $what") }
+    override fun onSwitchedOn(host: ModuleHost) = call("switchedOn")
     override fun onEnable(host: ModuleHost) = call("enable")
     override fun onDisable() = call("disable")
     override fun onFix(fix: GpsFix) = call("fix")
@@ -75,9 +76,9 @@ class ModuleRegistryTest {
         assertEquals(listOf(a, b), r.enabled.value, "in list order")
         assertEquals(true, prefs.values["a"]); assertEquals(2, host.redraws)
         r.setEnabled(a, true) // no change
-        assertEquals(listOf("enable", "track null false"), a.calls)
+        assertEquals(listOf("switchedOn", "enable", "track null false"), a.calls, "switched on by the user: told so first")
         r.onFix(fix); r.onFrames(FrameStats(1, 1, 0, 0, 1, 1, 1))
-        assertEquals(listOf("enable", "track null false", "fix"), a.calls, "only b wants frame statistics")
+        assertEquals(listOf("switchedOn", "enable", "track null false", "fix"), a.calls, "only b wants frame statistics")
         assertEquals("frames", b.calls.last())
         r.setEnabled(a, false)
         assertEquals(false, prefs.values["a"]); assertEquals("disable", a.calls.last())
@@ -86,9 +87,10 @@ class ModuleRegistryTest {
         assertEquals(r.byId("b"), b); assertNull(r.byId("nope")); assertNull(r.byId(null))
 
         // Next app start: what was on is switched on again
+        b.calls.clear()
         val again = ModuleRegistry(listOf(a, b)).apply { start(prefs, host) }
         assertEquals(listOf(b), again.enabled.value)
-        assertEquals("enable", b.calls.last())
+        assertEquals(listOf("enable"), b.calls, "an app start is no switching on by the user")
     }
 
     @Test
@@ -98,7 +100,7 @@ class ModuleRegistryTest {
         r.onTrack(straightTrack(name = "TET"), true)
         assertEquals("track TET true", a.calls.last())
         r.setEnabled(b, true)
-        assertEquals(listOf("enable", "track TET true"), b.calls)
+        assertEquals(listOf("switchedOn", "enable", "track TET true"), b.calls)
     }
 
     @Test

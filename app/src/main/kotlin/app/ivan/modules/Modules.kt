@@ -83,6 +83,7 @@ open class ModuleRegistry(
         if (on) {
             synchronized(this) {
                 _enabled.value = all.filter { it === module || it in _enabled.value }
+                guarded(module, "switchedOn") { module.onSwitchedOn(moduleHost) }
                 guarded(module, "enable") { module.onEnable(moduleHost) }
                 val (track, reversed) = followed
                 guarded(module, "onTrack") { module.onTrack(track, reversed) }

@@ -31,6 +31,9 @@ abstract class IvanModule {
     /** Debug module (testing, field tests): listed in its own section, not needed for riding. */
     open val debug: Boolean get() = false
 
+    /** Switched on by the user (not at an app start) – called right before [onEnable]. Main thread. */
+    open fun onSwitchedOn(host: ModuleHost) {}
+
     /** Switched on – also at every app start while it is on. Main thread. */
     open fun onEnable(host: ModuleHost) {}
 
