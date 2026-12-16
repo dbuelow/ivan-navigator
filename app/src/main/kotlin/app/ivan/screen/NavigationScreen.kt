@@ -65,7 +65,8 @@ internal fun MapScreen(incomingGpx: MutableState<Uri?>) {
         m == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Loading maps …", fontSize = 20.sp) }
         m.stores.isEmpty() -> {
             val ui = rememberDownloadUi(storage, emptyList()) { (context as Activity).recreate() }
-            NoMapsHint(addMaps, ui)
+            val settings = remember { Settings(context) }
+            IvanDarkTheme(highContrast = settings.highContrast, accent = settings.accent) { WelcomeScreen(addMaps, ui) }
         }
         else -> NavigationScreen(m, storage, addMaps, incomingGpx)
     }
