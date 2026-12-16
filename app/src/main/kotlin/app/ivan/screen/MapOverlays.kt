@@ -99,7 +99,7 @@ internal class DockState {
 
 /**
  * The riding screen: the map with everything on it ([MapArea]) – or, with the split riding view while a track is
- * followed, the guide beside it ([RideGuide]: left in landscape, below in portrait) and the map in the rest.
+ * followed, the guide beside it ([RideGuide]: left in landscape, on top in portrait) and the map in the rest.
  * The map keeps its place in the layout in both cases (only its padding changes), so its view is never re-attached.
  */
 @Composable
@@ -124,7 +124,7 @@ internal fun MapOverlays(
         val guideSize = split?.sizeDp?.dp ?: 0.dp
         val mapPadding = when (split?.side) {
             GuideSide.START -> PaddingValues(start = guideSize + GUIDE_LINE)
-            GuideSide.BOTTOM -> PaddingValues(bottom = guideSize + GUIDE_LINE)
+            GuideSide.TOP -> PaddingValues(top = guideSize + GUIDE_LINE)
             null -> PaddingValues(0.dp)
         }
         Box(Modifier.fillMaxSize().padding(mapPadding).consumeWindowInsets(mapPadding)) {
@@ -136,18 +136,18 @@ internal fun MapOverlays(
             // Its background also under the display cutout and the system bars at its edges
             Box(
                 (if (start) Modifier.align(Alignment.TopStart).fillMaxHeight().width(guideSize + GUIDE_LINE)
-                else Modifier.align(Alignment.BottomStart).fillMaxWidth().height(guideSize + GUIDE_LINE))
+                else Modifier.align(Alignment.TopStart).fillMaxWidth().height(guideSize + GUIDE_LINE))
                     .background(MaterialTheme.colorScheme.surface),
             ) {
                 RideGuide(
                     nav, gps, settings, tracks, moduleChips, { -camera.rotation.floatValue },
                     Modifier.fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(if (start) WindowInsetsSides.Start + WindowInsetsSides.Vertical else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                        .padding(if (start) PaddingValues(end = GUIDE_LINE) else PaddingValues(top = GUIDE_LINE)),
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(if (start) WindowInsetsSides.Start + WindowInsetsSides.Vertical else WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                        .padding(if (start) PaddingValues(end = GUIDE_LINE) else PaddingValues(bottom = GUIDE_LINE)),
                 )
                 Box(
                     if (start) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(GUIDE_LINE).background(line)
-                    else Modifier.align(Alignment.TopCenter).fillMaxWidth().height(GUIDE_LINE).background(line),
+                    else Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(GUIDE_LINE).background(line),
                 )
             }
         }
@@ -279,7 +279,8 @@ private fun MapArea(
                 val replaying by LocationHub.replayingRide.collectAsState()
                 val control by LocationHub.replayControl.collectAsState()
                 val c = control
-                if (replaying && c != null) ReplayBar(c, oneRow = rail) { NavService.stopSimulation(context) }
+                // With the guide the map half is short: one row also in portrait, so the own arrow stays free
+                if (replaying && c != null) ReplayBar(c, oneRow = rail || guided) { NavService.stopSimulation(context) }
                 else Button(onClick = { NavService.stopSimulation(context) }) { Text(if (replaying) "Stop replay" else "Stop simulation") }
             }
         }

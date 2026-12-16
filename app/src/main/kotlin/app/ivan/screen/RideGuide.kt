@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -58,22 +59,22 @@ import kotlin.math.roundToInt
 // ---------------------------------------------------------------- layout (pure, unit-tested)
 
 /** Where the guide sits in the split riding view. */
-internal enum class GuideSide { START, BOTTOM }
+internal enum class GuideSide { START, TOP }
 
-/** The split: the guide's side and its share of the window ([sizeDp] = its width at the start, its height at the bottom). */
+/** The split: the guide's side and its share of the window ([sizeDp] = its width at the start, its height on top). */
 internal data class SplitLayout(val side: GuideSide, val sizeDp: Float)
 
 /** Share of the window the guide takes (the map keeps the rest). */
 internal const val GUIDE_SHARE = 0.4f
 
 /**
- * Split riding view: in landscape the guide on the left, in portrait below the map – only while a track is followed
+ * Split riding view: in landscape the guide on the left, in portrait above the map – only while a track is followed
  * (without one it would have nothing to show: then the map fills the screen). Null = full map.
  */
 internal fun splitLayout(widthDp: Float, heightDp: Float, on: Boolean, following: Boolean): SplitLayout? = when {
     !on || !following || widthDp <= 0f || heightDp <= 0f -> null
     widthDp > heightDp -> SplitLayout(GuideSide.START, widthDp * GUIDE_SHARE)
-    else -> SplitLayout(GuideSide.BOTTOM, heightDp * GUIDE_SHARE)
+    else -> SplitLayout(GuideSide.TOP, heightDp * GUIDE_SHARE)
 }
 
 /** How a guide field is coloured: its kind, or empty (nothing of it ahead). */
@@ -116,7 +117,7 @@ internal fun guideProgress(match: TrackMatch): Pair<String, String> {
 /**
  * The guide of the split riding view: speed and status line on top, the next curve (or the way back to the track)
  * large, the four fields ahead, distance left with the elevation profile. Tall (landscape, on the left): one column;
- * wide (portrait, below the map): two columns.
+ * wide (portrait, above the map): two columns.
  */
 @Composable
 internal fun RideGuide(
@@ -124,13 +125,16 @@ internal fun RideGuide(
     screenUpDeg: () -> Float, modifier: Modifier,
 ) {
     BoxWithConstraints(modifier.background(MaterialTheme.colorScheme.surface).padding(10.dp)) {
-        val wide = maxWidth > maxHeight * 1.15f
-        val big = if ((if (wide) maxWidth / 2 else maxWidth) < 300.dp) 36.sp else 46.sp
+        // Two columns only where each still holds the curve and the fields (X72 portrait: 540 dp)
+        val wide = maxWidth >= 500.dp && maxWidth > maxHeight * 1.15f
+        // Low guides (phones in portrait): smaller curve and numbers so all rows fit
+        val low = !wide && maxHeight < 400.dp
+        val big = if (low || (if (wide) maxWidth / 2 else maxWidth) < 300.dp) 34.sp else 46.sp
         // Short guides (phones in landscape): no room for the elevation profile
         val tall = maxHeight >= if (wide) 340.dp else 480.dp
         val match = nav?.match
         val header = @Composable { GuideHeader(nav, gps, settings, chips) }
-        val main = @Composable { m: Modifier -> GuideMain(nav, gps, screenUpDeg, big, m) }
+        val main = @Composable { m: Modifier -> GuideMain(nav, gps, screenUpDeg, big, headings = !low, m) }
         val cells = @Composable { if (match != null && showsTrackAhead(match)) GuideCells(nav) }
         val progress = @Composable {
             if (match != null) {
@@ -188,9 +192,9 @@ private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chip
     }
 }
 
-/** The large part: the way back to the track while off it, else the next curve. */
+/** The large part: the way back to the track while off it, else the next curve. [headings]: room for the small title line. */
 @Composable
-private fun GuideMain(nav: NavState?, gps: GpsStatus, screenUpDeg: () -> Float, big: TextUnit, modifier: Modifier) {
+private fun GuideMain(nav: NavState?, gps: GpsStatus, screenUpDeg: () -> Float, big: TextUnit, headings: Boolean, modifier: Modifier) {
     val match = nav?.match
     val box = modifier.fillMaxWidth()
     when {
@@ -204,12 +208,12 @@ private fun GuideMain(nav: NavState?, gps: GpsStatus, screenUpDeg: () -> Float, 
             // Arrow to the track, relative to the screen orientation (track-up = travel direction)
             DirectionArrow({ (match.bearingToTrackDeg - screenUpDeg()).toFloat() }, Color.White, Modifier.size(guideShapeSize(big)))
             Column {
-                Text("OFF TRACK", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                if (headings) Text("OFF TRACK", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 Text(
                     distance(match.distanceToTrackM), color = Color.White, style = MapNumber, maxLines = 1, softWrap = false,
                     autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = big),
                 )
-                Text("to the track", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("to the track", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
         else -> {
@@ -222,12 +226,15 @@ private fun GuideMain(nav: NavState?, gps: GpsStatus, screenUpDeg: () -> Float, 
                     val color = curveColor(next.curve)
                     CurveShape(next.curve, color, Modifier.size(guideShapeSize(big)), stroke = 11.dp)
                     Column {
-                        Text("NEXT CURVE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        if (headings) Text("NEXT CURVE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         Text(
                             curveDistance(next.distanceM), color = Color.White, style = MapNumber, maxLines = 1, softWrap = false,
                             autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = big),
                         )
-                        Text(curveText(next.curve), color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(
+                            curveText(next.curve), color = color, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 17.sp),
+                        )
                     }
                 } else {
                     Text("No sharp curve ahead", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp)
@@ -237,7 +244,7 @@ private fun GuideMain(nav: NavState?, gps: GpsStatus, screenUpDeg: () -> Float, 
     }
 }
 
-private fun guideShapeSize(big: TextUnit): Dp = if (big.value < 40f) 88.dp else 120.dp
+private fun guideShapeSize(big: TextUnit): Dp = if (big.value < 40f) 76.dp else 120.dp
 
 @Composable
 private fun GuideCells(nav: NavState) {
@@ -265,7 +272,7 @@ private fun GuideCellView(c: GuideCell, modifier: Modifier) {
         // Long values (climb up and down) shrink instead of being cut
         Text(
             c.value, color = if (c.tone == CellTone.EMPTY) muted else Color.White, style = MapNumber, maxLines = 1, softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 22.sp),
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 22.sp),
         )
     }
 }
@@ -279,8 +286,11 @@ private fun GuideProgress(match: TrackMatch) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(left, color = Color.White, fontSize = 22.sp, style = MapNumber, maxLines = 1)
             Text(" left", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(bottom = 2.dp))
-            Spacer(Modifier.weight(1f))
-            Text(done, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
+            // Takes the room that is left; shortened rather than pushing "left" out
+            Text(
+                done, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 8.dp, bottom = 2.dp),
+            )
         }
         Box(Modifier.fillMaxWidth().height(5.dp).background(IvanColors.Raised, RoundedCornerShape(3.dp))) {
             Box(Modifier.fillMaxWidth(share).height(5.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)))

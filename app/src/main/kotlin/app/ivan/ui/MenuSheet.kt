@@ -384,7 +384,7 @@ private fun CockpitPage(s: Settings, hasCompass: Boolean, onBack: () -> Unit) {
         Card {
             Segments(
                 "Riding view", listOf(false, true), s.splitView, { if (it) "Split · guide + map" else "Full map" },
-                note = if (s.splitView) "While a track is followed: the guide on the left in landscape, below the map in portrait – " +
+                note = if (s.splitView) "While a track is followed: the guide on the left in landscape, above the map in portrait – " +
                     "curve, off-track arrow, gates, fuel, waypoints, speed and status line move from the map into it"
                 else "The map fills the screen; the cards sit on the map",
             ) { s.splitView = it }

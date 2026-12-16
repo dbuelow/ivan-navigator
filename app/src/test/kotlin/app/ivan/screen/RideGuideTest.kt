@@ -14,14 +14,14 @@ import kotlin.test.assertNull
 
 class RideGuideTest {
     @Test
-    fun `split view - guide left in landscape, below in portrait, 40 percent, only while a track is followed`() {
+    fun `split view - guide left in landscape, on top in portrait, 40 percent, only while a track is followed`() {
         assertEquals(SplitLayout(GuideSide.START, 384f), splitLayout(960f, 540f, on = true, following = true))  // X72 landscape
-        assertEquals(SplitLayout(GuideSide.BOTTOM, 384f), splitLayout(540f, 960f, on = true, following = true))  // X72 portrait
+        assertEquals(SplitLayout(GuideSide.TOP, 384f), splitLayout(540f, 960f, on = true, following = true))  // X72 portrait
         assertEquals(GuideSide.START, splitLayout(806f, 360f, on = true, following = true)?.side)  // phone landscape
         assertNull(splitLayout(960f, 540f, on = false, following = true), "switched off")
         assertNull(splitLayout(960f, 540f, on = true, following = false), "no track followed: nothing to guide – full map")
         assertNull(splitLayout(0f, 0f, on = true, following = true), "not measured yet")
-        assertEquals(GuideSide.BOTTOM, splitLayout(600f, 600f, on = true, following = true)?.side, "square counts as portrait")
+        assertEquals(GuideSide.TOP, splitLayout(600f, 600f, on = true, following = true)?.side, "square counts as portrait")
     }
 
     private fun ahead(kind: ObstacleKind, label: String, m: Double) = Ahead(Obstacle(kind, 0.0, 0.0, label), m, 0.0)

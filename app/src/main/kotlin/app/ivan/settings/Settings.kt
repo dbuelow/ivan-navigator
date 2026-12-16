@@ -34,7 +34,7 @@ class Settings(context: Context) {
     var showSpeed by pref(prefs.getBoolean("showSpeed", false)) { putBoolean("showSpeed", it) }
     /** Clock, battery and GPS altitude at the top (the system status bar is hidden). */
     var showStatusLine by pref(prefs.getBoolean("showStatusLine", false)) { putBoolean("showStatusLine", it) }
-    /** Split riding view: a guide beside the map (landscape: left, portrait: below) while a track is followed. */
+    /** Split riding view: a guide beside the map (landscape: left, portrait: on top) while a track is followed. */
     var splitView by pref(prefs.getBoolean("splitView", false)) { putBoolean("splitView", it) }
     var elevationCard by pref(prefs.getBoolean("elevationCard", false)) { putBoolean("elevationCard", it) }
     /** Folder with elevation data (*.hgt) for hillshading and elevation profiles. Needs a map reload. */
