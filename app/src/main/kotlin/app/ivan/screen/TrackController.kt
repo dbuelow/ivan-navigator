@@ -172,12 +172,12 @@ internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, set
         val s = tracks.trackData?.surface
         map.tracks.setTrackData(if (settings.colorBySurface) s?.runs else null, s?.obstacles?.onTrack?.map { it.item }.orEmpty())
     }
-    // Progress along the track and the off-track line
+    // Progress along the track and the off-track line – from the shown position (held while standing), not the raw fix
     LaunchedEffect(nav?.match, activeKey) {
         val match = nav?.match
         map.tracks.setProgress(match?.alongM)
-        val fix = nav?.fix
-        if (match != null && match.offTrack && fix != null) map.tracks.setOffTrackLine(fix.lat, fix.lon, match.nearestLat, match.nearestLon)
+        val shown = nav?.display
+        if (match != null && match.offTrack && shown != null) map.tracks.setOffTrackLine(shown.lat, shown.lon, match.nearestLat, match.nearestLon)
         else map.tracks.clearOffTrackLine()
     }
 }

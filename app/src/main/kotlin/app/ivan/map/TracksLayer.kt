@@ -3,6 +3,8 @@ package app.ivan.map
 import android.util.Log
 import app.ivan.module.MapFrame
 import app.ivan.module.MapOverlay
+import app.ivan.core.GeoPoint
+import app.ivan.core.distanceMeters
 import app.ivan.core.gpx.Track
 import app.ivan.core.gpx.Waypoint
 import app.ivan.core.nav.Obstacle
@@ -84,6 +86,8 @@ class TracksLayer(private val density: Float) : Layer() {
     @Volatile private var obstacles: List<Mark> = emptyList()
     @Volatile private var surfaceRuns: List<SurfaceRun>? = null
     @Volatile private var offTrackLine: DoubleArray? = null // mx0, my0, mx1, my1
+    /** Ends of the shown off-track line (lat0, lon0, lat1, lon1) – to skip redraws for tiny moves. */
+    private var offTrackEnds: DoubleArray? = null
     @Volatile private var pin: DoubleArray? = null // long-press marker
     @Volatile private var overlays: List<MapOverlay> = emptyList() // drawn by modules
 
@@ -162,7 +166,14 @@ class TracksLayer(private val density: Float) : Layer() {
         requestRedraw()
     }
 
+    /**
+     * Line from the shown position to the nearest track point. Redraws the map only if an end moved noticeably:
+     * standing off the track at 5–10 Hz, every fix would otherwise redraw the whole map.
+     */
     fun setOffTrackLine(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double) {
+        val ends = doubleArrayOf(fromLat, fromLon, toLat, toLon)
+        if (!offTrackLineMoved(offTrackEnds, ends)) return
+        offTrackEnds = ends
         offTrackLine = doubleArrayOf(mercX(fromLon), mercY(fromLat), mercX(toLon), mercY(toLat))
         requestRedraw()
     }
@@ -174,6 +185,7 @@ class TracksLayer(private val density: Float) : Layer() {
     }
 
     fun clearOffTrackLine() {
+        offTrackEnds = null
         if (offTrackLine != null) { offTrackLine = null; requestRedraw() }
     }
 
@@ -496,6 +508,21 @@ class TracksLayer(private val density: Float) : Layer() {
          * (nothing would set them again: the map data is loaded once per track).
          */
         internal fun keepsTrackData(old: Track?, new: Track?): Boolean = old != null && old === new
+
+        /** An end of the off-track line has to move at least this far (m) – or 2 % of the line – before it is redrawn. */
+        private const val OFF_TRACK_MOVE_M = 5.0
+
+        /**
+         * Whether the off-track line moved enough to redraw it ([old] null: no line yet). Ends as lat0, lon0, lat1, lon1.
+         * A long line tolerates more: a few metres at one end of a 10 km line are not visible.
+         */
+        internal fun offTrackLineMoved(old: DoubleArray?, new: DoubleArray): Boolean {
+            if (old == null) return true
+            val length = distanceMeters(GeoPoint(new[0], new[1]), GeoPoint(new[2], new[3]))
+            val min = maxOf(OFF_TRACK_MOVE_M, length * 0.02)
+            return distanceMeters(GeoPoint(old[0], old[1]), GeoPoint(new[0], new[1])) >= min ||
+                distanceMeters(GeoPoint(old[2], old[3]), GeoPoint(new[2], new[3])) >= min
+        }
 
         fun colorFor(fileIndex: Int, trackIndex: Int) = COLORS[(fileIndex * 2 + trackIndex) % COLORS.size]
 

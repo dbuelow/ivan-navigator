@@ -107,8 +107,8 @@ object AutostartModule : IvanModule() {
                 }
             }
             Hint(
-                "With a screen lock Ivan opens behind it and shows up after unlocking – a bike tablet without " +
-                    "a screen lock goes straight to the map.",
+                "With a PIN, pattern or password Android starts apps only after the first unlock: Ivan opens " +
+                    "a few seconds after you unlock. A bike tablet without a lock (or with swipe) goes straight to the map.",
             )
             Hint(
                 "Whether the device switches itself on when power comes is a setting of the device itself " +

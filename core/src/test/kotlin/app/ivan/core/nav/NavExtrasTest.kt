@@ -227,4 +227,18 @@ class NavExtrasTest {
             assertTrue(last == null || s != last); last = s
         }
     }
+
+    @Test
+    fun `standing off the track at 5 Hz keeps the shown position (the off-track line starts there)`() {
+        val t = buildTrack(0.0 to 2000.0, step = 20.0)
+        val e = NavigationEngine().apply { setTrack(t, false, emptyList()) }
+        // 300 m beside the track's middle, ±3 m jitter, a fix every 200 ms
+        val base = destination(GeoPoint(t.poseAt(1000.0).lat, t.poseAt(1000.0).lon), 90.0, 300.0)
+        val states = (0 until 50).map { k ->
+            val p = destination(base, (k * 137.0) % 360, 3.0)
+            e.update(GpsFix(p.lat, p.lon, 0.05, 24.0, 3.5, k * 200L))
+        }
+        assertTrue(states.last().match!!.offTrack)
+        assertEquals(1, states.drop(1).map { it.display.lat to it.display.lon }.distinct().size, "shown position wandered")
+    }
 }

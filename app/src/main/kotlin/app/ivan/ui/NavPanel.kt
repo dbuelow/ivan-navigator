@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ivan.core.nav.NavState
 import app.ivan.core.nav.ObstacleKind
+import app.ivan.core.nav.TrackMatch
 import app.ivan.map.TracksLayer
 import kotlin.math.roundToInt
 
@@ -60,6 +61,9 @@ fun NavPanel(nav: NavState, screenUpDeg: () -> Float, modifier: Modifier = Modif
                 color = muted, fontSize = 14.sp,
             )
         }
+        // Far off the track the rows below count along the track from its nearest point – they would read like
+        // distances from the rider ("Petrol · 21 km" while the track is 685 km away)
+        if (!showsTrackAhead(match)) return@Column
         nav.nextObstacle?.let { o ->
             val (label, color) = when (o.item.kind) {
                 ObstacleKind.GATE -> o.item.label to IvanColors.Warn
@@ -83,6 +87,12 @@ fun NavPanel(nav: NavState, screenUpDeg: () -> Float, modifier: Modifier = Modif
         }
     }
 }
+
+/** Beyond this distance off the track, the panel shows only the way back to it. */
+internal const val FAR_OFF_TRACK_M = 2_000.0
+
+/** Next obstacle, waypoint, fuel and climb are shown – unless the rider is far off the track (see [FAR_OFF_TRACK_M]). */
+internal fun showsTrackAhead(match: TrackMatch): Boolean = !match.offTrack || match.distanceToTrackM <= FAR_OFF_TRACK_M
 
 @Composable
 private fun Row1(text: String, color: Color) {
