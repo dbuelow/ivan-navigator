@@ -1,5 +1,6 @@
 package app.ivan.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.ivan.ui.DownloadSheet
+import app.ivan.ui.DownloadPage
 import app.ivan.ui.DownloadUi
 import app.ivan.ui.InterDisplay
 import app.ivan.ui.IvanColors
@@ -57,7 +58,14 @@ import app.ivan.ui.accentColors
 @Composable
 internal fun WelcomeScreen(onAddMaps: () -> Unit, downloads: DownloadUi) {
     var showDownload by rememberSaveable { mutableStateOf(false) }
-    if (showDownload) DownloadSheet(downloads) { showDownload = false }
+    if (showDownload) {
+        // A full page, not a sheet: in landscape a sheet is narrower than the screen and the welcome screen shows beside it
+        BackHandler { showDownload = false }
+        Column(
+            Modifier.fillMaxSize().background(IvanColors.Night).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp),
+        ) { DownloadPage(downloads) { showDownload = false } }
+        return
+    }
     val onDownload = { showDownload = true }
     BoxWithConstraints(Modifier.fillMaxSize().background(IvanColors.Night).safeDrawingPadding()) {
         if (welcomeIsWide(maxWidth.value, maxHeight.value)) {

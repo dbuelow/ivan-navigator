@@ -11,11 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -177,9 +173,10 @@ internal fun DownloadPage(d: DownloadUi, onBack: () -> Unit) {
         JobsCard(d)
         PartialsCard(d)
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Nothing installed yet (welcome screen): nothing to update
+        if (d.installed.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(
-                enabled = !catalog.checking && d.installed.isNotEmpty(),
+                enabled = !catalog.checking,
                 onClick = { catalog.checkUpdates(d.installed) },
             ) { Text(if (catalog.checking) "Checking …" else "Check for updates") }
             d.catalog.updates?.let { n ->
@@ -353,24 +350,6 @@ internal fun TerrainAction(map: MapStorage.MapEntry, d: DownloadUi) {
         else -> TextButton(onClick = { d.onDownload(DownloadRequest.Terrain(name, tiles)) }) {
             Icon(IvanIcons.Terrain, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
             Text("Terrain · ${mb(missing * 9_000_000L)}")
-        }
-    }
-}
-
-/** The download page on its own (welcome screen, before any map exists). */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DownloadSheet(d: DownloadUi, onDismiss: () -> Unit) {
-    IvanDarkTheme {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-        ) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
-                DownloadPage(d, onDismiss)
-            }
         }
     }
 }
