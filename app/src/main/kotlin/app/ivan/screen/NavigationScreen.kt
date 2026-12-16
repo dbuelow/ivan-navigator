@@ -105,12 +105,14 @@ private fun NavigationScreen(maps: MapStorage.OpenMaps, storage: MapStorage, add
         if (key != null) camera.resumeFollow()
     }
 
-    MapCameraEffects(camera, map, settings)
-    TrackSync(tracks, map, look, settings, nav)
+    // The menu covers the whole map: no map work behind it (the navigation itself keeps running in the service)
+    val mapCovered = menu.isOpen
+    MapCameraEffects(camera, map, settings, paused = mapCovered)
+    TrackSync(tracks, map, look, settings, nav, paused = mapCovered)
     val moduleChips = moduleSync(map, tracks, ::follow)
     val gps = rememberGpsStatus(map, camera, followingTrack = tracks.activeKey != null)
     NightModeSync(map, settings, gps)
-    val overview = rememberOverviewMap(settings, storage, tracks, nav)
+    val overview = rememberOverviewMap(settings, storage, tracks, nav, paused = mapCovered)
 
     val importGpx = rememberGpxImport(tracks, map) { camera.follow = false }
     LaunchedEffect(incomingGpx.value) {

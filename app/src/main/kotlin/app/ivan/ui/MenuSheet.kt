@@ -143,7 +143,6 @@ fun MenuSheet(
     LaunchedEffect(activeKey) { if (activeKey != null) stopped = null }
     val context = LocalContext.current
     val hasCompass = remember { context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null }
-    val parent = { p: MenuPage -> when (p) { MenuPage.DOWNLOAD -> MenuPage.MAPS; MenuPage.MODULE -> MenuPage.MODULES; else -> MenuPage.ROOT } }
 
     val pages: @Composable (wide: Boolean) -> Unit = { wide ->
         val back = { onPage(MenuPage.ROOT) }
@@ -176,7 +175,7 @@ fun MenuSheet(
     }
 
     // Colors: the "Ivan Night" theme around it (NavigationScreen: accent color, high contrast)
-    BackHandler { if (page == MenuPage.ROOT) onDismiss() else onPage(parent(page)) }
+    BackHandler { if (page == MenuPage.ROOT) onDismiss() else onPage(menuParent(page)) }
     val window = LocalWindowInfo.current.containerSize
     val widthDp = with(LocalDensity.current) { window.width.toDp() }
     FullScreenMenu { pages(window.width > window.height && widthDp >= 600.dp) }

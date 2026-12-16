@@ -129,9 +129,9 @@ internal fun rememberGpxImport(tracks: TrackController, map: IvanMap, onShown: (
     }
 }
 
-/** Keeps map layers and the navigation engine in line with the tracks, and loads the active track's map data. */
+/** Keeps map layers and the navigation engine in line with the tracks, and loads the active track's map data. [paused]: map covered. */
 @Composable
-internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, settings: Settings, nav: NavState?) {
+internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, settings: Settings, nav: NavState?, paused: Boolean) {
     LaunchedEffect(Unit) { tracks.reload() }
 
     val entries = tracks.entries
@@ -172,8 +172,10 @@ internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, set
         val s = tracks.trackData?.surface
         map.tracks.setTrackData(if (settings.colorBySurface) s?.runs else null, s?.obstacles?.onTrack?.map { it.item }.orEmpty())
     }
-    // Progress along the track and the off-track line – from the shown position (held while standing), not the raw fix
-    LaunchedEffect(nav?.match, activeKey) {
+    // Progress along the track and the off-track line – from the shown position (held while standing), not the raw fix.
+    // Not while the map is covered (menu): brought up to date when it shows again
+    LaunchedEffect(nav?.match, activeKey, paused) {
+        if (paused) return@LaunchedEffect
         val match = nav?.match
         map.tracks.setProgress(match?.alongM)
         val shown = nav?.display

@@ -115,8 +115,15 @@ internal fun MapOverlays(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // Small screens: slightly smaller buttons so all of them fit
         val compact = maxHeight < 520.dp || maxWidth < 440.dp
-        // Portrait: bar at the bottom; landscape: rail on the right edge
+        val density = LocalDensity.current
+        val layoutDir = LocalLayoutDirection.current
+        val insets = WindowInsets.safeDrawing
+        // Portrait: bar at the bottom; landscape: rail on the right edge, its buttons sized for the height there is
         val rail = dockAsRail(maxWidth.value, maxHeight.value)
+        val railSize = if (rail) {
+            val usable = maxHeight - with(density) { (insets.getTop(this) + insets.getBottom(this)).toDp() }
+            railMetrics(usable.value, compact)
+        } else null
         // Height of the bottom bar while it is visible (other bottom elements move up by this much)
         val barLift by animateDpAsState(if (dock.visible && !rail) dockBarHeight(compact) else 0.dp, label = "barLift")
         // The rail on the right edge: the navigation card moves left beside it
@@ -128,22 +135,18 @@ internal fun MapOverlays(
         val cardWidth = if (maxWidth < 400.dp) 156.dp else 180.dp
         // Top center: clock, battery, altitude (status bar is hidden). On narrow screens the corner
         // cards start below it, on wide screens there is room for it between them.
-        val wide = maxWidth >= 720.dp
+        val wide = statusBetweenCards(maxWidth.value, rail)
         // Module markers (e.g. a red "● REC") are always shown there – alone if the status line is off
         val statusShown = settings.showStatusLine || moduleChips.isNotEmpty()
         if (statusShown) StatusLineHost(
             gps, nav, moduleChips, !settings.showStatusLine,
-            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 4.dp),
+            // Beside the rail: centered in the room left of it (the nav panel moves left too)
+            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 4.dp, end = railShift),
         )
         val topOffset = if (statusShown && !wide) 40.dp else edge
         // The dock only pushes the bottom cards up where it covers them (narrow screens)
         val dockWidth = minOf(560.dp, maxWidth - 32.dp)
-        val density = LocalDensity.current
-        val layoutDir = LocalLayoutDirection.current
-        val sideInset = with(density) {
-            val i = WindowInsets.safeDrawing
-            maxOf(i.getLeft(this, layoutDir), i.getRight(this, layoutDir)).toDp()
-        }
+        val sideInset = with(density) { maxOf(insets.getLeft(this, layoutDir), insets.getRight(this, layoutDir)).toDp() }
         // Only on tall screens: in landscape there is no height to spare, the dock briefly covers a corner instead
         val dockCoversSides = maxHeight > maxWidth && (maxWidth - dockWidth) / 2 < sideInset + cardWidth + edge
         // Banners above the dock (wrong direction, next stage) span the width on narrow screens: the
@@ -183,11 +186,12 @@ internal fun MapOverlays(
             }
         }
 
-        Dock(dock, camera, map, settings, rail, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(if (rail) Alignment.BottomEnd else Alignment.BottomCenter))
+        Dock(dock, camera, map, settings, railSize, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(if (rail) Alignment.BottomEnd else Alignment.BottomCenter))
 
+        // Banners and the replay bar: above the bottom bar, or left of the rail
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + barLift)
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp + railShift, bottom = 16.dp + barLift)
                 .onSizeChanged { bannerHeight = with(density) { it.height.toDp() } },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -206,7 +210,7 @@ internal fun MapOverlays(
                 val replaying by LocationHub.replayingRide.collectAsState()
                 val control by LocationHub.replayControl.collectAsState()
                 val c = control
-                if (replaying && c != null) ReplayBar(c) { NavService.stopSimulation(context) }
+                if (replaying && c != null) ReplayBar(c, oneRow = rail) { NavService.stopSimulation(context) }
                 else Button(onClick = { NavService.stopSimulation(context) }) { Text(if (replaying) "Stop replay" else "Stop simulation") }
             }
         }
@@ -270,44 +274,63 @@ private fun Banner(text: String, action: String, color: Color = Color(0xF0D50000
     }
 }
 
-/** A ride replay: time of the ride, slider to jump to another point, speed, stop. */
+/**
+ * A ride replay: time of the ride, slider to jump to another point, speed, stop. [oneRow] (landscape): all in one
+ * low row – in track-up the own arrow sits low on the screen and a two-row bar would cover it.
+ */
 @Composable
-private fun ReplayBar(control: ReplayControl, onStop: () -> Unit) {
+private fun ReplayBar(control: ReplayControl, oneRow: Boolean, onStop: () -> Unit) {
     val position by control.positionMs.collectAsState()
     val duration = control.durationMs.coerceAtLeast(1L)
     // While the thumb is dragged it shows the dragged point; the jump happens when it is let go
     var dragged by remember(control) { mutableStateOf<Float?>(null) }
     var speed by remember(control) { mutableDoubleStateOf(control.speed) }
     val shownMs = dragged?.let { (it * duration).toLong() } ?: position
+    val clock = @Composable { m: Modifier ->
+        Text(
+            REPLAY_CLOCK.format(Instant.ofEpochMilli(control.clockAt(shownMs))),
+            color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, softWrap = false, modifier = m,
+        )
+    }
+    val buttons = @Composable {
+        OutlinedButton(
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+            onClick = {
+                speed = REPLAY_SPEEDS.firstOrNull { it > speed } ?: REPLAY_SPEEDS.first()
+                control.speed = speed
+            },
+        ) { Text("${speed.toInt()}×", maxLines = 1, softWrap = false) }
+        Button(onClick = onStop) { Text("Stop replay", maxLines = 1, softWrap = false) }
+    }
+    val slider = @Composable { m: Modifier ->
+        Slider(
+            value = dragged ?: (position.toFloat() / duration).coerceIn(0f, 1f),
+            onValueChange = { dragged = it },
+            onValueChangeFinished = { dragged?.let { control.seek((it * duration).toLong()) }; dragged = null },
+            modifier = m,
+        )
+    }
     Surface(
-        // Wide: kept above the map's scale bar in the bottom right corner
-        Modifier.padding(bottom = SCALE_BAR_CLEARANCE).widthIn(max = 520.dp).fillMaxWidth(),
+        // Portrait: kept above the map's scale bar in the bottom right corner (in landscape the rail covers that corner)
+        Modifier.padding(bottom = if (oneRow) 0.dp else SCALE_BAR_CLEARANCE).widthIn(max = if (oneRow) 640.dp else 520.dp).fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = IvanColors.Night.copy(alpha = 0.94f),
     ) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    REPLAY_CLOCK.format(Instant.ofEpochMilli(control.clockAt(shownMs))),
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
-                    onClick = {
-                        speed = REPLAY_SPEEDS.firstOrNull { it > speed } ?: REPLAY_SPEEDS.first()
-                        control.speed = speed
-                    },
-                ) { Text("${speed.toInt()}×", maxLines = 1, softWrap = false) }
-                Button(onClick = onStop) { Text("Stop replay", maxLines = 1, softWrap = false) }
+        if (oneRow) {
+            Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                clock(Modifier)
+                slider(Modifier.weight(1f))
+                buttons()
             }
-            Slider(
-                value = dragged ?: (position.toFloat() / duration).coerceIn(0f, 1f),
-                onValueChange = { dragged = it },
-                onValueChangeFinished = { dragged?.let { control.seek((it * duration).toLong()) }; dragged = null },
-                modifier = Modifier.padding(end = 8.dp),
-            )
+        } else {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    clock(Modifier.weight(1f))
+                    buttons()
+                }
+                slider(Modifier.padding(end = 8.dp))
+            }
         }
     }
 }

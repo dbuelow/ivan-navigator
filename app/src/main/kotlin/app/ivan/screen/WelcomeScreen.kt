@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -34,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
@@ -43,6 +46,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.ivan.download.DownloadJob
+import app.ivan.download.DownloadRequest
+import app.ivan.download.Phase
 import app.ivan.ui.DownloadPage
 import app.ivan.ui.DownloadUi
 import app.ivan.ui.InterDisplay
@@ -76,7 +82,7 @@ internal fun WelcomeScreen(onAddMaps: () -> Unit, downloads: DownloadUi) {
                         Steps(vertical = true)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        DownloadCard(onDownload, stackFacts = false)
+                        DownloadCard(onDownload, stackFacts = false, welcomeDownload(downloads.jobs))
                         MapFileCard(onAddMaps, inline = true)
                     }
                 }
@@ -89,7 +95,7 @@ internal fun WelcomeScreen(onAddMaps: () -> Unit, downloads: DownloadUi) {
             ) {
                 Intro()
                 Steps(vertical = false)
-                DownloadCard(onDownload, stackFacts = true)
+                DownloadCard(onDownload, stackFacts = true, welcomeDownload(downloads.jobs))
                 MapFileCard(onAddMaps, inline = false)
                 Credits(Modifier.padding(top = 8.dp))
             }
@@ -99,6 +105,30 @@ internal fun WelcomeScreen(onAddMaps: () -> Unit, downloads: DownloadUi) {
 
 /** Two columns only where both fit side by side: the X72 in landscape (960×540 dp), tablets; not phones in landscape. */
 internal fun welcomeIsWide(widthDp: Float, heightDp: Float): Boolean = widthDp >= 760f && widthDp > heightDp
+
+/** A map download seen from the welcome screen: [progress] null = no figure yet (waiting, unpacking) or [failed]. */
+internal data class WelcomeDownload(val text: String, val progress: Float?, val failed: Boolean = false) {
+    val running get() = !failed
+}
+
+/**
+ * The map download to show on the welcome screen after leaving the download page: the running one (and how many
+ * more wait), otherwise the last failed one; null if there is none. Elevation downloads don't count – no map yet.
+ */
+internal fun welcomeDownload(jobs: List<DownloadJob>): WelcomeDownload? {
+    val maps = jobs.filter { it.request is DownloadRequest.OamMap }
+    val active = maps.filter { it.active }
+    if (active.isEmpty()) return maps.lastOrNull { it.phase == Phase.FAILED }?.let { WelcomeDownload("Download failed: ${it.request.title}", null, failed = true) }
+    val job = active.firstOrNull { it.phase != Phase.QUEUED } ?: active.first()
+    val share = if (job.phase == Phase.DOWNLOADING && job.total > 0) (job.done.toFloat() / job.total).coerceIn(0f, 1f) else null
+    val what = when (job.phase) {
+        Phase.QUEUED -> "Waiting: ${job.request.title}"
+        Phase.UNPACKING -> "Unpacking ${job.request.title}"
+        else -> "Downloading ${job.request.title}" + (share?.let { " · ${(it * 100).toInt()} %" } ?: "")
+    }
+    val more = active.size - 1
+    return WelcomeDownload(if (more > 0) "$what · $more more" else what, share)
+}
 
 private val Body = Color(0xFFC9D8DD)
 private val StepLine = Color(0xFF3A5864)
@@ -168,7 +198,7 @@ private fun Step(step: Triple<String, String, String?>, current: Boolean, modifi
 }
 
 @Composable
-private fun DownloadCard(onDownload: () -> Unit, stackFacts: Boolean) {
+private fun DownloadCard(onDownload: () -> Unit, stackFacts: Boolean, download: WelcomeDownload?) {
     WelcomeCard(BorderStroke(2.dp, accentColors.accent)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(IvanIcons.Save, null, tint = accentColors.accent, modifier = Modifier.size(40.dp))
@@ -188,12 +218,29 @@ private fun DownloadCard(onDownload: () -> Unit, stackFacts: Boolean) {
         }
         if (stackFacts) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { facts() }
         else Row(horizontalArrangement = Arrangement.spacedBy(22.dp)) { facts() }
+        // A download started on the download page goes on in the background: show it here, the button leads back to it
+        download?.let { DownloadStatus(it) }
         Button(
             onClick = onDownload, shape = RoundedCornerShape(18.dp),
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 76.dp),
         ) {
-            Text("Choose a region", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Text(if (download?.running == true) "Show download" else "Choose a region", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             Icon(IvanIcons.Chevron, null, modifier = Modifier.padding(start = 6.dp).size(30.dp))
+        }
+    }
+}
+
+@Composable
+private fun DownloadStatus(d: WelcomeDownload) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            d.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,
+            color = if (d.failed) IvanColors.Attention else IvanColors.Text,
+        )
+        if (d.running) {
+            val m = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+            if (d.progress != null) LinearProgressIndicator(progress = { d.progress }, modifier = m, drawStopIndicator = {})
+            else LinearProgressIndicator(modifier = m)
         }
     }
 }

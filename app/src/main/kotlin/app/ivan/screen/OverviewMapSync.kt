@@ -18,9 +18,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.mapsforge.core.model.BoundingBox
 
-/** Overview map (option): its own map files, fitted to the active track. Null while switched off. */
+/** Overview map (option): its own map files, fitted to the active track. Null while switched off. [paused]: covered by the menu. */
 @Composable
-internal fun rememberOverviewMap(settings: Settings, storage: MapStorage, tracks: TrackController, nav: NavState?): OverviewMap? {
+internal fun rememberOverviewMap(settings: Settings, storage: MapStorage, tracks: TrackController, nav: NavState?, paused: Boolean): OverviewMap? {
     val context = LocalContext.current
     var overview by remember { mutableStateOf<OverviewMap?>(null) }
     fun OverviewMap.close() { destroy(); (view.tag as? MapStorage.OpenMaps)?.close() }
@@ -53,8 +53,9 @@ internal fun rememberOverviewMap(settings: Settings, storage: MapStorage, tracks
     }
     // Once a second is enough for the small map (5–10 Hz receivers would redraw it with every fix)
     val lastUpdate = remember { longArrayOf(0L) }
-    LaunchedEffect(overview, nav) {
+    LaunchedEffect(overview, nav, paused) {
         val ov = overview ?: return@LaunchedEffect
+        if (paused) return@LaunchedEffect
         val s = nav ?: return@LaunchedEffect
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastUpdate[0] < 900L) return@LaunchedEffect

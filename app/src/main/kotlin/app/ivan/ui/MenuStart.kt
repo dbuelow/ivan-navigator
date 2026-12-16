@@ -123,9 +123,9 @@ internal fun RootPage(
         QuickSwitches(settings, hasCompass, narrow = wide)
         val trackCount = entries.sumOf { it.gpx.tracks.size }
         val tiles = listOf(
-            NavTile(IvanIcons.Route, "Tracks", if (entries.isEmpty()) "Import GPX or ZIP" else "${plural(entries.size, "file")} · ${plural(trackCount, "track")}", MenuPage.TRACKS),
-            NavTile(IvanIcons.Map, if (wide) "Maps" else "Maps & terrain", plural(maps.size, "map") + if (settings.demFolder != null) " · terrain" else "", MenuPage.MAPS),
-            NavTile(IvanIcons.Style, "Map style", "${percent(settings.mapScale)} · night ${nightLabel(settings.nightMode).lowercase()}", MenuPage.MAP_STYLE),
+            NavTile(IvanIcons.Route, "Tracks", tracksSubtitle(entries.size, trackCount), MenuPage.TRACKS),
+            NavTile(IvanIcons.Map, if (wide) "Maps" else "Maps & terrain", mapsSubtitle(maps.size, settings.demFolder != null), MenuPage.MAPS),
+            NavTile(IvanIcons.Style, "Map style", mapStyleSubtitle(settings.mapScale, settings.nightMode), MenuPage.MAP_STYLE),
             NavTile(IvanIcons.Cockpit, "Cockpit", cockpitSummary(settings), MenuPage.COCKPIT),
         )
         TileGrid(tiles) { t, m -> NavTileView(t, m) { onPage(t.page) } }
@@ -427,19 +427,13 @@ private fun FuelTile(count: Int, progress: TrackProgress?, modifier: Modifier) {
 private fun ObstacleTile(counts: Map<ObstacleKind, Int>, modifier: Modifier) {
     Tile(modifier) {
         FigureLabel(IvanIcons.Gate, "On the track")
-        fun name(k: ObstacleKind, n: Int) = when (k) {
-            ObstacleKind.GATE -> if (n == 1) "gate" else "gates"
-            ObstacleKind.BARRIER -> if (n == 1) "barrier" else "barriers"
-            ObstacleKind.FORD -> if (n == 1) "ford" else "fords"
-        }
-        val main = ObstacleKind.entries.firstOrNull { (counts[it] ?: 0) > 0 }
-        if (main == null) {
+        val figures = obstacleFigures(counts)
+        if (figures == null) {
             FigureValue("0", "obstacles")
             FigureNote("No gates, barriers or fords on the map")
         } else {
-            val n = counts[main] ?: 0
-            FigureValue("$n", name(main, n))
-            val rest = ObstacleKind.entries.filter { it != main }.joinToString(" · ") { "${counts[it] ?: 0} ${name(it, counts[it] ?: 0)}" }
+            val (n, name, rest) = figures
+            FigureValue("$n", name)
             FigureNote(rest)
         }
     }
@@ -454,7 +448,7 @@ private fun QuickSwitches(s: Settings, hasCompass: Boolean, narrow: Boolean) {
         val m = Modifier.weight(1f)
         QuickSwitch(IvanIcons.Night, if (s.nightMode == NightMode.AUTO) (if (narrow) "Auto" else "Night auto") else "Night", s.nightMode != NightMode.OFF, m) {
             // Off → on → auto (sunset/sunrise) → off
-            s.nightMode = when (s.nightMode) { NightMode.OFF -> NightMode.ON; NightMode.ON -> NightMode.AUTO; NightMode.AUTO -> NightMode.OFF }
+            s.nightMode = nextNightMode(s.nightMode)
         }
         QuickSwitch(IvanIcons.AutoZoom, if (narrow) "Zoom" else "Auto-zoom", s.autoZoom, m) { s.autoZoom = !s.autoZoom }
         QuickSwitch(IvanIcons.Compass, "Compass", s.compassWhenStanding && hasCompass, m, enabled = hasCompass) { s.compassWhenStanding = !s.compassWhenStanding }

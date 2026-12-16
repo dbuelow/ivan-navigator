@@ -1,0 +1,82 @@
+package app.ivan.ui
+
+import app.ivan.core.nav.ObstacleKind
+import app.ivan.settings.NightMode
+import app.ivan.settings.Settings
+import app.ivan.testing.FakeContext
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class MenuTextTest {
+    @TempDir lateinit var tmp: File
+
+    @Test
+    fun `back goes up one page - download to maps, module to modules, all others to the start page`() {
+        assertEquals(MenuPage.MAPS, menuParent(MenuPage.DOWNLOAD))
+        assertEquals(MenuPage.MODULES, menuParent(MenuPage.MODULE))
+        for (p in listOf(MenuPage.TRACKS, MenuPage.MAPS, MenuPage.MAP_STYLE, MenuPage.COCKPIT, MenuPage.MODULES, MenuPage.ABOUT, MenuPage.ROOT)) {
+            assertEquals(MenuPage.ROOT, menuParent(p), "$p")
+        }
+    }
+
+    @Test
+    fun `the night switch cycles off, on, auto`() {
+        assertEquals(NightMode.ON, nextNightMode(NightMode.OFF))
+        assertEquals(NightMode.AUTO, nextNightMode(NightMode.ON))
+        assertEquals(NightMode.OFF, nextNightMode(NightMode.AUTO))
+    }
+
+    @Test
+    fun `tile subtitles`() {
+        assertEquals("Import GPX or ZIP", tracksSubtitle(0, 0))
+        assertEquals("1 file · 1 track", tracksSubtitle(1, 1))
+        assertEquals("2 files · 11 tracks", tracksSubtitle(2, 11))
+        assertEquals("1 map", mapsSubtitle(1, ownTerrain = false))
+        assertEquals("2 maps · terrain", mapsSubtitle(2, ownTerrain = true))
+        assertEquals("100 % · night off", mapStyleSubtitle(1.0f, NightMode.OFF))
+        assertEquals("125 % · night auto", mapStyleSubtitle(1.25f, NightMode.AUTO))
+    }
+
+    @Test
+    fun `cockpit summary lists what is shown, or says the map is alone`() {
+        val s = Settings(FakeContext(tmp))
+        assertEquals("Map only – nothing extra shown", cockpitSummary(s))
+        s.showSpeed = true; s.overviewMap = true
+        assertEquals("Speed · overview", cockpitSummary(s))
+        s.autoZoom = true; s.compassWhenStanding = true; s.showStatusLine = true; s.elevationCard = true
+        assertEquals("Auto-zoom · compass · speed · status line · elevation · overview", cockpitSummary(s))
+    }
+
+    @Test
+    fun `obstacles - the first kind found is the big number, the others the note`() {
+        assertNull(obstacleFigures(emptyMap()))
+        assertNull(obstacleFigures(mapOf(ObstacleKind.GATE to 0)))
+        assertEquals(Triple(13, "gates", "3 barriers · 0 fords"), obstacleFigures(mapOf(ObstacleKind.GATE to 13, ObstacleKind.BARRIER to 3)))
+        assertEquals(Triple(1, "barrier", "0 gates · 1 ford"), obstacleFigures(mapOf(ObstacleKind.BARRIER to 1, ObstacleKind.FORD to 1)))
+    }
+
+    @Test
+    fun `track list search matches file title or track names, the filter by visibility`() {
+        val keys = listOf("f#0", "f#1")
+        fun m(q: String, f: TrackFilter = TrackFilter.ALL, hidden: Set<String> = emptySet()) =
+            fileMatches("TET Slovenia", listOf("Section 1", "Section 2 Soča"), keys, hidden, q, f)
+        assertTrue(m("")); assertTrue(m("  ")); assertTrue(m("slovenia")); assertTrue(m("SOČA")); assertTrue(m(" section 2 "))
+        assertFalse(m("Croatia"))
+        assertTrue(m("", TrackFilter.SHOWN)); assertFalse(m("", TrackFilter.HIDDEN))
+        assertTrue(m("", TrackFilter.HIDDEN, setOf("f#1"))); assertTrue(m("", TrackFilter.SHOWN, setOf("f#1")))
+        assertFalse(m("", TrackFilter.SHOWN, keys.toSet()))
+        assertFalse(m("Croatia", TrackFilter.HIDDEN, keys.toSet()))
+    }
+
+    @Test
+    fun `small number formats`() {
+        assertEquals("1 tile", plural(1, "tile")); assertEquals("0 tiles", plural(0, "tile"))
+        assertEquals("175 %", percent(1.75f))
+        assertEquals("Auto", nightLabel(NightMode.AUTO))
+    }
+}

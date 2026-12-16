@@ -82,4 +82,20 @@ class ScreenLogicTest {
         assertFalse(gpsReceiving(true, publishedAtMs = 1_000, nowMs = 11_000))
         assertFalse(gpsReceiving(false, publishedAtMs = 1_000, nowMs = 1_000), "no fix yet")
     }
+
+    @Test
+    fun `the menu opens on its start page and closes from any page`() {
+        val menu = MenuState(
+            androidx.compose.runtime.mutableStateOf(false), androidx.compose.runtime.mutableStateOf(app.ivan.ui.MenuPage.ROOT),
+            androidx.compose.runtime.mutableStateOf(null),
+        )
+        assertTrue(!menu.isOpen)
+        menu.show(); menu.page = app.ivan.ui.MenuPage.DOWNLOAD
+        assertTrue(menu.isOpen)
+        menu.close()
+        assertTrue(!menu.isOpen); assertEquals(app.ivan.ui.MenuPage.ROOT, menu.page)
+        menu.page = app.ivan.ui.MenuPage.COCKPIT
+        menu.show()
+        assertEquals(app.ivan.ui.MenuPage.ROOT, menu.page) // ☰ always starts at the start page
+    }
 }

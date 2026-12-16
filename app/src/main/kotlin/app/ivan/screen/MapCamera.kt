@@ -123,10 +123,13 @@ internal class AppliedCamera {
     }
 }
 
-/** Touch, zoom keys, start position, compass and the smooth movement of the map with each fix. */
+/**
+ * Touch, zoom keys, start position, compass and the smooth movement of the map with each fix. [paused]: the map is
+ * covered (full-screen menu) – no frames, no compass; afterwards it jumps to the current pose instead of sliding there.
+ */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Settings) {
+internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Settings, paused: Boolean) {
     // Panning or turning the map by hand pauses follow mode (resumes automatically)
     DisposableEffect(map) {
         map.view.setOnTouchListener { _, ev ->
@@ -155,7 +158,7 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
 
     // Track-up while standing (option): the GPS course only exists while moving → device compass
     val compass = camera.compass
-    val compassOn = settings.compassWhenStanding && camera.trackUp && camera.follow && compass.available
+    val compassOn = settings.compassWhenStanding && camera.trackUp && camera.follow && compass.available && !paused
     DisposableEffect(compassOn) {
         if (compassOn) compass.start()
         onDispose { compass.stop() }
@@ -170,8 +173,9 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
     val follow = camera.follow
     val trackUp = camera.trackUp
     val applied = remember { AppliedCamera() }
-    LaunchedEffect(follow, trackUp, compassOn) {
+    LaunchedEffect(follow, trackUp, compassOn, paused) {
         val animation = camera.animation
+        if (paused) { animation.forget(); return@LaunchedEffect }
         var leg: NavState? = null
         var lastFrame = 0L
         while (true) {

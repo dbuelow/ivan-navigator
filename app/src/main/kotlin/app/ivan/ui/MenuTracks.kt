@@ -70,7 +70,7 @@ import kotlin.math.max
 /** Search and filter appear from this many tracks on – a short list doesn't need them. */
 private const val SEARCH_FROM_TRACKS = 6
 
-private enum class TrackFilter(val label: String) { ALL("All"), SHOWN("Shown"), HIDDEN("Hidden") }
+internal enum class TrackFilter(val label: String) { ALL("All"), SHOWN("Shown"), HIDDEN("Hidden") }
 
 @Composable
 internal fun TracksPage(
@@ -94,14 +94,7 @@ internal fun TracksPage(
     val trackCount = entries.sumOf { it.gpx.tracks.size }
     val searchable = trackCount >= SEARCH_FROM_TRACKS
     val shownEntries = if (!searchable) entries else entries.filter { e ->
-        val keys = e.gpx.tracks.indices.map { e.trackKey(it) }
-        val q = query.trim()
-        val matches = q.isEmpty() || e.title.contains(q, ignoreCase = true) || e.gpx.tracks.any { it.name.contains(q, ignoreCase = true) }
-        matches && when (filter) {
-            TrackFilter.ALL -> true
-            TrackFilter.SHOWN -> keys.any { it !in hidden }
-            TrackFilter.HIDDEN -> keys.any { it in hidden }
-        }
+        fileMatches(e.title, e.gpx.tracks.map { it.name }, e.gpx.tracks.indices.map { e.trackKey(it) }, hidden, query, filter)
     }
     if (searchable) {
         SearchField(query) { query = it }

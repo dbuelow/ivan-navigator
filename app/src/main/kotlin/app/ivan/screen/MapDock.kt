@@ -78,6 +78,40 @@ internal fun dockBarHeight(compact: Boolean): Dp = dockButtonHeight(compact) + 5
 
 private fun dockButtonHeight(compact: Boolean): Dp = if (compact) 64.dp else 76.dp
 
+/** Button sizes of the landscape rail. [height] includes its margins. */
+internal data class RailMetrics(val button: Dp, val zoomButton: Dp, val zoomLevel: Boolean) {
+    val height: Dp get() = RAIL_FIXED + (if (zoomLevel) RAIL_ZOOM_LEVEL else 0.dp) + zoomButton * 2 + button * 3
+}
+
+/** Padding, the four gaps, the time-left line and the top and bottom margin. */
+private val RAIL_FIXED = 16.dp + 8.dp * 4 + 3.dp + 24.dp
+/** Zoom level ("15 / zoom") between + and −. */
+private val RAIL_ZOOM_LEVEL = 38.dp
+private const val RAIL_MIN_BUTTON = 44f
+private const val RAIL_MIN_ZOOM = 40f
+
+/**
+ * Rail sizes for [heightDp] of usable height (phones in landscape have ~360 dp or less): the buttons shrink to a
+ * glove-sized minimum first, then the zoom level label goes – the rail always ends above the bottom edge.
+ */
+internal fun railMetrics(heightDp: Float, compact: Boolean): RailMetrics {
+    val b0 = if (compact) 56f else 68f
+    val z0 = if (compact) 46f else 54f
+    fun fit(label: Boolean): RailMetrics? {
+        val room = heightDp - RAIL_FIXED.value - if (label) RAIL_ZOOM_LEVEL.value else 0f
+        val s = minOf(1f, room / (2 * z0 + 3 * b0))
+        val m = RailMetrics(maxOf(RAIL_MIN_BUTTON, b0 * s).dp, maxOf(RAIL_MIN_ZOOM, z0 * s).dp, label)
+        return m.takeIf { it.height.value <= heightDp + 0.01f }
+    }
+    return fit(true) ?: fit(false) ?: RailMetrics(RAIL_MIN_BUTTON.dp, RAIL_MIN_ZOOM.dp, false)
+}
+
+/**
+ * Status line between the top corner cards (otherwise the cards start below it). Beside the rail the nav panel
+ * moves left, so landscape needs more width.
+ */
+internal fun statusBetweenCards(widthDp: Float, rail: Boolean): Boolean = widthDp >= if (rail) 800f else 720f
+
 private val DockShape = RoundedCornerShape(32.dp)
 private val ButtonShape = RoundedCornerShape(22.dp)
 private val LabelGrey = Color(0xFFA9BEC6)
@@ -89,11 +123,11 @@ private val LabelGrey = Color(0xFFA9BEC6)
 @Composable
 internal fun Dock(
     dock: DockState, camera: MapCamera, map: IvanMap, settings: Settings,
-    rail: Boolean, compact: Boolean, visibleMs: Long, onMenu: () -> Unit, modifier: Modifier,
+    rail: RailMetrics?, compact: Boolean, visibleMs: Long, onMenu: () -> Unit, modifier: Modifier,
 ) {
-    val enter = if (rail) slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200))
+    val enter = if (rail != null) slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200))
     else slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200))
-    val exit = if (rail) slideOutHorizontally(tween(240)) { it } + fadeOut(tween(200)) else slideOutVertically(tween(240)) { it } + fadeOut(tween(200))
+    val exit = if (rail != null) slideOutHorizontally(tween(240)) { it } + fadeOut(tween(200)) else slideOutVertically(tween(240)) { it } + fadeOut(tween(200))
     AnimatedVisibility(visible = dock.visible, enter = enter, exit = exit, modifier = modifier) {
         val context = LocalContext.current
         // Zoom level and time left, only while the dock is shown (both update a few times per second at most)
@@ -124,7 +158,7 @@ internal fun Dock(
             zoom = { zoom.intValue },
             timeLeft = { left.floatValue },
         )
-        if (rail) Rail(buttons, compact) else Bar(buttons, compact)
+        if (rail != null) Rail(buttons, rail, compact) else Bar(buttons, compact)
     }
 }
 
@@ -182,14 +216,14 @@ private fun Bar(b: DockButtons, compact: Boolean) {
 
 /** Landscape: rail on the right edge – zoom on top, center and track-up, the menu at the bottom (closest to the thumb). */
 @Composable
-private fun Rail(b: DockButtons, compact: Boolean) {
-    val h = if (compact) 56.dp else 68.dp
+private fun Rail(b: DockButtons, m: RailMetrics, compact: Boolean) {
+    val h = m.button
     DockSurface(Modifier.safeDrawingPadding().padding(end = 8.dp, bottom = 12.dp, top = 12.dp).width(dockRailWidth(compact))) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxWidth().clip(ButtonShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                IconOnly(IvanIcons.Add, "Zoom in", b.zoomIn, Modifier.fillMaxWidth().height(if (compact) 46.dp else 54.dp))
-                ZoomLevel(b.zoom, Modifier.fillMaxWidth())
-                IconOnly(IvanIcons.Remove, "Zoom out", b.zoomOut, Modifier.fillMaxWidth().height(if (compact) 46.dp else 54.dp))
+                IconOnly(IvanIcons.Add, "Zoom in", b.zoomIn, Modifier.fillMaxWidth().height(m.zoomButton))
+                if (m.zoomLevel) ZoomLevel(b.zoom, Modifier.fillMaxWidth().height(RAIL_ZOOM_LEVEL))
+                IconOnly(IvanIcons.Remove, "Zoom out", b.zoomOut, Modifier.fillMaxWidth().height(m.zoomButton))
             }
             CenterButton(b, Modifier.fillMaxWidth().height(h))
             TurnButton(b, Modifier.fillMaxWidth().height(h))
@@ -264,7 +298,7 @@ private fun IconOnly(icon: ImageVector, description: String, onClick: () -> Unit
 /** Zoom level between − and +. */
 @Composable
 private fun ZoomLevel(zoom: () -> Int, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("${zoom()}", color = IvanColors.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 22.sp)
         Text("zoom", color = LabelGrey, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 12.sp)
     }
