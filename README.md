@@ -4,8 +4,12 @@ Off-road motorcycle navigation for Android: offline maps, GPX tracks to follow, 
 No account, no cloud, no ads, no tracking, no sounds.
 
 <p>
-  <img src="docs/screenshots/map.jpg" width="270" alt="Map with the followed track, status line, curve and navigation cards">
+  <img src="docs/screenshots/map.jpg" width="270" alt="Map with the followed track, speed, status line, curve, navigation and elevation cards">
+  <img src="docs/screenshots/split.jpg" width="270" alt="Split riding view in portrait: the guide with curve, fields and progress above the map">
   <img src="docs/screenshots/menu.jpg" width="270" alt="Menu with the followed track, its figures and quick switches">
+</p>
+<p>
+  <img src="docs/screenshots/split-landscape.jpg" width="820" alt="Split riding view in landscape: the guide on the left, the map on the right">
 </p>
 
 ## What it does
@@ -17,7 +21,8 @@ No account, no cloud, no ads, no tracking, no sounds.
   warning, next curve, gates, barriers and fords, the next fuel station, climb ahead, reverse direction, next stage of
   a multi-day file. GPX and ZIP import, also via "share with Ivan".
 - **Built for riding** – track-up or north-up, auto-zoom by speed, night map, high contrast, dark "Ivan Night" look,
-  portrait and landscape (bike mount), screen stays on, GPS keeps running in the background, 1–10 Hz receivers.
+  portrait and landscape (bike mount), split view (the guide beside or above the map, switched on in the Cockpit),
+  screen stays on, GPS keeps running in the background, 1–10 Hz receivers.
 - **Optional modules**, all off by default: ride recording (GPX export), start with the device (hardwired navigation
   tablets), ride log (debug). See [MODULES.md](MODULES.md).
 
