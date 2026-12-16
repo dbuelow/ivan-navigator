@@ -101,7 +101,7 @@ private fun Row1(text: String, color: Color) {
 
 /** Arrow pointing up at 0°, rotated clockwise by [degrees] (read in the draw phase). */
 @Composable
-private fun DirectionArrow(degrees: () -> Float, color: Color, modifier: Modifier) {
+internal fun DirectionArrow(degrees: () -> Float, color: Color, modifier: Modifier) {
     Canvas(modifier.graphicsLayer { rotationZ = degrees() }) {
         val w = size.width; val h = size.height
         // Classic arrow (head + shaft) – unambiguous at a glance in any rotation

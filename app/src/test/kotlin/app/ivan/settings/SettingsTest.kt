@@ -15,7 +15,7 @@ class SettingsTest {
     @Test
     fun `all switches are off by default`() {
         val s = Settings(FakeContext(tmp))
-        for (on in listOf(s.highContrast, s.hidePois, s.colorBySurface, s.overviewMap, s.autoZoom, s.compassWhenStanding, s.showSpeed, s.showStatusLine, s.elevationCard)) assertFalse(on)
+        for (on in listOf(s.highContrast, s.hidePois, s.colorBySurface, s.overviewMap, s.autoZoom, s.compassWhenStanding, s.showSpeed, s.showStatusLine, s.elevationCard, s.splitView)) assertFalse(on)
         assertEquals(NightMode.OFF, s.nightMode)
         assertEquals(IvanAccent.ICE, s.accent)
         assertEquals(1.0f, s.mapScale); assertEquals(1.0f, s.labelScale)

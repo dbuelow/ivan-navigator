@@ -13,6 +13,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +55,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -90,10 +98,9 @@ internal class DockState {
 }
 
 /**
- * Everything on top of the map. Cards sit close to the screen edges, all with one width: speed, curve,
- * elevation and overview on the left (top group / bottom group in one column, so they never overlap),
- * navigation data on the right, status line top center, dock and banners at the bottom. The map's
- * scale bar is in the bottom right corner.
+ * The riding screen: the map with everything on it ([MapArea]) – or, with the split riding view while a track is
+ * followed, the guide beside it ([RideGuide]: left in landscape, below in portrait) and the map in the rest.
+ * The map keeps its place in the layout in both cases (only its padding changes), so its view is never re-attached.
  */
 @Composable
 internal fun MapOverlays(
@@ -112,6 +119,67 @@ internal fun MapOverlays(
 ) {
     LaunchedEffect(dock.trigger) { dock.visible = true; delay(CONTROLS_VISIBLE_MS); dock.visible = false }
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val split = splitLayout(maxWidth.value, maxHeight.value, settings.splitView, tracks.activeKey != null)
+        val guideSize = split?.sizeDp?.dp ?: 0.dp
+        val mapPadding = when (split?.side) {
+            GuideSide.START -> PaddingValues(start = guideSize + GUIDE_LINE)
+            GuideSide.BOTTOM -> PaddingValues(bottom = guideSize + GUIDE_LINE)
+            null -> PaddingValues(0.dp)
+        }
+        Box(Modifier.fillMaxSize().padding(mapPadding).consumeWindowInsets(mapPadding)) {
+            MapArea(map, nav, gps, settings, camera, tracks, dock, overview, moduleChips, simulating, guided = split != null, onMenu, onFollow)
+        }
+        if (split != null) {
+            val start = split.side == GuideSide.START
+            val line = MaterialTheme.colorScheme.outlineVariant
+            // Its background also under the display cutout and the system bars at its edges
+            Box(
+                (if (start) Modifier.align(Alignment.TopStart).fillMaxHeight().width(guideSize + GUIDE_LINE)
+                else Modifier.align(Alignment.BottomStart).fillMaxWidth().height(guideSize + GUIDE_LINE))
+                    .background(MaterialTheme.colorScheme.surface),
+            ) {
+                RideGuide(
+                    nav, gps, settings, tracks, moduleChips, { -camera.rotation.floatValue },
+                    Modifier.fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(if (start) WindowInsetsSides.Start + WindowInsetsSides.Vertical else WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                        .padding(if (start) PaddingValues(end = GUIDE_LINE) else PaddingValues(top = GUIDE_LINE)),
+                )
+                Box(
+                    if (start) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(GUIDE_LINE).background(line)
+                    else Modifier.align(Alignment.TopCenter).fillMaxWidth().height(GUIDE_LINE).background(line),
+                )
+            }
+        }
+    }
+}
+
+/** The line between guide and map. */
+private val GUIDE_LINE = 2.dp
+
+/**
+ * Everything on top of the map. Cards sit close to the screen edges, all with one width: speed, curve,
+ * elevation and overview on the left (top group / bottom group in one column, so they never overlap),
+ * navigation data on the right, status line top center, dock and banners at the bottom. The map's
+ * scale bar is in the bottom right corner. [guided]: the guide beside the map shows speed, status line, curve,
+ * elevation and the navigation data – the map keeps only the dock, the overview, banners and the replay bar.
+ */
+@Composable
+private fun MapArea(
+    map: IvanMap,
+    nav: NavState?,
+    gps: GpsStatus,
+    settings: Settings,
+    camera: MapCamera,
+    tracks: TrackController,
+    dock: DockState,
+    overview: OverviewMap?,
+    moduleChips: List<StatusChip>,
+    simulating: Boolean,
+    guided: Boolean,
+    onMenu: () -> Unit,
+    onFollow: (key: String?, reversed: Boolean) -> Unit,
+) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // Small screens: slightly smaller buttons so all of them fit
         val compact = maxHeight < 520.dp || maxWidth < 440.dp
@@ -129,7 +197,8 @@ internal fun MapOverlays(
         // The rail on the right edge: the navigation card moves left beside it
         val railShift by animateDpAsState(if (dock.visible && rail) dockRailWidth(compact) + 8.dp else 0.dp, label = "railShift")
 
-        AndroidView(factory = { map.view }, modifier = Modifier.fillMaxSize())
+        // Clipped: Mapsforge draws its frame buffer larger than the view – beside the guide that would show
+        AndroidView(factory = { map.view }, modifier = Modifier.fillMaxSize().clipToBounds())
 
         val edge = 8.dp
         val cardWidth = if (maxWidth < 400.dp) 156.dp else 180.dp
@@ -137,7 +206,7 @@ internal fun MapOverlays(
         // cards start below it, on wide screens there is room for it between them.
         val wide = statusBetweenCards(maxWidth.value, rail)
         // Module markers (e.g. a red "● REC") are always shown there – alone if the status line is off
-        val statusShown = settings.showStatusLine || moduleChips.isNotEmpty()
+        val statusShown = !guided && (settings.showStatusLine || moduleChips.isNotEmpty())
         if (statusShown) StatusLineHost(
             gps, nav, moduleChips, !settings.showStatusLine,
             // Beside the rail: centered in the room left of it (the nav panel moves left too)
@@ -160,15 +229,15 @@ internal fun MapOverlays(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Top: speed (optional) – GPS problems are always shown; below it the next curve
-            if (settings.showSpeed || !gps.gpsOk) SpeedCard(nav, gps)
-            if (gps.gpsOk) nav?.nextCurve?.takeIf { it.distanceM <= 1500 }?.let { CurveCard(it, Modifier.fillMaxWidth()) }
+            if (!guided && (settings.showSpeed || !gps.gpsOk)) SpeedCard(nav, gps)
+            if (!guided && gps.gpsOk) nav?.nextCurve?.takeIf { it.distanceM <= 1500 }?.let { CurveCard(it, Modifier.fillMaxWidth()) }
 
             Spacer(Modifier.weight(1f))
 
             // Bottom: elevation profile and overview map
             val prof = tracks.trackData?.elevation
             val match = nav?.match
-            if (settings.elevationCard && prof != null && match != null && !compact) {
+            if (!guided && settings.elevationCard && prof != null && match != null && !compact) {
                 ElevationCard(prof, match.alongM, tracks.activeReversed, Modifier.fillMaxWidth())
             }
             overview?.let { ov ->
@@ -181,7 +250,7 @@ internal fun MapOverlays(
 
         // Top right: navigation data
         nav?.let { s ->
-            if (tracks.activeKey != null && s.match != null) {
+            if (!guided && tracks.activeKey != null && s.match != null) {
                 NavPanel(s, { -camera.rotation.floatValue }, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge + railShift, top = topOffset), minWidth = cardWidth)
             }
         }
@@ -226,15 +295,26 @@ private fun StatusLineHost(gps: GpsStatus, nav: NavState?, chips: List<StatusChi
     )
 }
 
+/** What a tap on the GPS problem opens: the app's permission settings, or Android's location settings; null = nothing to do. */
+internal fun gpsFixAction(gps: GpsStatus): ((Context) -> Unit)? = when {
+    !gps.hasPermission -> { c -> c.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
+    !gps.locationOn -> { c -> c.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+    else -> null
+}
+
+/** The GPS problem in a few words. */
+internal fun gpsProblem(gps: GpsStatus, nav: NavState?): String = when {
+    !gps.hasPermission -> "no permission – tap"
+    !gps.locationOn -> "location off – tap"
+    nav == null -> "searching …"
+    else -> "lost"
+}
+
 /** Speed (option) – or the GPS problem, always: no permission / location off (tap opens the settings), searching, lost. */
 @Composable
 private fun SpeedCard(nav: NavState?, gps: GpsStatus) {
     val context = LocalContext.current
-    val fixAction: ((Context) -> Unit)? = when {
-        !gps.hasPermission -> { c -> c.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
-        !gps.locationOn -> { c -> c.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
-        else -> null
-    }
+    val fixAction = gpsFixAction(gps)
     Column(
         Modifier.fillMaxWidth().mapCard(if (gps.gpsOk) IvanColors.MapCard else IvanColors.Attention)
             .then(if (fixAction != null) Modifier.clickable { runCatching { fixAction(context) } } else Modifier)
@@ -249,15 +329,7 @@ private fun SpeedCard(nav: NavState?, gps: GpsStatus) {
             )
         } else {
             Text("GPS", color = IvanColors.Night, fontSize = 32.sp, style = MapNumber)
-            Text(
-                when {
-                    !gps.hasPermission -> "no permission – tap"
-                    !gps.locationOn -> "location off – tap"
-                    nav == null -> "searching …"
-                    else -> "lost"
-                },
-                color = IvanColors.Night, fontSize = 14.sp,
-            )
+            Text(gpsProblem(gps, nav), color = IvanColors.Night, fontSize = 14.sp)
         }
     }
 }

@@ -50,6 +50,8 @@ class MenuTextTest {
         assertEquals("Speed · overview", cockpitSummary(s))
         s.autoZoom = true; s.compassWhenStanding = true; s.showStatusLine = true; s.elevationCard = true
         assertEquals("Auto-zoom · compass · speed · status line · elevation · overview", cockpitSummary(s))
+        s.splitView = true
+        assertEquals("Split view · auto-zoom · compass · speed · status line · elevation · overview", cockpitSummary(s))
     }
 
     @Test

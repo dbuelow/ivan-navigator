@@ -381,6 +381,15 @@ private fun MapStylePage(s: Settings, onReload: () -> Unit, onBack: () -> Unit) 
 private fun CockpitPage(s: Settings, hasCompass: Boolean, onBack: () -> Unit) {
     PageHeader("Cockpit", onBack)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Card {
+            Segments(
+                "Riding view", listOf(false, true), s.splitView, { if (it) "Split · guide + map" else "Full map" },
+                note = if (s.splitView) "While a track is followed: the guide on the left in landscape, below the map in portrait – " +
+                    "curve, off-track arrow, gates, fuel, waypoints, speed and status line move from the map into it"
+                else "The map fills the screen; the cards sit on the map",
+            ) { s.splitView = it }
+            Spacer(Modifier.size(6.dp))
+        }
         SectionTitle("While riding")
         val riding = listOf<@Composable (Modifier) -> Unit>(
             { m -> ToggleTile(IvanIcons.AutoZoom, "Auto-zoom", "Close when slow, wider when fast", s.autoZoom, m) { s.autoZoom = it } },
@@ -656,6 +665,7 @@ internal fun nightLabel(m: NightMode) = when (m) {
 internal fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
 
 internal fun cockpitSummary(s: Settings): String = listOfNotNull(
+    "split view".takeIf { s.splitView },
     "auto-zoom".takeIf { s.autoZoom },
     "compass".takeIf { s.compassWhenStanding },
     "speed".takeIf { s.showSpeed },
