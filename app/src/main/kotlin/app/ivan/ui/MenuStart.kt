@@ -96,13 +96,14 @@ internal fun RootPage(
     wide: Boolean,
     stopped: StoppedTrack?,
     onStopped: (StoppedTrack) -> Unit,
+    onClose: () -> Unit,
 ) {
     val active = remember(entries, activeKey) {
         entries.firstNotNullOfOrNull { e -> e.gpx.tracks.indices.firstOrNull { e.trackKey(it) == activeKey }?.let { e to it } }
     }
     // What is going on: title, the followed track (or the undo of "Stop"), its figures, module cards
     val status: @Composable () -> Unit = {
-        Header { onPage(MenuPage.ABOUT) }
+        Header(onAbout = { onPage(MenuPage.ABOUT) }, onClose = onClose)
         when {
             active != null -> {
                 val (entry, index) = active
@@ -142,9 +143,9 @@ internal fun RootPage(
     }
 }
 
-/** "Ivan – the navigator" with the ⓘ button; the whole line opens "About". */
+/** "Ivan – the navigator" with the ⓘ button (the whole line opens "About") and ✕ to close the menu. */
 @Composable
-private fun Header(onAbout: () -> Unit) {
+private fun Header(onAbout: () -> Unit, onClose: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onAbout).padding(start = 2.dp, top = 2.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -156,6 +157,8 @@ private fun Header(onAbout: () -> Unit) {
             modifier = Modifier.weight(1f).padding(start = 8.dp, top = 4.dp),
         )
         RoundButton(IvanIcons.Info, "About Ivan", onAbout)
+        Spacer(Modifier.width(10.dp))
+        RoundButton(IvanIcons.Close, "Close menu", onClose)
     }
 }
 

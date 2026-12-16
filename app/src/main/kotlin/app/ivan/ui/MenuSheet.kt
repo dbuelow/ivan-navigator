@@ -10,41 +10,34 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -53,7 +46,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
@@ -62,14 +54,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ivan.module.IvanModule
 import app.ivan.module.ModuleHost
@@ -122,8 +112,8 @@ class TrackActions(
  * The ☰ menu: a start page with the followed track, its figures, quick switches and five entries as tiles, each
  * opening a sub-page (tracks, maps & terrain, map style, cockpit, modules; "About" behind the title).
  * "Ivan Night" look: tiles of different sizes, large numbers, large touch targets (gloves).
- * Portrait: a sheet from the bottom. Landscape (bike mount): a panel on the left – the map and the navigation card
- * stay visible, the start page in two columns.
+ * It fills the whole screen in both orientations; landscape (bike mount) shows the start page in two columns.
+ * ✕ on the start page or Back closes it; Back on a sub-page goes up one page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,7 +160,7 @@ fun MenuSheet(
                 when (p) {
                     MenuPage.ROOT -> RootPage(
                         entries, activeKey, activeReversed, tracks, summary, progress, maps, settings, hasCompass, modules, onPage, wide,
-                        stopped = stopped, onStopped = { stopped = it },
+                        stopped = stopped, onStopped = { stopped = it }, onClose = onDismiss,
                     )
                     MenuPage.TRACKS -> TracksPage(entries, hidden, activeKey, tracks, back)
                     MenuPage.MAPS -> MapsPage(maps, onAddMaps, onRemoveMap, settings, onReload, onPickDem, downloads, { onPage(MenuPage.DOWNLOAD) }, back)
@@ -186,26 +176,10 @@ fun MenuSheet(
     }
 
     // Colors: the "Ivan Night" theme around it (NavigationScreen: accent color, high contrast)
+    BackHandler { if (page == MenuPage.ROOT) onDismiss() else onPage(parent(page)) }
     val window = LocalWindowInfo.current.containerSize
-    if (window.width > window.height) {
-        // Landscape: panel on the left; Back goes up one page, on the start page it closes the menu
-        BackHandler { if (page == MenuPage.ROOT) onDismiss() else onPage(parent(page)) }
-        val screenDp = with(LocalDensity.current) { window.width.toDp() }
-        val width = (screenDp * 0.64f).coerceIn(420.dp, 680.dp).coerceAtMost(screenDp)
-        SidePanel(width, onDismiss) { pages(width >= 540.dp) }
-    } else {
-        ModalBottomSheet(
-            onDismissRequest = onDismiss,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            dragHandle = { BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.outline) },
-        ) {
-            // Back on a sub-page returns to the page above instead of closing the menu
-            BackHandler(enabled = page != MenuPage.ROOT) { onPage(parent(page)) }
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 20.dp)) { pages(false) }
-        }
-    }
+    val widthDp = with(LocalDensity.current) { window.width.toDp() }
+    FullScreenMenu { pages(window.width > window.height && widthDp >= 600.dp) }
 }
 
 /** The track whose following was just stopped – for "Undo". */
@@ -213,28 +187,14 @@ class StoppedTrack(val key: String, val reversed: Boolean, val name: String)
 
 private const val UNDO_MS = 8_000L
 
-/** Landscape menu: full height on the left, the map stays visible on the right (a tap there closes the menu). */
+/** The menu over the whole screen (no map beside or behind it), content width capped on large tablets. */
 @Composable
-private fun SidePanel(width: Dp, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+private fun FullScreenMenu(content: @Composable () -> Unit) {
     val shown = remember { MutableTransitionState(false) }.apply { targetState = true }
-    Box(Modifier.fillMaxSize()) {
-        AnimatedVisibility(shown, enter = fadeIn(tween(200))) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.25f))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
-            )
-        }
-        AnimatedVisibility(shown, enter = slideInHorizontally(tween(240)) { -it }) {
-            Surface(
-                Modifier.fillMaxHeight().width(width),
-                shape = RoundedCornerShape(topEnd = 30.dp, bottomEnd = 30.dp),
-                color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
-            ) {
-                Column(
-                    Modifier.fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
-                        .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp),
-                ) { content() }
+    AnimatedVisibility(shown, enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 12 }) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
+            Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 1100.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) { content() }
             }
         }
     }
