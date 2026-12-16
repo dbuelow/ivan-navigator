@@ -192,54 +192,82 @@ private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chip
     }
 }
 
-/** The large part: the way back to the track while off it, else the next curve. [headings]: room for the small title line. */
+/**
+ * The large part: the way back to the track while off it, else the next curve. [headings]: room for the small title
+ * line. Where the card is low (phones in portrait), the label goes beside the number and the shape shrinks to fit.
+ */
 @Composable
 private fun GuideMain(nav: NavState?, gps: GpsStatus, screenUpDeg: () -> Float, big: TextUnit, headings: Boolean, modifier: Modifier) {
     val match = nav?.match
-    val box = modifier.fillMaxWidth()
-    when {
-        match == null || !gps.gpsOk -> Box(box.mapCard(radius = 20.dp), contentAlignment = Alignment.Center) {
-            Text(if (!gps.gpsOk) "Waiting for GPS" else "Waiting for the track", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp)
-        }
-        match.offTrack -> Row(
-            box.mapCard(Color(0xF0C62828), radius = 20.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            // Arrow to the track, relative to the screen orientation (track-up = travel direction)
-            DirectionArrow({ (match.bearingToTrackDeg - screenUpDeg()).toFloat() }, Color.White, Modifier.size(guideShapeSize(big)))
-            Column {
-                if (headings) Text("OFF TRACK", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                Text(
-                    distance(match.distanceToTrackM), color = Color.White, style = MapNumber, maxLines = 1, softWrap = false,
-                    autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = big),
-                )
-                Text("to the track", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val box = Modifier.fillMaxSize()
+        val oneLine = maxHeight < GUIDE_TWO_LINES
+        val shape = minOf(guideShapeSize(big), maxHeight - 16.dp).coerceAtLeast(36.dp)
+        when {
+            match == null || !gps.gpsOk -> Box(box.mapCard(radius = 20.dp), contentAlignment = Alignment.Center) {
+                Text(if (!gps.gpsOk) "Waiting for GPS" else "Waiting for the track", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp)
             }
-        }
-        else -> {
-            val next = nav.nextCurve
-            Row(
-                box.mapCard(radius = 20.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            match.offTrack -> Row(
+                box.mapCard(Color(0xF0C62828), radius = 20.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                if (next != null) {
-                    val color = curveColor(next.curve)
-                    CurveShape(next.curve, color, Modifier.size(guideShapeSize(big)), stroke = 11.dp)
-                    Column {
-                        if (headings) Text("NEXT CURVE", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                        Text(
-                            curveDistance(next.distanceM), color = Color.White, style = MapNumber, maxLines = 1, softWrap = false,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = big),
+                // Arrow to the track, relative to the screen orientation (track-up = travel direction)
+                DirectionArrow({ (match.bearingToTrackDeg - screenUpDeg()).toFloat() }, Color.White, Modifier.size(shape))
+                GuideFigure(
+                    if (headings && !oneLine) "OFF TRACK" else null, Color.White, distance(match.distanceToTrackM),
+                    "to the track", Color.White, big, oneLine,
+                )
+            }
+            else -> {
+                val next = nav.nextCurve
+                Row(
+                    box.mapCard(radius = 20.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (next != null) {
+                        val color = curveColor(next.curve)
+                        CurveShape(next.curve, color, Modifier.size(shape), stroke = if (shape < 60.dp) 7.dp else 11.dp)
+                        GuideFigure(
+                            if (headings && !oneLine) "NEXT CURVE" else null, MaterialTheme.colorScheme.onSurfaceVariant,
+                            curveDistance(next.distanceM), curveText(next.curve), color, big, oneLine,
                         )
-                        Text(
-                            curveText(next.curve), color = color, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 17.sp),
-                        )
+                    } else {
+                        Text("No sharp curve ahead", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp)
                     }
-                } else {
-                    Text("No sharp curve ahead", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp)
                 }
             }
+        }
+    }
+}
+
+/** Below this card height the label sits beside the number instead of under it. */
+private val GUIDE_TWO_LINES = 92.dp
+
+/** Optional heading, the big number and its label – under the number, or beside it when [oneLine]. */
+@Composable
+private fun GuideFigure(heading: String?, headingColor: Color, value: String, label: String, labelColor: Color, big: TextUnit, oneLine: Boolean) {
+    val number = @Composable { m: Modifier ->
+        Text(
+            value, color = Color.White, style = MapNumber, maxLines = 1, softWrap = false, modifier = m,
+            autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = big),
+        )
+    }
+    val text = @Composable { m: Modifier ->
+        Text(
+            label, color = labelColor, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = m,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 17.sp),
+        )
+    }
+    if (oneLine) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            number(Modifier)
+            text(Modifier.weight(1f, fill = false))
+        }
+    } else {
+        Column {
+            if (heading != null) Text(heading, color = headingColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+            number(Modifier)
+            text(Modifier)
         }
     }
 }
