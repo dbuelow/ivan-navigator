@@ -4,25 +4,15 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
-import android.widget.Toast
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,26 +21,23 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
@@ -62,15 +49,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -86,7 +69,6 @@ import app.ivan.settings.Settings
 import app.ivan.ui.CurveCard
 import app.ivan.ui.ElevationCard
 import app.ivan.ui.IvanColors
-import app.ivan.ui.IvanIcons
 import app.ivan.ui.MapNumber
 import app.ivan.ui.NavPanel
 import app.ivan.ui.mapCard
@@ -131,11 +113,14 @@ internal fun MapOverlays(
     LaunchedEffect(dock.trigger) { dock.visible = true; delay(CONTROLS_VISIBLE_MS); dock.visible = false }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        // Landscape/small screens: slightly smaller buttons so all five fit
+        // Small screens: slightly smaller buttons so all of them fit
         val compact = maxHeight < 520.dp || maxWidth < 440.dp
-        val buttonSize = if (compact) 60.dp else 72.dp
-        // Height of the menu bar while it is visible (other bottom elements move up by this much)
-        val barLift by animateDpAsState(if (dock.visible) buttonSize + 44.dp else 0.dp, label = "barLift")
+        // Portrait: bar at the bottom; landscape: rail on the right edge
+        val rail = dockAsRail(maxWidth.value, maxHeight.value)
+        // Height of the bottom bar while it is visible (other bottom elements move up by this much)
+        val barLift by animateDpAsState(if (dock.visible && !rail) dockBarHeight(compact) else 0.dp, label = "barLift")
+        // The rail on the right edge: the navigation card moves left beside it
+        val railShift by animateDpAsState(if (dock.visible && rail) dockRailWidth(compact) + 8.dp else 0.dp, label = "railShift")
 
         AndroidView(factory = { map.view }, modifier = Modifier.fillMaxSize())
 
@@ -194,11 +179,11 @@ internal fun MapOverlays(
         // Top right: navigation data
         nav?.let { s ->
             if (tracks.activeKey != null && s.match != null) {
-                NavPanel(s, { -camera.rotation.floatValue }, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge, top = topOffset), minWidth = cardWidth)
+                NavPanel(s, { -camera.rotation.floatValue }, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge + railShift, top = topOffset), minWidth = cardWidth)
             }
         }
 
-        Dock(dock, camera, map, settings, buttonSize, onMenu, Modifier.align(Alignment.BottomCenter))
+        Dock(dock, camera, map, settings, rail, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(if (rail) Alignment.BottomEnd else Alignment.BottomCenter))
 
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
@@ -273,56 +258,6 @@ private fun SpeedCard(nav: NavState?, gps: GpsStatus) {
     }
 }
 
-/** Menu bar: floating dock at the bottom edge, slides up for 10 s after a short tap on the map. */
-@Composable
-private fun Dock(dock: DockState, camera: MapCamera, map: IvanMap, settings: Settings, buttonSize: Dp, onMenu: () -> Unit, modifier: Modifier) {
-    val context = LocalContext.current
-    AnimatedVisibility(
-        visible = dock.visible,
-        enter = slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200)),
-        exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(200)),
-        modifier = modifier,
-    ) {
-        Surface(
-            modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 14.dp)
-                .widthIn(max = 560.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(36.dp),
-            color = IvanColors.Night.copy(alpha = 0.94f),
-            shadowElevation = 12.dp,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-        ) {
-            val raised = MaterialTheme.colorScheme.surfaceContainerHighest
-            Row(
-                Modifier.fillMaxWidth().padding(10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                DockButton(IvanIcons.Menu, "Menu", buttonSize, MaterialTheme.colorScheme.primary, iconColor = MaterialTheme.colorScheme.onPrimary, onClick = onMenu)
-                // Track-up ↔ north-up. The north needle shows where north is; if the map was turned
-                // by hand, the first tap turns north back up.
-                val trackUp = camera.trackUp
-                DockButton(
-                    if (trackUp) IvanIcons.TrackUp else IvanIcons.NorthUp, if (trackUp) "Track up" else "North up", buttonSize, raised,
-                    iconRotation = if (trackUp) null else ({ camera.rotation.floatValue }),
-                ) {
-                    dock.show()
-                    if (camera.toggleTrackUp(settings.compassWhenStanding)) {
-                        Toast.makeText(context, "Track-up turns the map once you ride (GPS course)", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                DockButton(IvanIcons.MyLocation, "Follow position", buttonSize, raised, highlighted = !camera.follow) {
-                    dock.show(); camera.resumeFollow(); map.tracks.setPin(null)
-                }
-                // Zoom out/in as one pill
-                Row(Modifier.clip(RoundedCornerShape(50)).background(raised)) {
-                    DockButton(IvanIcons.Remove, "Zoom out", buttonSize, Color.Transparent) { dock.show(); camera.manualZoom(-1) }
-                    DockButton(IvanIcons.Add, "Zoom in", buttonSize, Color.Transparent) { dock.show(); camera.manualZoom(+1) }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun Banner(text: String, action: String, color: Color = Color(0xF0D50000), onClick: () -> Unit) {
     Row(
@@ -380,28 +315,3 @@ private fun ReplayBar(control: ReplayControl, onStop: () -> Unit) {
 private val REPLAY_SPEEDS = listOf(1.0, 5.0, 20.0)
 private val SCALE_BAR_CLEARANCE = 28.dp
 private val REPLAY_CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault())
-
-/** Round button of the menu bar; [highlighted] marks a paused state (follow mode off). */
-@Composable
-private fun DockButton(
-    icon: ImageVector,
-    description: String,
-    size: Dp,
-    container: Color,
-    highlighted: Boolean = false,
-    iconColor: Color = Color.White,
-    /** Read in the draw phase only, so a turning map doesn't recompose the screen. */
-    iconRotation: (() -> Float)? = null,
-    onClick: () -> Unit,
-) {
-    Box(
-        Modifier.size(size).clip(CircleShape).background(if (highlighted) IvanColors.Attention else container)
-            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon, description, tint = if (highlighted) IvanColors.Night else iconColor,
-            modifier = Modifier.size(size * 0.45f).graphicsLayer { rotationZ = iconRotation?.invoke() ?: 0f },
-        )
-    }
-}
