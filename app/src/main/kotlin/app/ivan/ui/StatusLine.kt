@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -23,11 +25,12 @@ import kotlin.math.roundToInt
 /**
  * Clock, battery and GPS altitude – the system status bar is hidden in full screen. Markers of modules
  * (e.g. a red "● REC") come first; with [chipsOnly] (status line switched off) only they are shown.
+ * [oneLine]: never wraps – the text shrinks to fit (beside other things in a row, e.g. in the guide).
  */
 @Composable
 fun StatusLine(
     nowMs: Long, battery: Int?, charging: Boolean, altitudeM: Double?, modifier: Modifier = Modifier,
-    chips: List<StatusChip> = emptyList(), chipsOnly: Boolean = false,
+    chips: List<StatusChip> = emptyList(), chipsOnly: Boolean = false, oneLine: Boolean = false,
 ) {
     val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(nowMs))
     val parts = if (chipsOnly) emptyList() else buildList {
@@ -48,6 +51,9 @@ fun StatusLine(
     Text(
         text,
         fontSize = 15.sp, fontWeight = FontWeight.Bold,
+        maxLines = if (oneLine) 1 else Int.MAX_VALUE, softWrap = !oneLine,
+        overflow = if (oneLine) TextOverflow.Ellipsis else TextOverflow.Clip,
+        autoSize = if (oneLine) TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 15.sp) else null,
         color = if (battery != null && battery <= 15 && !charging && !chipsOnly) IvanColors.Danger else Color.White,
         modifier = modifier.mapCard(radius = 99.dp).padding(horizontal = 12.dp, vertical = 4.dp),
     )

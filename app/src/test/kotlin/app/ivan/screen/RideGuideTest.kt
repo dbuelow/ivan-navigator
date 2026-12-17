@@ -65,4 +65,35 @@ class RideGuideTest {
         assertEquals("0.0 km" to "0.0 km done · 0 %", guideProgress(m(0.0, 0.0)), "empty track: no division by zero")
         assertEquals("0.5 km" to "386 km done · 100 %", guideProgress(m(386_000.0, 500.0)))
     }
+
+    // Heights as on a phone (dp = px here): header 41, two rows of fields 62, progress 57 with bar, 46 without
+    private fun fit(height: Int, header: Int = 41, rows: List<Int> = listOf(62, 62), full: Int = 57, line: Int = 46) =
+        guideFit(height, gapPx = 8, mainMinPx = 72, headerPx = header, rowPx = rows, progressFullPx = full, progressLinePx = line)
+
+    @Test
+    fun `guide fit - everything where there is room`() {
+        assertEquals(GuideFit(2, ProgressFit.FULL), fit(400))
+        // header 41 + main 72 + rows 124 + progress 57 + 4 gaps 32 = 326
+        assertEquals(GuideFit(2, ProgressFit.FULL), fit(326))
+    }
+
+    @Test
+    fun `guide fit - too low - first the bar, then the second row, then the progress card`() {
+        assertEquals(GuideFit(2, ProgressFit.LINE), fit(325))
+        assertEquals(GuideFit(2, ProgressFit.LINE), fit(315))
+        assertEquals(GuideFit(1, ProgressFit.LINE), fit(314))
+        // Phone portrait with status line (about 247 dp): the curve keeps its room, one row of fields stays
+        assertEquals(GuideFit(1, ProgressFit.LINE), fit(247))
+        assertEquals(GuideFit(1, ProgressFit.LINE), fit(245))
+        assertEquals(GuideFit(1, ProgressFit.NONE), fit(244))
+        assertEquals(GuideFit(1, ProgressFit.NONE), fit(10), "nothing fits: the least, the main card gets what is left")
+    }
+
+    @Test
+    fun `guide fit - without header, fields or progress card`() {
+        assertEquals(GuideFit(2, ProgressFit.FULL), fit(279, header = 0))
+        assertEquals(GuideFit(0, ProgressFit.FULL), fit(200, rows = emptyList()))
+        assertEquals(GuideFit(0, ProgressFit.NONE), fit(100, rows = emptyList()))
+        assertEquals(GuideFit(2, ProgressFit.NONE), fit(400, full = 0, line = 0), "off track: no progress card to show")
+    }
 }

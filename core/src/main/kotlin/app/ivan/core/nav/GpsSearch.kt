@@ -39,7 +39,8 @@ data class GpsSearchView(val found: Int, val ready: Int?, val bars: Int, val wea
  * - counts and signal are taken over the last [windowMs] (highest count, mean signal), so ±1 satellites don't jump;
  * - signal bars and the weak hint have a margin around each threshold, the hint stays at least [weakHoldMs];
  * - "x of 4 ready" only grows during one search; it is used once a device's orbit-data flags have told satellites
- *   apart (some found, not all) – a driver that marks every satellite as ready says nothing, then count and signal;
+ *   apart (some found, not all) in [TRUST_REPORTS] reports – a driver that marks every satellite as ready says
+ *   nothing, then count and signal; one odd report does not switch the display;
  * - the display changes at most every [minChangeMs]; it falls back to plain "searching …" only after [emptyMs]
  *   without any satellite.
  * Everything comes from what the device reports at runtime – nothing is specific to one device.
@@ -52,8 +53,9 @@ class GpsSearch(
     private val weakHoldMs: Long = 10_000,
 ) {
     private val samples = ArrayDeque<Pair<Long, SatelliteReport>>()
-    /** The device's orbit-data flags told satellites apart at least once (kept across searches). */
-    private var reportsOrbitData = false
+    /** Reports in which the device's orbit-data flags told satellites apart (kept across searches). */
+    private var distinguishing = 0
+    private val reportsOrbitData get() = distinguishing >= TRUST_REPORTS
     private var readyMax = 0
     private var bars = 0
     private var weak = false
@@ -68,7 +70,9 @@ class GpsSearch(
         val withSignal = samples.map { it.second }.filter { it.found > 0 }
         if (report.found > 0) lastFoundMs = nowMs
         // Trusted only once it tells satellites apart: some drivers mark every satellite as ready without knowing
-        if (report.ready in 1 until report.found) reportsOrbitData = true
+        if (report.ready in 1 until report.found && !reportsOrbitData) distinguishing++
+        // Counted only from reports whose flags are trusted (not from before, when they meant nothing)
+        if (reportsOrbitData) readyMax = maxOf(readyMax, report.ready)
 
         val candidate = if (withSignal.isEmpty()) {
             // Briefly nothing heard (antenna shadow): keep what is shown, fall back to "searching …" only later
@@ -77,7 +81,6 @@ class GpsSearch(
         } else {
             val found = withSignal.maxOf { it.found }
             val cn0 = withSignal.map { it.bestCn0 }.average()
-            readyMax = maxOf(readyMax, withSignal.maxOf { it.ready })
             bars = nextBars(bars, cn0)
             weak = nextWeak(weak, cn0, nowMs)
             GpsSearchView(found, if (reportsOrbitData) minOf(readyMax, NEEDED) else null, bars, weak)
@@ -121,6 +124,8 @@ class GpsSearch(
     companion object {
         /** Satellites a position needs at least (3 for the place, 1 for the clock). */
         const val NEEDED = 4
+        /** Reports with some satellites ready, not all, before the orbit-data flags are believed. */
+        const val TRUST_REPORTS = 3
         private const val MARGIN_DB = 1.0
         private const val WEAK_ON_DB = 28.0
         private const val WEAK_OFF_DB = 32.0

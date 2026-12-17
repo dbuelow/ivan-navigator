@@ -64,6 +64,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -314,6 +316,36 @@ internal fun gpsProblem(gps: GpsStatus): String = when {
     else -> gpsSearchLine(lost = gps.lost, gps.search)
 }
 
+/** The GPS pill of the guide in full: "GPS searching · 2 of 4 ready", "GPS position found", "GPS location off – tap". */
+internal fun gpsPillText(gps: GpsStatus): String = if (gps.justFound) "GPS position found" else "GPS ${gpsProblem(gps)}"
+
+/** Its short form where the full one does not fit: "GPS 2 of 4", "GPS found", "GPS off – tap". */
+internal fun gpsPillShort(gps: GpsStatus): String = when {
+    gps.justFound -> "GPS found"
+    !gps.hasPermission -> "GPS – tap"
+    !gps.locationOn -> "GPS off – tap"
+    else -> gpsSearchShort(gps.lost, gps.search)
+}
+
+/** Searching or lost in a few letters: "GPS lost", "GPS weak", "GPS 2 of 4", "GPS 11 found", "GPS searching". */
+internal fun gpsSearchShort(lost: Boolean, v: GpsSearchView): String = when {
+    lost -> "GPS lost"
+    v.found == 0 -> "GPS searching"
+    v.weak -> "GPS weak"
+    v.ready != null -> "GPS ${v.ready} of ${GpsSearch.NEEDED}"
+    else -> "GPS ${v.found} found"
+}
+
+/** Below the signal bars: "11 satellites found", or "11 found" where that does not fit on one line. */
+internal fun satellitesFound(found: Int, short: Boolean): String = if (short) "$found found" else "$found satellites found"
+
+/** True if [text] fits on one line of [widthPx] in [style]. */
+@Composable
+internal fun fitsOneLine(text: String, style: TextStyle, widthPx: Int): Boolean {
+    val measurer = rememberTextMeasurer()
+    return remember(text, style, widthPx) { measurer.measure(text, style, maxLines = 1, softWrap = false).size.width <= widthPx }
+}
+
 /** "searching …", "searching · 2 of 4 ready", "searching · 11 found", "searching · weak signal", "lost · 3 found". */
 internal fun gpsSearchLine(lost: Boolean, v: GpsSearchView): String {
     val detail = when {
@@ -388,7 +420,13 @@ private fun SearchProgress(v: GpsSearchView, lost: Boolean) {
                 ) {
                     repeat(4) { i -> Box(Modifier.width(5.dp).height((6 + i * 4).dp).background(if (i < v.bars) on else off, RoundedCornerShape(1.dp))) }
                 }
-                Text("${v.found} satellites found", color = on, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                // One line: the short form on narrow cards
+                BoxWithConstraints(Modifier.weight(1f)) {
+                    val style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    val full = satellitesFound(v.found, short = false)
+                    val fits = fitsOneLine(full, style, constraints.maxWidth)
+                    Text(if (fits) full else satellitesFound(v.found, short = true), color = on, style = style, maxLines = 1, softWrap = false)
+                }
             }
         }
         if (v.weak) Text("weak signal – clear view of the sky?", color = on, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)

@@ -75,14 +75,33 @@ class GpsSearchTest {
     @Test
     fun `orbit data - x of 4 ready only grows, capped at 4, and the device is remembered`() {
         val s = GpsSearch(windowMs = 0, minChangeMs = 0)
-        assertEquals(1, s.update(0, r(9, 36.0, ready = 1)).ready) // some of 9: the flags mean something
-        assertEquals(3, s.update(1000, r(9, 36.0, ready = 3)).ready)
-        assertEquals(3, s.update(2000, r(9, 36.0, ready = 2)).ready) // drop ignored
-        assertEquals(4, s.update(3000, r(11, 36.0, ready = 6)).ready)
+        // Some of 9 ready: the flags mean something – believed from the third such report
+        assertNull(s.update(0, r(9, 36.0, ready = 1)).ready)
+        assertNull(s.update(1000, r(9, 36.0, ready = 1)).ready)
+        assertEquals(1, s.update(2000, r(9, 36.0, ready = 1)).ready)
+        assertEquals(3, s.update(3000, r(9, 36.0, ready = 3)).ready)
+        assertEquals(3, s.update(4000, r(9, 36.0, ready = 2)).ready) // drop ignored
+        assertEquals(4, s.update(5000, r(11, 36.0, ready = 6)).ready)
         // A report without orbit data from a device that sent it before: still the ready display
-        assertEquals(4, s.update(4000, r(11, 36.0, ready = 0)).ready)
+        assertEquals(4, s.update(6000, r(11, 36.0, ready = 0)).ready)
         s.reset()
-        assertEquals(0, s.update(5000, r(6, 36.0, ready = 0)).ready)
+        assertEquals(0, s.update(7000, r(6, 36.0, ready = 0)).ready)
+    }
+
+    @Test
+    fun `one odd report of a driver that marks every satellite as ready switches nothing`() {
+        val s = GpsSearch(windowMs = 0, minChangeMs = 0)
+        s.update(0, r(11, 33.0, ready = 11))
+        assertNull(s.update(1000, r(11, 33.0, ready = 10)).ready) // once: one satellite without the flag
+        repeat(5) { i -> assertNull(s.update(2000L + i * 1000, r(11, 33.0, ready = 11)).ready) }
+    }
+
+    @Test
+    fun `ready counts only from trusted reports, not the all-ready ones before`() {
+        val s = GpsSearch(windowMs = 0, minChangeMs = 0)
+        s.update(0, r(10, 36.0, ready = 10)) // before: meaningless
+        repeat(2) { i -> s.update(1000L + i * 1000, r(10, 36.0, ready = 1)) }
+        assertEquals(1, s.update(3000, r(10, 36.0, ready = 1)).ready)
     }
 
     @Test

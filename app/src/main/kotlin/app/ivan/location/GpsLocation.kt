@@ -22,7 +22,8 @@ class GpsLocation(context: Context) {
 
     @SuppressLint("MissingPermission") // permission is checked before the service is started
     fun start(onFix: (GpsFix) -> Unit) {
-        stop()
+        // Already running (Ivan came back to the front): keep it – a restart would end the GPS session ("lost" → "searching")
+        if (listener != null) return
         // Full implementation: before Android 11 the other methods are abstract (a lambda would crash
         // with AbstractMethodError on the first status change)
         val l = object : LocationListener {

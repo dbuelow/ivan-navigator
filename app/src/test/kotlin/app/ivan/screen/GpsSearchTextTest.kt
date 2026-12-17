@@ -38,4 +38,15 @@ class GpsSearchTextTest {
         assertEquals(SatelliteReport.NONE, satelliteReport(1_000L to rep, nowMs = 6_000))
         assertEquals(SatelliteReport.NONE, satelliteReport(null, nowMs = 6_000))
     }
+
+    @Test
+    fun `short forms for a narrow guide`() {
+        assertEquals("GPS searching", gpsSearchShort(false, GpsSearchView.SEARCHING))
+        assertEquals("GPS 2 of 4", gpsSearchShort(false, GpsSearchView(11, 2, 3, false)))
+        assertEquals("GPS 11 found", gpsSearchShort(false, GpsSearchView(11, null, 3, false)))
+        assertEquals("GPS weak", gpsSearchShort(false, GpsSearchView(6, 1, 1, true)))
+        assertEquals("GPS lost", gpsSearchShort(true, GpsSearchView(3, 2, 1, true)))
+        assertEquals("11 satellites found", satellitesFound(11, short = false))
+        assertEquals("11 found", satellitesFound(11, short = true))
+    }
 }

@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
@@ -112,6 +118,40 @@ internal fun guideProgress(match: TrackMatch): Pair<String, String> {
     return km(match.remainingM) to "${km(match.doneM)} done · $pct %"
 }
 
+/** How much of the progress card is shown: with its bar (and elevation profile), only the line, or not at all. */
+internal enum class ProgressFit { FULL, LINE, NONE }
+
+/** What the one-column guide shows below the main card: [cellRows] rows of fields and the progress card. */
+internal data class GuideFit(val cellRows: Int, val progress: ProgressFit)
+
+/**
+ * Fits the one-column guide into [heightPx]: the main card (curve, way back to the track) keeps at least
+ * [mainMinPx]. Where the guide is too low for everything, first the progress bar goes, then the second row of
+ * fields, then the progress card. Heights as measured on the device ([headerPx] 0 = no header, [rowPx] empty = no
+ * fields, [progressFullPx] 0 = no progress card) – so text size and screen do not matter.
+ */
+internal fun guideFit(
+    heightPx: Int, gapPx: Int, mainMinPx: Int, headerPx: Int, rowPx: List<Int>, progressFullPx: Int, progressLinePx: Int,
+): GuideFit {
+    val rows = rowPx.size
+    val hasProgress = progressFullPx > 0
+    val options = buildList {
+        add(GuideFit(rows, ProgressFit.FULL))
+        add(GuideFit(rows, ProgressFit.LINE))
+        if (rows > 1) add(GuideFit(1, ProgressFit.LINE))
+        add(GuideFit(minOf(rows, 1), ProgressFit.NONE))
+    }.map { if (hasProgress) it else it.copy(progress = ProgressFit.NONE) }.distinct()
+    fun used(f: GuideFit): Int {
+        val progress = when (f.progress) { ProgressFit.FULL -> progressFullPx; ProgressFit.LINE -> progressLinePx; ProgressFit.NONE -> 0 }
+        val items = listOf(headerPx, progress).count { it > 0 } + f.cellRows
+        return headerPx + rowPx.take(f.cellRows).sum() + progress + items * gapPx
+    }
+    return options.firstOrNull { heightPx - used(it) >= mainMinPx } ?: options.last()
+}
+
+/** The main card never gets less than this in the one-column guide. */
+private val GUIDE_MAIN_MIN = 72.dp
+
 // ---------------------------------------------------------------- the guide
 
 /**
@@ -133,66 +173,142 @@ internal fun RideGuide(
         // Short guides (phones in landscape): no room for the elevation profile
         val tall = maxHeight >= if (wide) 340.dp else 480.dp
         val match = nav?.match
+        val headerShown = guideHeaderShown(gps, settings, chips)
         val header = @Composable { GuideHeader(nav, gps, settings, chips) }
         val main = @Composable { m: Modifier -> GuideMain(nav, gps, screenUpDeg, big, headings = !low, m) }
-        val cells = @Composable { if (match != null && showsTrackAhead(match)) GuideCells(nav) }
-        val progress = @Composable {
-            if (match != null) {
-                GuideProgress(match)
-                val prof = tracks.trackData?.elevation
-                if (settings.elevationCard && prof != null && tall) {
-                    ElevationCard(prof, match.alongM, tracks.activeReversed, Modifier.fillMaxWidth())
+        val cellRows = if (nav != null && match != null && showsTrackAhead(match)) {
+            guideCells(nav.nextObstacle, nav.nextFuel, nav.nextWaypoint, nav.climb).chunked(2)
+        } else emptyList()
+        val progress: (@Composable (Boolean) -> Unit)? = match?.let { m ->
+            { bar ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GuideProgress(m, bar)
+                    val prof = tracks.trackData?.elevation
+                    if (bar && settings.elevationCard && prof != null && tall) {
+                        ElevationCard(prof, m.alongM, tracks.activeReversed, Modifier.fillMaxWidth())
+                    }
                 }
             }
         }
         val gap = Arrangement.spacedBy(8.dp)
         if (wide) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = gap) { header(); main(Modifier.weight(1f)) }
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = gap) { cells(); Spacer(Modifier.weight(1f)); progress() }
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = gap) { if (headerShown) header(); main(Modifier.weight(1f)) }
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = gap) {
+                    for (row in cellRows) GuideCellRow(row)
+                    Spacer(Modifier.weight(1f))
+                    progress?.invoke(true)
+                }
             }
         } else {
-            Column(Modifier.fillMaxSize(), verticalArrangement = gap) { header(); main(Modifier.weight(1f)); cells(); progress() }
+            FittedGuide(
+                header = if (headerShown) header else null,
+                main = { main(Modifier.fillMaxSize()) },
+                rows = cellRows.map { row -> @Composable { GuideCellRow(row) } },
+                progress = progress,
+            )
         }
     }
 }
 
-/** Speed (option) or the GPS problem (always), status line (option) and module markers. */
+/**
+ * The one-column guide: header, the main card, the rows of fields and the progress card – measured first, then
+ * fitted by [guideFit] so the main card always keeps its room.
+ */
+@Composable
+private fun FittedGuide(
+    header: (@Composable () -> Unit)?, main: @Composable () -> Unit,
+    rows: List<@Composable () -> Unit>, progress: (@Composable (Boolean) -> Unit)?,
+) {
+    SubcomposeLayout(Modifier.fillMaxSize()) { c ->
+        val width = c.maxWidth
+        val loose = Constraints(minWidth = width, maxWidth = width)
+        fun measure(id: String, content: @Composable () -> Unit) = subcompose(id, content).map { it.measure(loose) }
+        fun List<Placeable>.height() = sumOf { it.height }
+        val head = header?.let { measure("header", it) }.orEmpty()
+        val rowItems = rows.mapIndexed { i, r -> measure("row$i", r) }
+        val full = progress?.let { p -> measure("progressFull") { p(true) } }.orEmpty()
+        val line = progress?.let { p -> measure("progressLine") { p(false) } }.orEmpty()
+        val gap = 8.dp.roundToPx()
+        val fit = guideFit(
+            c.maxHeight, gap, GUIDE_MAIN_MIN.roundToPx(), head.height(), rowItems.map { it.height() }, full.height(), line.height(),
+        )
+        val below = buildList {
+            addAll(rowItems.take(fit.cellRows))
+            when (fit.progress) { ProgressFit.FULL -> add(full); ProgressFit.LINE -> add(line); ProgressFit.NONE -> Unit }
+        }
+        val headH = if (head.isEmpty()) 0 else head.height() + gap
+        val belowH = below.sumOf { it.height() + gap }
+        val mainH = (c.maxHeight - headH - belowH).coerceAtLeast(0)
+        val mainItems = subcompose("main", main).map { it.measure(Constraints.fixed(width, mainH)) }
+        layout(width, c.maxHeight) {
+            var y = 0
+            if (head.isNotEmpty()) { head.forEach { it.placeRelative(0, y) }; y += headH }
+            mainItems.forEach { it.placeRelative(0, y) }
+            y += mainH + gap
+            for (item in below) { item.forEach { it.placeRelative(0, y) }; y += item.height() + gap }
+        }
+    }
+}
+
+private fun guideHeaderShown(gps: GpsStatus, settings: Settings, chips: List<StatusChip>) =
+    settings.showSpeed || !gps.gpsOk || gps.justFound || settings.showStatusLine || chips.isNotEmpty()
+
+/**
+ * Speed (option) or the GPS pill (always while there is a problem, and "position found"), status line (option)
+ * and module markers – always one row: the status line stays on one line (its text shrinks) and leaves the pill
+ * at least [PILL_SHARE] of the row; the pill shrinks its text, then takes its short form.
+ */
 @Composable
 private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chips: List<StatusChip>) {
-    val context = LocalContext.current
-    val showSpeed = settings.showSpeed || !gps.gpsOk || gps.justFound
     val showStatus = settings.showStatusLine || chips.isNotEmpty()
-    if (!showSpeed && !showStatus) return
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (showSpeed) {
-            if (gps.justFound) {
-                Text(
-                    "GPS position found", color = IvanColors.Night, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.background(IvanColors.Trail, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            } else if (gps.gpsOk && nav != null) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text("${(nav.speedMps * 3.6).roundToInt()}", color = Color.White, fontSize = 40.sp, style = MapNumber)
-                    Text(
-                        if (nav.fix.simulated) " km/h · SIM" else " km/h", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp),
-                    )
+    val speed = settings.showSpeed && gps.gpsOk && !gps.justFound && nav != null
+    val pill = !gps.gpsOk || gps.justFound
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val statusMax = if (pill) maxWidth * (1 - PILL_SHARE) else maxWidth
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            when {
+                pill -> Box(Modifier.weight(1f)) { GpsPill(gps) }
+                speed && nav != null -> {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("${(nav.speedMps * 3.6).roundToInt()}", color = Color.White, fontSize = 40.sp, style = MapNumber)
+                        Text(
+                            if (nav.fix.simulated) " km/h · SIM" else " km/h", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
                 }
-            } else {
-                val action = gpsFixAction(gps)
-                Text(
-                    "GPS ${gpsProblem(gps)}", color = IvanColors.Night, fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.background(IvanColors.Attention, RoundedCornerShape(12.dp))
-                        .then(if (action != null) Modifier.clickable { runCatching { action(context) } } else Modifier)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                )
+                else -> Spacer(Modifier.weight(1f))
             }
+            if (showStatus) StatusLine(
+                gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.fix?.altitudeM else null,
+                Modifier.widthIn(max = statusMax), chips = chips, chipsOnly = !settings.showStatusLine, oneLine = true,
+            )
         }
-        Spacer(Modifier.weight(1f))
-        if (showStatus) StatusLine(
-            gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.fix?.altitudeM else null,
-            chips = chips, chipsOnly = !settings.showStatusLine,
+    }
+}
+
+/** Share of the header row kept for the GPS pill beside the status line. */
+private const val PILL_SHARE = 0.4f
+
+/** Yellow: the GPS problem (a tap opens the settings where that helps); green: "position found". One line. */
+@Composable
+private fun GpsPill(gps: GpsStatus) {
+    val context = LocalContext.current
+    val action = gpsFixAction(gps)
+    val padH = 12.dp
+    BoxWithConstraints {
+        val style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        val full = gpsPillText(gps)
+        val room = constraints.maxWidth - with(LocalDensity.current) { (padH * 2).roundToPx() }
+        val text = if (fitsOneLine(full, style, room)) full else gpsPillShort(gps)
+        Text(
+            text, color = IvanColors.Night, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 18.sp),
+            modifier = Modifier.background(if (gps.justFound) IvanColors.Trail else IvanColors.Attention, RoundedCornerShape(12.dp))
+                .then(if (action != null) Modifier.clickable { runCatching { action(context) } } else Modifier)
+                .padding(horizontal = padH, vertical = 8.dp),
         )
     }
 }
@@ -280,14 +396,9 @@ private fun GuideFigure(heading: String?, headingColor: Color, value: String, la
 private fun guideShapeSize(big: TextUnit): Dp = if (big.value < 40f) 76.dp else 120.dp
 
 @Composable
-private fun GuideCells(nav: NavState) {
-    val cells = guideCells(nav.nextObstacle, nav.nextFuel, nav.nextWaypoint, nav.climb)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (row in cells.chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (c in row) GuideCellView(c, Modifier.weight(1f))
-            }
-        }
+private fun GuideCellRow(row: List<GuideCell>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (c in row) GuideCellView(c, Modifier.weight(1f))
     }
 }
 
@@ -310,8 +421,9 @@ private fun GuideCellView(c: GuideCell, modifier: Modifier) {
     }
 }
 
+/** Distance left and done; [bar]: with the progress bar (left out where the guide is low). */
 @Composable
-private fun GuideProgress(match: TrackMatch) {
+private fun GuideProgress(match: TrackMatch, bar: Boolean) {
     val (left, done) = guideProgress(match)
     val total = match.doneM + match.remainingM
     val share = if (total > 0) (match.doneM / total).toFloat().coerceIn(0f, 1f) else 0f
@@ -325,7 +437,7 @@ private fun GuideProgress(match: TrackMatch) {
                 textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 8.dp, bottom = 2.dp),
             )
         }
-        Box(Modifier.fillMaxWidth().height(5.dp).background(IvanColors.Raised, RoundedCornerShape(3.dp))) {
+        if (bar) Box(Modifier.fillMaxWidth().height(5.dp).background(IvanColors.Raised, RoundedCornerShape(3.dp))) {
             Box(Modifier.fillMaxWidth(share).height(5.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)))
         }
     }
