@@ -2,19 +2,23 @@ package app.ivan.location
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.location.GnssStatus
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import app.ivan.core.Geoid
 import app.ivan.core.nav.GpsFix
+import app.ivan.core.nav.SatelliteReport
 
 /** Location straight from the GNSS receiver (GPS_PROVIDER), without Google services. */
 class GpsLocation(context: Context) {
     private val manager = context.getSystemService(LocationManager::class.java)
     private var listener: LocationListener? = null
+    private var satellites: GnssStatus.Callback? = null
 
     @SuppressLint("MissingPermission") // permission is checked before the service is started
     fun start(onFix: (GpsFix) -> Unit) {
@@ -31,11 +35,34 @@ class GpsLocation(context: Context) {
         listener = l
         // As fast as the receiver can (most phones 1 Hz, navigation tablets 5–10 Hz); the navigation detects the rate
         manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, MIN_INTERVAL_MS, 0f, l, Looper.getMainLooper())
+        startSatellites()
     }
 
     fun stop() {
         listener?.let { manager.removeUpdates(it) }
         listener = null
+        satellites?.let { runCatching { manager.unregisterGnssStatusCallback(it) } }
+        satellites = null
+        LocationHub.publishSatellites(null)
+    }
+
+    /**
+     * Satellite status for the search display (how many found, signal, orbit data where the device reports it).
+     * Optional: a device that sends none simply keeps showing "searching …".
+     */
+    @SuppressLint("MissingPermission")
+    private fun startSatellites() {
+        val cb = object : GnssStatus.Callback() {
+            override fun onSatelliteStatusChanged(status: GnssStatus) {
+                val n = status.satelliteCount
+                LocationHub.publishSatellites(
+                    SatelliteReport.of(List(n) { status.getCn0DbHz(it).toDouble() }, List(n) { status.hasEphemerisData(it) }),
+                )
+            }
+            override fun onStopped() = LocationHub.publishSatellites(null)
+        }
+        val ok = runCatching { manager.registerGnssStatusCallback(cb, Handler(Looper.getMainLooper())) }.getOrDefault(false)
+        if (ok) satellites = cb
     }
 
     /**

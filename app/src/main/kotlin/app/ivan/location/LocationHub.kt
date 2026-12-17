@@ -1,6 +1,7 @@
 package app.ivan.location
 
 import app.ivan.core.nav.NavState
+import app.ivan.core.nav.SatelliteReport
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -12,6 +13,13 @@ import kotlinx.coroutines.flow.asStateFlow
 object LocationHub {
     private val _state = MutableStateFlow<NavState?>(null)
     val state: StateFlow<NavState?> = _state.asStateFlow()
+
+    /** Latest satellite status of the receiver and when it came (elapsed realtime); null while GPS is off. */
+    @Volatile var satellites: Pair<Long, SatelliteReport>? = null
+        private set
+    internal fun publishSatellites(report: SatelliteReport?) {
+        satellites = report?.let { android.os.SystemClock.elapsedRealtime() to it }
+    }
 
     private val _simulating = MutableStateFlow(false)
     val simulating: StateFlow<Boolean> = _simulating.asStateFlow()

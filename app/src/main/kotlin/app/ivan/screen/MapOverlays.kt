@@ -61,10 +61,14 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.ivan.core.nav.GpsSearch
+import app.ivan.core.nav.GpsSearchView
 import app.ivan.core.nav.NavState
 import app.ivan.core.nav.SurfaceClass
 import app.ivan.location.LocationHub
@@ -303,12 +307,23 @@ internal fun gpsFixAction(gps: GpsStatus): ((Context) -> Unit)? = when {
     else -> null
 }
 
-/** The GPS problem in a few words. */
+/** The GPS problem in a few words – while searching or lost with what is found so far. */
 internal fun gpsProblem(gps: GpsStatus, nav: NavState?): String = when {
     !gps.hasPermission -> "no permission – tap"
     !gps.locationOn -> "location off – tap"
-    nav == null -> "searching …"
-    else -> "lost"
+    else -> gpsSearchLine(lost = nav != null, gps.search)
+}
+
+/** "searching …", "searching · 2 of 4 ready", "searching · 11 found", "searching · weak signal", "lost · 3 found". */
+internal fun gpsSearchLine(lost: Boolean, v: GpsSearchView): String {
+    val detail = when {
+        v.found == 0 -> null
+        v.weak -> "weak signal"
+        !lost && v.ready != null -> "${v.ready} of ${GpsSearch.NEEDED} ready"
+        else -> "${v.found} found"
+    }
+    val head = if (lost) "lost" else "searching"
+    return if (detail == null) (if (lost) "lost" else "searching …") else "$head · $detail"
 }
 
 /** Speed (option) – or the GPS problem, always: no permission / location off (tap opens the settings), searching, lost. */
@@ -330,8 +345,46 @@ private fun SpeedCard(nav: NavState?, gps: GpsStatus) {
             )
         } else {
             Text("GPS", color = IvanColors.Night, fontSize = 32.sp, style = MapNumber)
-            Text(gpsProblem(gps, nav), color = IvanColors.Night, fontSize = 14.sp)
+            if (fixAction != null) {
+                Text(gpsProblem(gps, nav), color = IvanColors.Night, fontSize = 14.sp)
+            } else {
+                Text(if (nav == null) "searching …" else "lost", color = IvanColors.Night, fontSize = 14.sp)
+                SearchProgress(gps.search, lost = nav != null)
+            }
         }
+    }
+}
+
+/**
+ * Below "searching …"/"lost", once satellites are found: "x of 4 ready" where the device reports orbit data,
+ * else signal bars and how many satellites are found; the weak-signal hint only when it is weak.
+ */
+@Composable
+private fun SearchProgress(v: GpsSearchView, lost: Boolean) {
+    if (v.found == 0) return
+    val on = IvanColors.Night
+    val off = IvanColors.Night.copy(alpha = 0.22f)
+    Column(Modifier.padding(top = 4.dp, bottom = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val ready = v.ready
+        if (!lost && ready != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(GpsSearch.NEEDED) { i ->
+                    Box(Modifier.weight(1f).height(7.dp).background(if (i < ready) on else off, RoundedCornerShape(4.dp)))
+                }
+            }
+            Text("$ready of ${GpsSearch.NEEDED} ready", color = on, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier.semantics { contentDescription = "Signal ${v.bars} of 4" },
+                ) {
+                    repeat(4) { i -> Box(Modifier.width(5.dp).height((6 + i * 4).dp).background(if (i < v.bars) on else off, RoundedCornerShape(1.dp))) }
+                }
+                Text("${v.found} satellites found", color = on, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            }
+        }
+        if (v.weak) Text("weak signal – clear view of the sky?", color = on, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

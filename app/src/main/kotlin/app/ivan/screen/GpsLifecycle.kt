@@ -25,6 +25,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import app.ivan.core.nav.GpsSearch
+import app.ivan.core.nav.GpsSearchView
+import app.ivan.core.nav.SatelliteReport
 import app.ivan.location.LocationHub
 import app.ivan.location.NavService
 import app.ivan.map.IvanMap
@@ -48,10 +51,19 @@ internal class GpsStatus(context: Context) {
         internal set
     var nowMs by mutableLongStateOf(System.currentTimeMillis())
         internal set
+    /** While there is no position: satellites found so far, signal, orbit data (calmed, see [GpsSearch]). */
+    var search by mutableStateOf(GpsSearchView.SEARCHING)
+        internal set
     /** Battery level (%) and charging. */
     var battery by mutableStateOf(batteryState(context))
         internal set
 }
+
+/** The latest satellite report, or none if it is older than a few seconds (receiver stopped reporting). */
+internal fun satelliteReport(latest: Pair<Long, SatelliteReport>?, nowMs: Long): SatelliteReport =
+    latest?.takeIf { nowMs - it.first < SATELLITES_STALE_MS }?.second ?: SatelliteReport.NONE
+
+private const val SATELLITES_STALE_MS = 5_000L
 
 /** A fix was published less than [GPS_TIMEOUT_MS] ago (elapsed realtime) – otherwise GPS counts as lost. */
 internal fun gpsReceiving(hasFix: Boolean, publishedAtMs: Long, nowMs: Long): Boolean = hasFix && nowMs - publishedAtMs < GPS_TIMEOUT_MS
@@ -106,6 +118,7 @@ internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, followingTrack: 
     // Once per second: clock, GPS state, auto-resume of follow mode
     LaunchedEffect(Unit) {
         var tick = 0
+        val search = GpsSearch()
         val locationManager = context.getSystemService(LocationManager::class.java)
         while (true) {
             gps.nowMs = System.currentTimeMillis()
@@ -116,6 +129,7 @@ internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, followingTrack: 
             val s = LocationHub.state.value
             // When it really arrived – a replayed fix carries the ride's time
             gps.gpsOk = gpsReceiving(s != null, LocationHub.publishedAtMs, elapsed)
+            if (gps.gpsOk) search.reset() else gps.search = search.update(elapsed, satelliteReport(LocationHub.satellites, elapsed))
             map.setGpsState(s?.fix?.accuracyM, s != null && !gps.gpsOk)
             camera.autoResume(s, gps.gpsOk, elapsed)
             if (tick++ % 60 == 0) gps.battery = batteryState(context)
