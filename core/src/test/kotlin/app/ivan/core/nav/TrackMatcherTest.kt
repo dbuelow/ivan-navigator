@@ -82,6 +82,22 @@ class TrackMatcherTest {
     }
 
     @Test
+    fun `on a loop the first fix at its start is the start, not the end`() {
+        val t = build(0.0 to 1000.0, 90.0 to 1000.0, 180.0 to 1000.0, 270.0 to 1000.0) // start = end
+        val start = t.points.first()
+        for (heading in listOf(null, 0.0, 270.0)) {
+            val r = TrackMatcher(t).update(start.lat, start.lon, heading, 0.5)
+            assertTrue(r.doneM < 10.0, "heading $heading: done ${r.doneM}")
+        }
+        // Reversed the ride starts at the track's end – the same place
+        val r = TrackMatcher(t, reversed = true).update(start.lat, start.lon, null, 0.5)
+        assertTrue(r.doneM < 10.0, "reversed: done ${r.doneM}")
+        // Clearly nearer to the end part: the end (the bias decides only between about equal distances)
+        val nearEnd = t.poseAt(t.lengthMeters - 300.0)
+        assertTrue(TrackMatcher(t).update(nearEnd.lat, nearEnd.lon, 270.0, 10.0).remainingM in 250.0..350.0)
+    }
+
+    @Test
     fun `reverse direction`() {
         val t = build(0.0 to 1000.0, 90.0 to 800.0, 270.0 to 800.0, 0.0 to 1000.0)
         drive(t, noiseM = 5.0, reversed = true)

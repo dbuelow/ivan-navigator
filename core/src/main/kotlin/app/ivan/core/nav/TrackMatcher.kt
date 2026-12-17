@@ -119,8 +119,10 @@ class TrackMatcher(
         // only on the fixes that decide (about one a second, also with 5–10 Hz) – the others continue locally
         if (best == null || (decide && best.dist > offTrackEnterM * 2)) {
             globalSearches++
-            val global = bestCandidate(segmentsNear(lat, lon), frame, headingDeg, null)
-                ?: bestCandidate(0 until n - 1, frame, headingDeg, null, maxDist = Double.MAX_VALUE)!!
+            // Fresh start: on a loop (start = end) the start is as near as the end – riding begins at the start
+            val fresh = last == null
+            val global = bestCandidate(segmentsNear(lat, lon), frame, headingDeg, null, preferStart = fresh)
+                ?: bestCandidate(0 until n - 1, frame, headingDeg, null, maxDist = Double.MAX_VALUE, preferStart = fresh)!!
             if (best == null || global.cost < best.cost) best = global
         }
 
@@ -171,8 +173,9 @@ class TrackMatcher(
 
     private fun bestCandidate(
         segments: Iterable<Int>, f: Frame, heading: Double?, expected: Double?,
-        maxDist: Double = 5_000.0,
+        maxDist: Double = 5_000.0, preferStart: Boolean = false,
     ): Candidate? {
+        val length = track.lengthMeters
         var best: Candidate? = null
         for (i in segments) {
             val ax = f.x(lons[i]); val ay = f.y(lats[i]); val bx = f.x(lons[i + 1]); val by = f.y(lats[i + 1])
@@ -196,6 +199,8 @@ class TrackMatcher(
                 // Continuity: far from the expected position along the track → more expensive
                 cost += 0.10 * abs(along - expected)
             }
+            // Up to 25 m for the end: decides only between parts about equally near (start and end of a loop)
+            if (preferStart && length > 0.0) cost += START_BIAS_M * (if (reversed) length - along else along) / length
             if (best == null || cost < best.cost) best = Candidate(i, dist, along, qx, qy, cost)
         }
         return best
@@ -280,5 +285,7 @@ class TrackMatcher(
 
     private companion object {
         const val M_PER_DEG = 111_320.0
+        /** Most a fresh match pays for lying at the end of the track (see [bestCandidate]). */
+        const val START_BIAS_M = 25.0
     }
 }
