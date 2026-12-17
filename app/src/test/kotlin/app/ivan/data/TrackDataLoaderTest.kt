@@ -78,4 +78,16 @@ class TrackDataLoaderTest {
         assertEquals(listOf("Petrol"), data.fuel.map { it.name })
         assertTrue(reads > 2)
     }
+
+    @Test
+    fun `the share of the track on the opened maps - all, none, the part inside`() {
+        // 2 km north from 46.0; a map ending at 46.009 covers about half of it (tiles of ~1.7 km at zoom 14)
+        assertEquals(1.0, TrackDataLoader.load(track, FakeStore(BoundingBox(45.9, 13.9, 46.2, 14.1)), null).mapShare)
+        assertEquals(0.0, TrackDataLoader.load(track, FakeStore(BoundingBox(50.0, 5.0, 51.0, 6.0)), null).mapShare)
+        // Decided per zoom-14 tile (~1.7 km here): the tile where the map ends counts as covered
+        val half = TrackDataLoader.mapShare(track) { lat, _ -> lat < 46.009 }
+        assertTrue(half in 0.4..0.8, "$half")
+        val oneTile = straightTrack(n = 2, stepM = 10.0)
+        assertEquals(1.0, TrackDataLoader.mapShare(oneTile) { _, _ -> true })
+    }
 }

@@ -98,3 +98,15 @@ class MenuTextTest {
         assertEquals("Auto", nightLabel(NightMode.AUTO))
     }
 }
+
+class MapCoverageHintTest {
+    @Test
+    fun `covered tracks need no hint, a border track neither, the rest says how much`() {
+        kotlin.test.assertNull(mapCoverageHint(1.0))
+        kotlin.test.assertNull(mapCoverageHint(0.985))
+        kotlin.test.assertEquals("No map for this track", mapCoverageHint(0.0)?.first)
+        kotlin.test.assertEquals("The maps cover 40 % of the track", mapCoverageHint(0.405)?.first)
+        kotlin.test.assertEquals("The maps cover 1 % of the track", mapCoverageHint(0.001)?.first, "some map: never 0 %")
+        kotlin.test.assertEquals("The maps cover 97 % of the track", mapCoverageHint(0.979)?.first)
+    }
+}

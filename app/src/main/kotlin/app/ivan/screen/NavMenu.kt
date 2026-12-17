@@ -167,5 +167,6 @@ internal fun summarize(d: TrackData, reversed: Boolean): TrackSummary {
         profile = profile,
         fuelCount = d.fuel.size,
         obstacles = d.surface?.obstacles?.onTrack?.groupingBy { it.item.kind }?.eachCount(),
+        mapShare = d.mapShare,
     )
 }

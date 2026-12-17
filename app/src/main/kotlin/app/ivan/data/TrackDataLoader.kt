@@ -16,8 +16,15 @@ import org.mapsforge.map.elevation.ElevationAPI
 import kotlin.math.cos
 import kotlin.math.floor
 
-/** Map- and terrain-derived data for one track (computed in the background, direction independent). */
-class TrackData(val track: Track, val fuel: List<FuelStation>, val surface: TrackSurface?, val elevation: ElevationProfile?)
+/**
+ * Map- and terrain-derived data for one track (computed in the background, direction independent).
+ * [mapShare]: share of the track's length (0–1) that lies on the opened maps – without a map there are no fuel
+ * stations, surfaces or obstacles to find.
+ */
+class TrackData(
+    val track: Track, val fuel: List<FuelStation>, val surface: TrackSurface?, val elevation: ElevationProfile?,
+    val mapShare: Double = 1.0,
+)
 
 /**
  * Reads what the offline map knows about the surroundings of a track: fuel stations, the ways the
@@ -78,7 +85,37 @@ object TrackDataLoader {
         val surface = runCatching { TrackSurface(track, ways, nodes) }.onFailure { Log.w(TAG, "surface failed", it) }.getOrNull()
         val elevation = ElevationProfile.fromGpx(track) ?: dem?.let { demProfile(track, it) }
         Log.i(TAG, "track data: ${fuel.size} fuel, ${ways.size} ways, ${nodes.size} nodes, elevation=${elevation != null} in ${System.currentTimeMillis() - t0} ms")
-        return TrackData(track, fuel, surface, elevation)
+        val share = mapShare(track) { lat, lon -> store.supportsTile(tileAt(lat, lon)) }
+        return TrackData(track, fuel, surface, elevation, share)
+    }
+
+    /** Share of the track's length (0–1) where [onMap] is true – checked at each point, a segment counts by its start. */
+    internal fun mapShare(track: Track, onMap: (lat: Double, lon: Double) -> Boolean): Double {
+        val pts = track.points
+        var total = 0.0; var covered = 0.0
+        // One check per zoom-14 tile in a row, not per point (long tracks have 100 000 points)
+        var lastTile = Long.MIN_VALUE; var lastOn = false
+        for (i in 0 until pts.size - 1) {
+            val a = pts[i]
+            val d = track.cumulativeMeters[i + 1] - track.cumulativeMeters[i]
+            val key = tileKey(a.lat, a.lon)
+            if (key != lastTile) { lastTile = key; lastOn = onMap(a.lat, a.lon) }
+            total += d
+            if (lastOn) covered += d
+        }
+        return if (total <= 0.0) (if (onMap(pts[0].lat, pts[0].lon)) 1.0 else 0.0) else covered / total
+    }
+
+    private fun tileAt(lat: Double, lon: Double): Tile {
+        val k = tileKey(lat, lon)
+        return Tile((k ushr 32).toInt(), (k and 0xffffffffL).toInt(), TILE_ZOOM, TILE_SIZE)
+    }
+
+    private fun tileKey(lat: Double, lon: Double): Long {
+        val mapSize = MercatorProjection.getMapSize(TILE_ZOOM, TILE_SIZE)
+        val tx = floor(MercatorProjection.longitudeToPixelX(lon, mapSize) / TILE_SIZE).toLong()
+        val ty = floor(MercatorProjection.latitudeToPixelY(lat, mapSize) / TILE_SIZE).toLong()
+        return (tx shl 32) or (ty and 0xffffffffL)
     }
 
     /** Zoom-14 tiles covering a corridor of about ±1 tile around the track. */

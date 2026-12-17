@@ -77,7 +77,23 @@ class TrackSummary(
     val fuelCount: Int,
     /** Gates, barriers and fords on the track; null without a map. */
     val obstacles: Map<ObstacleKind, Int>?,
-)
+    /** Share of the track (0–1) on the opened maps. */
+    val mapShare: Double = 1.0,
+) {
+    /** No map anywhere along the track: fuel stations and obstacles are unknown, not zero. */
+    val noMap: Boolean get() = mapShare <= 0.0
+}
+
+/**
+ * The hint when the maps don't cover the followed track: null when they do (98 % and more – a track may run along a
+ * map's border), otherwise the title and what it means.
+ */
+internal fun mapCoverageHint(mapShare: Double): Pair<String, String>? = when {
+    mapShare >= 0.98 -> null
+    mapShare <= 0.0 -> "No map for this track" to "The track shows on an empty map. Fuel stations, surface and obstacles need a map of the area."
+    else -> "The maps cover ${(mapShare * 100).toInt().coerceIn(1, 97)} % of the track" to
+        "Beyond them the map is empty – no fuel stations, surface or obstacles there."
+}
 
 /** The start page: title, the followed track, its key figures, quick switches and the menu entries as tiles. */
 @Composable
@@ -114,6 +130,9 @@ internal fun RootPage(
             }
             stopped != null -> UndoCard(stopped) { tracks.onRestore(stopped.key, stopped.reversed) }
             else -> NoTrackCard(entries.isEmpty()) { onPage(MenuPage.TRACKS) }
+        }
+        if (active != null) summary?.let { mapCoverageHint(it.mapShare) }?.let { (title, text) ->
+            NoMapCard(title, text) { onPage(MenuPage.DOWNLOAD) }
         }
         for (m in modules.enabled) m.MenuCard(modules.host)
         if (active != null) FigureTiles(summary, progress)
@@ -285,6 +304,21 @@ private fun UndoCard(stopped: StoppedTrack, onUndo: () -> Unit) {
     }
 }
 
+/** The maps don't cover the followed track: what it means and the way to the download. */
+@Composable
+private fun NoMapCard(title: String, text: String, onDownload: () -> Unit) {
+    Tile(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconSquare(IvanIcons.Map)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = IvanColors.Warn)
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        FilledTonalButton(onClick = onDownload, modifier = Modifier.padding(top = 10.dp).height(48.dp)) { Text("Download maps") }
+    }
+}
+
 /** No track followed: the way to the track list. */
 @Composable
 private fun NoTrackCard(noTracks: Boolean, onTracks: () -> Unit) {
@@ -315,8 +349,13 @@ private fun FigureTiles(summary: TrackSummary?, progress: TrackProgress?) {
     val tiles = buildList<@Composable (Modifier) -> Unit> {
         summary.surface?.takeIf { it.isNotEmpty() }?.let { parts -> add { m -> SurfaceTile(parts, m) } }
         if (summary.upM != null) add { m -> ClimbTile(summary, m) }
-        add { m -> FuelTile(summary.fuelCount, progress, m) }
-        summary.obstacles?.let { o -> add { m -> ObstacleTile(o, m) } }
+        if (summary.noMap) {
+            add { m -> UnknownTile(IvanIcons.Fuel, "Fuel", m) }
+            add { m -> UnknownTile(IvanIcons.Gate, "On the track", m) }
+        } else {
+            add { m -> FuelTile(summary.fuelCount, progress, m) }
+            summary.obstacles?.let { o -> add { m -> ObstacleTile(o, m) } }
+        }
     }
     TileGrid(tiles) { t, m -> t(m.heightIn(min = 104.dp)) }
 }
@@ -420,6 +459,16 @@ private fun FuelTile(count: Int, progress: TrackProgress?, modifier: Modifier) {
             FigureValue("$count", if (count == 1) "station" else "stations")
             FigureNote(if (count == 0) "None near the track" else "near the track")
         }
+    }
+}
+
+/** A figure that needs a map, without one: unknown rather than 0. */
+@Composable
+private fun UnknownTile(icon: ImageVector, label: String, modifier: Modifier) {
+    Tile(modifier) {
+        FigureLabel(icon, label)
+        FigureValue("?", "unknown")
+        FigureNote("No map for the track")
     }
 }
 

@@ -63,6 +63,7 @@ class MenuScreenTest : ScreenTest() {
     var reversed by mutableStateOf(false)
     var enabled by mutableStateOf(emptyList<IvanModule>())
     var openId by mutableStateOf<String?>(null)
+    var summary by mutableStateOf<TrackSummary?>(null)
     val log = mutableListOf<String>()
     var dismissed = false
 
@@ -80,7 +81,7 @@ class MenuScreenTest : ScreenTest() {
                     onReverse = { reversed = !reversed },
                     onSimulate = null,
                 ),
-                summary = null, progress = null, maps = emptyList(), onAddMaps = {}, onRemoveMap = {}, settings = Settings(app),
+                summary = summary, progress = null, maps = emptyList(), onAddMaps = {}, onRemoveMap = {}, settings = Settings(app),
                 onReload = {}, onPickDem = {},
                 downloads = DownloadUi(emptyList(), CatalogState(CoroutineScope(Dispatchers.Main), { emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {}),
                 modules = ModulesUi(listOf(recorder, clock, debugMod), enabled, TestHost(app), openId, { openId = it },
@@ -215,5 +216,27 @@ class MenuScreenTest : ScreenTest() {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("About Ivan").performClick()
         assertEquals(MenuPage.ABOUT, page)
+    }
+
+    private fun summary(share: Double) = TrackSummary(null, null, null, null, null, fuelCount = 0, obstacles = emptyMap(), mapShare = share)
+
+    @Test
+    fun `a followed track without a map says so and leads to the download, fuel and obstacles are unknown`() {
+        activeKey = "TET Croatia.gpx#0"
+        summary = summary(0.0)
+        menu()
+        compose.onNodeWithText("No map for this track").assertExists()
+        compose.onAllNodesWithText("? unknown").fetchSemanticsNodes().let { assertEquals(2, it.size) }
+        compose.onNodeWithText("None near the track").assertDoesNotExist()
+        compose.onNodeWithText("Download maps").performScrollTo().performClick()
+        assertEquals(MenuPage.DOWNLOAD, page)
+
+        page = MenuPage.ROOT
+        summary = summary(0.4)
+        compose.onNodeWithText("The maps cover 40 % of the track").assertExists()
+        compose.onNodeWithText("None near the track").performScrollTo().assertExists()
+        summary = summary(0.99)
+        compose.onNodeWithText("No map for this track").assertDoesNotExist()
+        compose.onNodeWithText("The maps cover", substring = true).assertDoesNotExist()
     }
 }
