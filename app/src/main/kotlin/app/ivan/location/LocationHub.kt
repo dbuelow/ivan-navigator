@@ -14,6 +14,11 @@ object LocationHub {
     private val _state = MutableStateFlow<NavState?>(null)
     val state: StateFlow<NavState?> = _state.asStateFlow()
 
+    /** When GPS was last started (elapsed realtime): a position from before that is not "lost", it is a new search. */
+    @Volatile var gpsStartedAtMs = 0L
+        private set
+    internal fun gpsStarted() { gpsStartedAtMs = android.os.SystemClock.elapsedRealtime() }
+
     /** Latest satellite status of the receiver and when it came (elapsed realtime); null while GPS is off. */
     @Volatile var satellites: Pair<Long, SatelliteReport>? = null
         private set

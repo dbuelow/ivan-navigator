@@ -233,7 +233,7 @@ private fun MapArea(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Top: speed (optional) – GPS problems are always shown; below it the next curve
-            if (!guided && (settings.showSpeed || !gps.gpsOk)) SpeedCard(nav, gps)
+            if (!guided && (settings.showSpeed || !gps.gpsOk || gps.justFound)) SpeedCard(nav, gps)
             if (!guided && gps.gpsOk) nav?.nextCurve?.takeIf { it.distanceM <= 1500 }?.let { CurveCard(it, Modifier.fillMaxWidth()) }
 
             Spacer(Modifier.weight(1f))
@@ -308,10 +308,10 @@ internal fun gpsFixAction(gps: GpsStatus): ((Context) -> Unit)? = when {
 }
 
 /** The GPS problem in a few words – while searching or lost with what is found so far. */
-internal fun gpsProblem(gps: GpsStatus, nav: NavState?): String = when {
+internal fun gpsProblem(gps: GpsStatus): String = when {
     !gps.hasPermission -> "no permission – tap"
     !gps.locationOn -> "location off – tap"
-    else -> gpsSearchLine(lost = nav != null, gps.search)
+    else -> gpsSearchLine(lost = gps.lost, gps.search)
 }
 
 /** "searching …", "searching · 2 of 4 ready", "searching · 11 found", "searching · weak signal", "lost · 3 found". */
@@ -326,7 +326,10 @@ internal fun gpsSearchLine(lost: Boolean, v: GpsSearchView): String {
     return if (detail == null) (if (lost) "lost" else "searching …") else "$head · $detail"
 }
 
-/** Speed (option) – or the GPS problem, always: no permission / location off (tap opens the settings), searching, lost. */
+/**
+ * Speed (option) – or the GPS problem, always: no permission / location off (tap opens the settings), searching, lost;
+ * after a search "position found" for a few seconds.
+ */
 @Composable
 private fun SpeedCard(nav: NavState?, gps: GpsStatus) {
     val context = LocalContext.current
@@ -336,7 +339,11 @@ private fun SpeedCard(nav: NavState?, gps: GpsStatus) {
             .then(if (fixAction != null) Modifier.clickable { runCatching { fixAction(context) } } else Modifier)
             .padding(horizontal = 14.dp, vertical = 6.dp),
     ) {
-        if (gps.gpsOk && nav != null) {
+        if (gps.justFound) {
+            // The search ends with good news, not with the card just vanishing
+            Text("GPS", color = IvanColors.Trail, fontSize = 32.sp, style = MapNumber)
+            Text("position found", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        } else if (gps.gpsOk && nav != null) {
             Text("${(nav.speedMps * 3.6).roundToInt()}", color = Color.White, fontSize = 40.sp, style = MapNumber)
             val surface = nav.surface?.takeIf { it != SurfaceClass.UNKNOWN }?.name?.lowercase()
             Text(
@@ -346,10 +353,10 @@ private fun SpeedCard(nav: NavState?, gps: GpsStatus) {
         } else {
             Text("GPS", color = IvanColors.Night, fontSize = 32.sp, style = MapNumber)
             if (fixAction != null) {
-                Text(gpsProblem(gps, nav), color = IvanColors.Night, fontSize = 14.sp)
+                Text(gpsProblem(gps), color = IvanColors.Night, fontSize = 14.sp)
             } else {
-                Text(if (nav == null) "searching …" else "lost", color = IvanColors.Night, fontSize = 14.sp)
-                SearchProgress(gps.search, lost = nav != null)
+                Text(if (gps.lost) "lost" else "searching …", color = IvanColors.Night, fontSize = 14.sp)
+                SearchProgress(gps.search, lost = gps.lost)
             }
         }
     }

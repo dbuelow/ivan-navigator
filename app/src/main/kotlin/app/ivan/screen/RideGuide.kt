@@ -161,12 +161,17 @@ internal fun RideGuide(
 @Composable
 private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chips: List<StatusChip>) {
     val context = LocalContext.current
-    val showSpeed = settings.showSpeed || !gps.gpsOk
+    val showSpeed = settings.showSpeed || !gps.gpsOk || gps.justFound
     val showStatus = settings.showStatusLine || chips.isNotEmpty()
     if (!showSpeed && !showStatus) return
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showSpeed) {
-            if (gps.gpsOk && nav != null) {
+            if (gps.justFound) {
+                Text(
+                    "GPS position found", color = IvanColors.Night, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.background(IvanColors.Trail, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            } else if (gps.gpsOk && nav != null) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("${(nav.speedMps * 3.6).roundToInt()}", color = Color.White, fontSize = 40.sp, style = MapNumber)
                     Text(
@@ -177,7 +182,7 @@ private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chip
             } else {
                 val action = gpsFixAction(gps)
                 Text(
-                    "GPS ${gpsProblem(gps, nav)}", color = IvanColors.Night, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    "GPS ${gpsProblem(gps)}", color = IvanColors.Night, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.background(IvanColors.Attention, RoundedCornerShape(12.dp))
                         .then(if (action != null) Modifier.clickable { runCatching { action(context) } } else Modifier)
                         .padding(horizontal = 12.dp, vertical = 8.dp),

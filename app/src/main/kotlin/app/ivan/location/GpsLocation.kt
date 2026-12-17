@@ -35,6 +35,7 @@ class GpsLocation(context: Context) {
         listener = l
         // As fast as the receiver can (most phones 1 Hz, navigation tablets 5–10 Hz); the navigation detects the rate
         manager.requestLocationUpdates(LocationManager.GPS_PROVIDER, MIN_INTERVAL_MS, 0f, l, Looper.getMainLooper())
+        LocationHub.gpsStarted()
         startSatellites()
     }
 
