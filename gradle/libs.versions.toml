@@ -6,6 +6,9 @@ activityCompose = "1.13.0"
 mapsforge = "0.30.0"
 androidsvg = "1.4"
 coroutines = "1.10.2"
+robolectric = "4.18.1"
+# Android 16 (API 36, the targetSdk) for Robolectric 4.18.1 – resolved and checksum-verified by Gradle, not downloaded by Robolectric
+robolectricAndroidAll = "16-robolectric-13921718-2-i7"
 
 [libraries]
 compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -25,6 +28,12 @@ coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutin
 kotlin-test-junit5 = { group = "org.jetbrains.kotlin", name = "kotlin-test-junit5", version.ref = "kotlin" }
 junit-launcher = { group = "org.junit.platform", name = "junit-platform-launcher" }
 coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
+# Screen tests on the JVM (Robolectric + Compose UI test, JUnit 4 rules run by the vintage engine) – test-only
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+robolectric-android-all = { group = "org.robolectric", name = "android-all-instrumented", version.ref = "robolectricAndroidAll" }
+compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+junit4 = { group = "junit", name = "junit", version = "4.13.2" }
+junit-vintage = { group = "org.junit.vintage", name = "junit-vintage-engine" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

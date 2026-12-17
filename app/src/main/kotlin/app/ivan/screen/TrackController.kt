@@ -13,6 +13,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import app.ivan.core.gpx.Track
+import app.ivan.core.gpx.Waypoint
 import app.ivan.core.nav.NavState
 import app.ivan.core.ridelog.RideLogFormat
 import app.ivan.data.TrackData
@@ -69,6 +70,21 @@ internal class TrackController(private val repo: GpxRepository) {
     fun follow(key: String?, reversed: Boolean = false) {
         activeKey = key; repo.activeKey = key
         activeReversed = reversed; repo.activeReversed = reversed
+    }
+
+    /** A replay is about to follow a ride's track: the track followed now is kept (once per replay) for [restoreAfterReplay]. */
+    fun keepForReplay() {
+        if (repo.beforeReplay == null) repo.beforeReplay = activeKey to activeReversed
+    }
+
+    /**
+     * No replay runs (it ended, or Ivan died during one and started again): the track followed before it is followed
+     * again through [follow] (the screen's follow, which also tells the navigation). Nothing kept = nothing happens.
+     */
+    fun restoreAfterReplay(follow: (key: String?, reversed: Boolean) -> Unit = ::follow) {
+        val (key, reversed) = repo.beforeReplay ?: return
+        repo.beforeReplay = null
+        follow(key, reversed)
     }
 
     fun setVisible(keys: List<String>, visible: Boolean) {
@@ -129,6 +145,19 @@ internal fun rememberGpxImport(tracks: TrackController, map: IvanMap, onShown: (
     }
 }
 
+/**
+ * What the map shows: the visible tracks – the followed one always – with stable colors (by file and track index),
+ * and the waypoints of files with a visible track (or with no tracks at all: a waypoint-only file).
+ */
+internal fun mapContent(entries: List<GpxRepository.Entry>, hidden: Set<String>, activeKey: String?): Pair<List<TracksLayer.Item>, List<Waypoint>> {
+    fun shown(e: GpxRepository.Entry, i: Int) = e.trackKey(i).let { it !in hidden || it == activeKey }
+    val items = entries.flatMapIndexed { fi, e ->
+        e.gpx.tracks.mapIndexedNotNull { ti, t -> if (shown(e, ti)) TracksLayer.Item(e.trackKey(ti), t, TracksLayer.colorFor(fi, ti)) else null }
+    }
+    val waypoints = entries.filter { e -> e.gpx.tracks.isEmpty() || e.gpx.tracks.indices.any { shown(e, it) } }.flatMap { it.gpx.waypoints }
+    return items to waypoints
+}
+
 /** Keeps map layers and the navigation engine in line with the tracks, and loads the active track's map data. [paused]: map covered. */
 @Composable
 internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, settings: Settings, nav: NavState?, paused: Boolean) {
@@ -142,14 +171,7 @@ internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, set
 
     // Map layers: visible tracks with stable colors, active track, waypoints of visible files
     LaunchedEffect(entries, hidden, activeKey, activeReversed) {
-        val items = entries.flatMapIndexed { fi, e ->
-            e.gpx.tracks.mapIndexedNotNull { ti, t ->
-                val key = e.trackKey(ti)
-                if (key in hidden && key != activeKey) null else TracksLayer.Item(key, t, TracksLayer.colorFor(fi, ti))
-            }
-        }
-        val waypoints = entries.filter { e -> e.gpx.tracks.indices.any { e.trackKey(it) !in hidden || e.trackKey(it) == activeKey } || e.gpx.tracks.isEmpty() }
-            .flatMap { it.gpx.waypoints }
+        val (items, waypoints) = mapContent(entries, hidden, activeKey)
         map.tracks.setTracks(items, activeKey, activeReversed, waypoints)
     }
     // Navigation engine (runs in the service): set the followed track in the background

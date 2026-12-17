@@ -363,7 +363,7 @@ internal fun gpsSearchLine(lost: Boolean, v: GpsSearchView): String {
  * after a search "position found" for a few seconds.
  */
 @Composable
-private fun SpeedCard(nav: NavState?, gps: GpsStatus) {
+internal fun SpeedCard(nav: NavState?, gps: GpsStatus) {
     val context = LocalContext.current
     val fixAction = gpsFixAction(gps)
     Column(
@@ -450,7 +450,7 @@ private fun Banner(text: String, action: String, color: Color = Color(0xF0D50000
  * low row – in track-up the own arrow sits low on the screen and a two-row bar would cover it.
  */
 @Composable
-private fun ReplayBar(control: ReplayControl, oneRow: Boolean, onStop: () -> Unit) {
+internal fun ReplayBar(control: ReplayControl, oneRow: Boolean, onStop: () -> Unit) {
     val position by control.positionMs.collectAsState()
     val duration = control.durationMs.coerceAtLeast(1L)
     // While the thumb is dragged it shows the dragged point; the jump happens when it is let go

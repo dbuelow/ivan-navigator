@@ -52,9 +52,21 @@ internal object RideLog {
     private var track: Track? = null
     private var trackReversed = false
 
-    /** Log folder: app-specific external storage (falls back to internal storage if there is none). */
-    fun dir(context: Context): File =
-        File(context.getExternalFilesDir(null) ?: context.filesDir, "ridelog").apply { mkdirs() }
+    /**
+     * Log folder. From Android 11 on: app-specific external storage – reachable over USB, closed to other apps (falls
+     * back to internal storage if there is none). On Android 10 apps in legacy storage mode can read other apps'
+     * external folders, and the logs hold positions, so there they stay in internal storage (Review 18 B1).
+     */
+    fun dir(context: Context): File = File(base(context), "ridelog").apply { mkdirs() }
+
+    /** True when the logs are in internal storage – not reachable over USB, only by saving or sharing them. */
+    fun isInternal(context: Context): Boolean = base(context) == context.filesDir
+
+    /** Android version the folder is chosen for – tests set it. */
+    internal var sdkInt: Int = Build.VERSION.SDK_INT
+
+    private fun base(context: Context): File =
+        if (sdkInt >= Build.VERSION_CODES.R) context.getExternalFilesDir(null) ?: context.filesDir else context.filesDir
 
     fun start(context: Context) {
         appContext = context.applicationContext
@@ -176,15 +188,20 @@ internal object RideLog {
         File(dir(appContext), "tracks").listFiles()?.filter { it.lastModified() < oldest - 86_400_000L }?.forEach { it.delete() }
     }
 
-    /** Logs written by earlier versions to internal storage move to the new folder. */
+    /**
+     * Logs in the other place move to [dir]: written by earlier versions to internal storage (Android 11+), or to
+     * external storage on Android 10 (before Review 18) – with their track copies.
+     */
     private fun migrate() {
-        val old = File(appContext.filesDir, "ridelog")
         val new = dir(appContext)
-        if (old == new || !old.isDirectory) return
-        old.listFiles()?.forEach { f ->
-            runCatching { val to = File(new, f.name); if (!to.exists()) f.copyTo(to); f.delete() }
+        val other = listOfNotNull(appContext.filesDir, appContext.getExternalFilesDir(null))
+            .map { File(it, "ridelog") }.firstOrNull { it != new && it.isDirectory } ?: return
+        other.walkBottomUp().forEach { f ->
+            runCatching {
+                if (f.isFile) { val to = File(new, f.relativeTo(other).path); if (!to.exists()) f.copyTo(to); f.delete() }
+                else f.delete()
+            }
         }
-        old.delete()
     }
 
     /** Waits until everything handed to the log thread is written (tests). */

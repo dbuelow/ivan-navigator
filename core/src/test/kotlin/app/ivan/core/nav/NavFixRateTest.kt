@@ -122,4 +122,52 @@ class NavFixRateTest {
         }
         assertTrue(found != null && found - 100 <= 10, "found again after ${found?.minus(100)} fixes")
     }
+
+    @Test
+    fun `the fix rate is the median of recent gaps, pauses and lost fixes do not change it`() {
+        val e = NavigationEngine()
+        val fixes = straight(200L, 10.0, 12)
+        assertEquals(1.0, e.update(fixes[0]).fixIntervalS, "unknown before the second fix")
+        fixes.drop(1).forEach(e::update)
+        // Five fixes after 10 s pauses each (a tunnel, a stop with GPS off): over 2 s, left out
+        var t = fixes.last().receivedAtMs
+        repeat(5) { t += 10_000; assertEquals(0.2, e.update(fixes.last().copy(receivedAtMs = t)).fixIntervalS, 1e-9) }
+        // Single slow gaps (1.5 s, counted) are outvoted by the median
+        t += 1_500; e.update(fixes.last().copy(receivedAtMs = t))
+        t += 200; assertEquals(0.2, e.update(fixes.last().copy(receivedAtMs = t)).fixIntervalS, 1e-9)
+        // Only the last 9 gaps count: after 9 at 1 s the rate is 1 Hz
+        repeat(9) { t += 1_000; e.update(fixes.last().copy(receivedAtMs = t)) }
+        assertEquals(1.0, e.update(fixes.last().copy(receivedAtMs = t + 1_000)).fixIntervalS, 1e-9)
+    }
+
+    @Test
+    fun `the fix rate is clamped to 20 Hz and 1 Hz`() {
+        val fast = NavigationEngine()
+        assertEquals(0.05, straight(20L, 10.0, 15).map(fast::update).last().fixIntervalS, 1e-9)
+        val slow = NavigationEngine()
+        assertEquals(1.0, straight(1_800L, 10.0, 15).map(slow::update).last().fixIntervalS, 1e-9, "1.8 s gaps count, but read as 1 Hz")
+        // After a reset (replay jump) the rate is learnt again
+        slow.reset()
+        assertEquals(1.0, slow.update(straight(200L, 10.0, 1)[0]).fixIntervalS)
+    }
+
+    @Test
+    fun `wrong direction is detected at 5 Hz after about the same distance as at 1 Hz`() {
+        val t = buildTrack(0.0 to 3000.0, start = start, step = 20.0)
+        fun metresBackUntilWrong(stepMs: Long): Double? {
+            val e = NavigationEngine().apply { setTrack(t, false, emptyList()) }
+            var ms = 0L
+            while (ms <= 60_000L) {
+                val back = 10.0 * ms / 1000.0
+                val p = t.poseAt(2500.0 - back)
+                if (e.update(GpsFix(p.lat, p.lon, 10.0, 180.0, 5.0, ms)).wrongDirection) return back
+                ms += stepMs
+            }
+            return null
+        }
+        val oneHz = assertNotNull(metresBackUntilWrong(1_000L))
+        val fiveHz = assertNotNull(metresBackUntilWrong(200L))
+        assertTrue(oneHz in 80.0..130.0, "1 Hz: $oneHz m")
+        assertTrue(abs(fiveHz - oneHz) <= 15.0, "5 Hz: $fiveHz m, 1 Hz: $oneHz m")
+    }
 }

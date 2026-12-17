@@ -14,12 +14,15 @@ class FakeStore(
     val box: BoundingBox,
     private val pois: () -> List<PointOfInterest> = { emptyList() },
     private val ways: () -> List<Way> = { emptyList() },
+    /** Tiles whose reading throws (a damaged map). */
+    private val broken: (Tile) -> Boolean = { false },
 ) : MapDataStore() {
     val tilesRead = mutableListOf<Tile>()
     var closed = false
 
     override fun readMapData(tile: Tile): MapReadResult = MapReadResult().also { r ->
         tilesRead += tile
+        if (broken(tile)) error("broken tile $tile")
         if (supportsTile(tile)) { r.pois.addAll(pois()); r.ways.addAll(ways()) }
     }
     override fun readPoiData(tile: Tile): MapReadResult = MapReadResult().also { if (supportsTile(tile)) it.pois.addAll(pois()) }

@@ -59,7 +59,23 @@ class DownloaderTest {
             ex.sendResponseHeaders(200, data.size.toLong())
             ex.responseBody.use { it.write(data) }
         }
+        server.createContext("/listing") { ex ->
+            synchronized(requests) { agents += ex.requestHeaders.getFirst("User-Agent") }
+            val body = "<html>maps</html>".toByteArray()
+            if (ex.requestURI.query == "missing") { ex.sendResponseHeaders(404, -1); ex.close(); return@createContext }
+            ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) }
+        }
         server.start()
+    }
+    val agents = mutableListOf<String?>()
+
+    @Test
+    fun `catalog pages are read with a generic user agent, up to a size limit, and an HTTP error fails`() {
+        assertEquals("<html>maps</html>", Http.text("$base/listing", maxBytes = 1000))
+        assertTrue(agents.single()!!.startsWith("Ivan/") && "offline map viewer" in agents.single()!!, "nothing about the user: ${agents.single()}")
+        kotlin.test.assertFailsWith<Exception> { Http.text("$base/listing", maxBytes = 5) }
+        val e = kotlin.test.assertFailsWith<IllegalStateException> { Http.text("$base/listing?missing", maxBytes = 1000) }
+        assertEquals("HTTP 404", e.message)
     }
 
     @AfterEach fun stop() = server.stop(0)

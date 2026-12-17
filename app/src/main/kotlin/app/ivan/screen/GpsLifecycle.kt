@@ -108,6 +108,31 @@ internal class GpsTracker(initiallyOk: Boolean) {
     }
 }
 
+/**
+ * Keeps [gps] current from the hub: receiving / lost / "position found", and while there is no position the
+ * satellite search display (once a second, [update] with `tick`). A position, or GPS started anew, starts the
+ * next search from "searching …".
+ */
+internal class GpsRefresh(
+    private val gps: GpsStatus,
+    private val hasFix: () -> Boolean = { LocationHub.state.value != null },
+    private val publishedAtMs: () -> Long = { LocationHub.publishedAtMs },
+    private val gpsStartedAtMs: () -> Long = { LocationHub.gpsStartedAtMs },
+    private val satellites: () -> Pair<Long, SatelliteReport>? = { LocationHub.satellites },
+) {
+    private val search = GpsSearch()
+    private val tracker = GpsTracker(gps.gpsOk)
+
+    fun update(elapsedMs: Long, tick: Boolean = false) {
+        val st = tracker.update(hasFix(), publishedAtMs(), gpsStartedAtMs(), elapsedMs)
+        gps.gpsOk = st.ok
+        gps.lost = st.lost
+        gps.justFound = st.justFound
+        if (st.ok || tracker.newSession) search.reset()
+        if (tick && !st.ok) gps.search = search.update(elapsedMs, satelliteReport(satellites(), elapsedMs))
+    }
+}
+
 /** A fix was published less than [GPS_TIMEOUT_MS] ago (elapsed realtime) – otherwise GPS counts as lost. */
 internal fun gpsReceiving(hasFix: Boolean, publishedAtMs: Long, nowMs: Long): Boolean = hasFix && nowMs - publishedAtMs < GPS_TIMEOUT_MS
 
@@ -158,18 +183,9 @@ internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, followingTrack: 
         onDispose { lifecycle.removeObserver(observer) }
     }
 
-    val search = remember { GpsSearch() }
-    val tracker = remember { GpsTracker(gps.gpsOk) }
-    /** GPS state now: on every new position at once (no "lost" flash before the next tick) and every second. */
-    fun refreshGps(elapsed: Long) {
-        val st = tracker.update(LocationHub.state.value != null, LocationHub.publishedAtMs, LocationHub.gpsStartedAtMs, elapsed)
-        gps.gpsOk = st.ok
-        gps.lost = st.lost
-        gps.justFound = st.justFound
-        // A position, or GPS started anew: the next search starts from "searching …"
-        if (st.ok || tracker.newSession) search.reset()
-    }
-    LaunchedEffect(Unit) { LocationHub.state.collect { refreshGps(SystemClock.elapsedRealtime()) } }
+    val refresh = remember { GpsRefresh(gps) }
+    // On every new position at once (no "lost" flash before the next tick)
+    LaunchedEffect(Unit) { LocationHub.state.collect { refresh.update(SystemClock.elapsedRealtime()) } }
 
     // Once per second: clock, GPS state, auto-resume of follow mode
     LaunchedEffect(Unit) {
@@ -183,8 +199,7 @@ internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, followingTrack: 
             val elapsed = SystemClock.elapsedRealtime()
             val s = LocationHub.state.value
             // When it really arrived – a replayed fix carries the ride's time
-            refreshGps(elapsed)
-            if (!gps.gpsOk) gps.search = search.update(elapsed, satelliteReport(LocationHub.satellites, elapsed))
+            refresh.update(elapsed, tick = true)
             map.setGpsState(s?.fix?.accuracyM, s != null && !gps.gpsOk)
             camera.autoResume(s, gps.gpsOk, elapsed)
             if (tick++ % 60 == 0) gps.battery = batteryState(context)

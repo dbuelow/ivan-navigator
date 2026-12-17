@@ -44,13 +44,19 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // Unit tests run on the JVM: Android calls in tested code (e.g. Log) return defaults
-    testOptions { unitTests.isReturnDefaultValues = true }
+    // Unit tests run on the JVM: Android calls in tested code (e.g. Log) return defaults. Screen tests run in
+    // Robolectric with the app's resources.
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+    }
     buildFeatures {
         compose = true
         buildConfig = true
     }
 }
+
+val robolectricSdk: Configuration by configurations.creating { isTransitive = false }
 
 dependencies {
     implementation(project(":core"))
@@ -79,10 +85,33 @@ dependencies {
     testImplementation(libs.kotlin.test.junit5)
     testRuntimeOnly(libs.junit.launcher)
     testImplementation(libs.coroutines.test)
+    // Screen tests (Compose in Robolectric) – test-only, nothing of it in the APK
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.junit4)
+    testRuntimeOnly(libs.junit.vintage)
+    robolectricSdk(libs.robolectric.android.all)
+}
+
+// Robolectric's Android jar comes through Gradle (checksum-verified like every dependency) instead of its own
+// download at test time: copied into a folder that Robolectric reads offline.
+val robolectricSdkDir = layout.buildDirectory.dir("robolectric-sdk")
+val copyRobolectricSdk by tasks.registering(Sync::class) {
+    from(robolectricSdk)
+    into(robolectricSdkDir)
 }
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    dependsOn(copyRobolectricSdk)
+    inputs.dir(robolectricSdkDir)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", robolectricSdkDir.get().asFile.absolutePath)
+    // Robolectric unpacks native libraries to the temp folder – /tmp may be mounted noexec
+    val tmp = layout.buildDirectory.dir("tmp/test-jvm").get().asFile
+    doFirst { tmp.mkdirs() }
+    systemProperty("java.io.tmpdir", tmp.absolutePath)
     // Fuzz tests: a few hundred inputs per build; a deep run with -Pfuzz.iterations=20000
     systemProperty("fuzz.iterations", providers.gradleProperty("fuzz.iterations").getOrElse("200"))
     // Local (unversioned) test data – map files for the map fuzz test

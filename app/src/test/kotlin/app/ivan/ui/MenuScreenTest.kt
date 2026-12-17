@@ -1,0 +1,219 @@
+package app.ivan.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import app.ivan.core.gpx.GpxFile
+import app.ivan.core.gpx.Waypoint
+import app.ivan.gpx.GpxRepository
+import app.ivan.module.IvanModule
+import app.ivan.settings.Settings
+import app.ivan.testing.ScreenTest
+import app.ivan.testing.TestHost
+import app.ivan.testing.straightTrack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** The ☰ menu: start page with or without a followed track, the track list, and the modules. */
+class MenuScreenTest : ScreenTest() {
+    private val app = RuntimeEnvironment.getApplication()
+    private val dir = File(app.filesDir, "gpx")
+    private fun entry(name: String, tracks: List<String>, waypoints: Int = 0) = GpxRepository.Entry(
+        File(dir, "$name.gpx"),
+        GpxFile(null, tracks.map { straightTrack(n = 21, stepM = 500.0, name = it) }, List(waypoints) { Waypoint(46.0, 14.0, "W$it", null) }),
+    )
+    private val act = entry("ACT Slovenia", listOf("Day 1", "Day 2", "Day 3"))
+    private val tet = entry("TET Croatia", listOf("TET Croatia"), waypoints = 2)
+
+    /** A module with a page or a plain switch. */
+    private class Mod(override val id: String, override val title: String, private val page: Boolean, val warning: String? = null, override val debug: Boolean = false) : IvanModule() {
+        override val description = "$title does things"
+        override val icon: ImageVector get() = IvanIcons.Power
+        override val hasPage get() = page
+        override fun disableWarning() = warning
+        @Composable override fun Page(host: app.ivan.module.ModuleHost) { androidx.compose.material3.Text("$title page content") }
+    }
+    private val recorder = Mod("rec", "Recorder", page = true, warning = "A recording is running.")
+    private val clock = Mod("clock", "Clock", page = false)
+    private val debugMod = Mod("dbg", "Debugger", page = true, debug = true)
+
+    var page by mutableStateOf(MenuPage.ROOT)
+    var entries by mutableStateOf(listOf(act, tet))
+    var hidden by mutableStateOf(emptySet<String>())
+    var activeKey by mutableStateOf<String?>(null)
+    var reversed by mutableStateOf(false)
+    var enabled by mutableStateOf(emptyList<IvanModule>())
+    var openId by mutableStateOf<String?>(null)
+    val log = mutableListOf<String>()
+    var dismissed = false
+
+    private fun menu() = compose.setContent {
+        IvanDarkTheme {
+            MenuSheet(
+                page, { page = it }, { dismissed = true }, entries, hidden, activeKey, reversed,
+                TrackActions(
+                    onImport = { log += "import" },
+                    onToggle = { keys, visible -> hidden = if (visible) hidden - keys.toSet() else hidden + keys },
+                    onZoomTo = { log += "zoom" },
+                    onDelete = { e -> entries = entries - e; log += "delete ${e.title}" },
+                    onFollow = { activeKey = it },
+                    onRestore = { k, r -> activeKey = k; reversed = r },
+                    onReverse = { reversed = !reversed },
+                    onSimulate = null,
+                ),
+                summary = null, progress = null, maps = emptyList(), onAddMaps = {}, onRemoveMap = {}, settings = Settings(app),
+                onReload = {}, onPickDem = {},
+                downloads = DownloadUi(emptyList(), CatalogState(CoroutineScope(Dispatchers.Main), { emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {}),
+                modules = ModulesUi(listOf(recorder, clock, debugMod), enabled, TestHost(app), openId, { openId = it },
+                    { m, on -> enabled = if (on) enabled + m else enabled - m }),
+            )
+        }
+    }
+
+    @Test
+    fun `without a followed track the start page leads to the track list, where a stage is followed`() {
+        menu()
+        compose.onNodeWithText("No track followed").assertExists()
+        compose.onNodeWithText("Choose one under Tracks").performClick()
+        assertEquals(MenuPage.TRACKS, page)
+        compose.onNodeWithText("3 tracks", substring = true).assertExists()
+        compose.onNodeWithText("Long-press a file to delete it.").assertExists()
+        compose.onNodeWithText("ACT Slovenia").performClick() // opens the file
+        compose.onNodeWithText("Day 2").assertExists()
+        compose.onAllNodesWithText("Follow")[1].performClick()
+        assertEquals("ACT Slovenia.gpx#1", activeKey)
+        compose.onNodeWithText("ACT Slovenia").performClick() // closed: the file says which of its tracks is followed
+        compose.onNodeWithText("Following: Day 2").assertExists()
+
+        // Back to the start page: the stage with its file
+        page = MenuPage.ROOT
+        compose.onNodeWithText("FOLLOWING").assertExists()
+        compose.onNodeWithText("Day 2").assertExists()
+        compose.onNodeWithText("ACT Slovenia · 10 km", substring = true).assertExists()
+        compose.onNodeWithText("Waiting for the\nposition on the track").assertExists()
+    }
+
+    @Test
+    fun `stop can be undone for a few seconds, reverse flips the direction`() {
+        activeKey = "TET Croatia.gpx#0"
+        menu()
+        compose.onNodeWithText("TET Croatia").assertExists()
+        compose.onNodeWithText("10 km · 2 waypoints").assertExists()
+        compose.onNodeWithText("Reverse").performClick()
+        compose.onNodeWithText("FOLLOWING · REVERSED").assertExists()
+
+        compose.onNodeWithText("Stop").performClick()
+        compose.onNodeWithText("Stopped following “TET Croatia”").assertExists()
+        compose.onNodeWithText("Undo").performClick()
+        assertEquals("TET Croatia.gpx#0", activeKey); assertTrue(reversed)
+
+        compose.onNodeWithText("Stop").performClick()
+        compose.mainClock.advanceTimeBy(8_500)
+        compose.onNodeWithText("No track followed").assertExists()
+        compose.onNodeWithContentDescription("Close menu").performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun `tracks are hidden and shown per file, deleted after a long press, imported with the button`() {
+        page = MenuPage.TRACKS
+        menu()
+        compose.onAllNodesWithContentDescription("Hide on the map")[0].performClick()
+        assertEquals(setOf("ACT Slovenia.gpx#0", "ACT Slovenia.gpx#1", "ACT Slovenia.gpx#2"), hidden)
+        compose.onNodeWithContentDescription("Show on the map").performClick()
+        assertTrue(hidden.isEmpty())
+
+        compose.onNodeWithText("TET Croatia").performTouchInput { longClick() }
+        compose.onNodeWithText("Delete this file?").assertExists()
+        compose.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("delete TET Croatia"), log)
+        compose.onNodeWithText("Import").performClick()
+        assertEquals("import", log.last())
+
+        entries = emptyList()
+        compose.onNodeWithText("No tracks yet", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(MenuPage.ROOT, page)
+        compose.onNodeWithText("Import a GPX or ZIP file").assertExists()
+    }
+
+    @Test
+    fun `many tracks can be searched and filtered`() {
+        entries = listOf(act, tet, entry("ACT Bosnia", listOf("Day 1", "Day 2", "Day 3")))
+        hidden = setOf("TET Croatia.gpx#0")
+        page = MenuPage.TRACKS
+        menu()
+        compose.onNodeWithText("All 7").assertExists()
+        compose.onNodeWithText("Hidden").performClick()
+        compose.onNodeWithText("TET Croatia").assertExists()
+        compose.onNodeWithText("ACT Slovenia").assertDoesNotExist()
+        compose.onNodeWithText("All 7").performClick()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("bosnia")
+        compose.onNodeWithText("ACT Bosnia").assertExists()
+        compose.onNodeWithText("TET Croatia").assertDoesNotExist()
+        compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("xyz")
+        compose.onNodeWithText("No track matches.").assertExists()
+    }
+
+    @Test
+    fun `a module with a page opens it, a plain one switches on its tile, switching off can ask first`() {
+        page = MenuPage.MODULES
+        menu()
+        compose.onNodeWithText("DEBUG", substring = true).assertExists()
+        compose.onNodeWithText("Clock").performClick() // no page: the tile is the switch
+        assertEquals(listOf<IvanModule>(clock), enabled)
+        compose.onNodeWithContentDescription("Clock").assertIsOn()
+
+        compose.onNodeWithText("Recorder").performClick()
+        assertEquals(MenuPage.MODULE, page); assertEquals("rec", openId)
+        compose.onNodeWithText("Module is off").assertExists()
+        compose.onNodeWithText("Switch on").performClick()
+        compose.onNodeWithText("Recorder page content").assertExists()
+
+        compose.onNodeWithContentDescription("Recorder").performClick()
+        compose.onNodeWithText("Switch off “Recorder”?").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue(recorder in enabled)
+        compose.onNodeWithContentDescription("Recorder").performClick()
+        compose.onNodeWithText("Switch off").performClick()
+        assertTrue(recorder !in enabled)
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(MenuPage.MODULES, page)
+        compose.onNodeWithContentDescription("Recorder").assertIsOff()
+    }
+
+    @Test
+    fun `the settings pages and About open from the start page`() {
+        menu()
+        compose.onNodeWithText("Cockpit").performScrollTo().performClick()
+        assertEquals(MenuPage.COCKPIT, page)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Map style").performScrollTo().performClick()
+        assertEquals(MenuPage.MAP_STYLE, page)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Maps & terrain").performScrollTo().performClick()
+        assertEquals(MenuPage.MAPS, page)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("About Ivan").performClick()
+        assertEquals(MenuPage.ABOUT, page)
+    }
+}

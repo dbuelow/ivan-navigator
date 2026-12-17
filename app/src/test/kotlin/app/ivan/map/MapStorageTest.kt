@@ -27,3 +27,15 @@ class MapStorageTest {
         assertEquals(listOf("b.map"), s.entries().map { it.name })
     }
 }
+
+class TinyMapTest {
+    @TempDir lateinit var tmp: File
+
+    @Test
+    fun `the tiny test map opens and reports its bounds`() {
+        val f = app.ivan.testing.writeTinyMap(File(tmp, "t.map"), 45.5, 13.5, 46.5, 15.0)
+        val m = org.mapsforge.map.reader.MapFile(f, null)
+        val b = m.boundingBox(); m.close()
+        assertEquals(45.5, b.minLatitude, 1e-6); assertEquals(15.0, b.maxLongitude, 1e-6)
+    }
+}

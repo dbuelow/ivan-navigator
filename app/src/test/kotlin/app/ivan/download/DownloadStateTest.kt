@@ -39,8 +39,9 @@ class DownloadStateTest {
         val ctx = FakeContext(tmp)
         val d = MapDownloads(ctx)
         d.record("Slovenia_oam.osm.map", map)
-        ctx.getSharedPreferences("downloads", 0).edit().putString("junk", "no-separator").putInt("other", 1).apply()
-        assertEquals(listOf(MapDownloads.Installed("Slovenia_oam.osm.map", map.url, 1234)), d.installed())
+        ctx.getSharedPreferences("downloads", 0).edit().putString("junk", "no-separator").putInt("other", 1).putString("old.map", "https://x/old.zip|bad").apply()
+        assertEquals(setOf(MapDownloads.Installed("Slovenia_oam.osm.map", map.url, 1234), MapDownloads.Installed("old.map", "https://x/old.zip", 0)), d.installed().toSet())
+        d.forget("old.map")
         d.forget("Slovenia_oam.osm.map")
         assertTrue(d.installed().isEmpty())
     }

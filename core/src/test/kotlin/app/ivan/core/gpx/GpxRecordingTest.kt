@@ -123,4 +123,66 @@ class GpxRecordingTest {
         // 10 Hz: one point every 0.9–1 s (900 ms leave room for the jitter of 1 Hz receivers)
         assertTrue(points(100L) in 60..67, "10 Hz: ${points(100L)} points a minute")
     }
+
+    @Test
+    fun `points without or with impossible elevation, segment breaks and damaged lines are read safely`() {
+        assertFalse("<ele>" in GpxRecording.point(46.0, 14.0, null, 0L))
+        assertFalse("<ele>" in GpxRecording.point(46.0, 14.0, Double.NaN, 0L))
+        assertTrue("<ele>512.3</ele>" in GpxRecording.point(46.0, 14.0, 512.34, 0L))
+        val text = sequenceOf(
+            GpxRecording.header("R"),
+            "</trkseg><trkseg>",                                   // break before any point: no empty segment
+            GpxRecording.point(46.0, 14.0, null, 0L),
+            "<trkpt lat=\"95.0\" lon=\"14.0\">",                   // latitude out of range
+            "<trkpt lat=\"-95.0\" lon=\"14.0\">",
+            "<trkpt lat=\"46.0\" lon=\"-190.0\">",
+            "<trkpt lat=\"46.0\" lon=\"190.0\">",                  // longitude out of range
+            "<trkpt lat=\"46.1.2\" lon=\"14.0\">",                 // damaged number
+            "<trkpt lat=\"46.0\" lon=\"14.1.1\">",
+            "</trkseg><trkseg>",
+            "</trkseg><trkseg>",                                   // two breaks in a row: one new segment
+            GpxRecording.point(-46.5, -14.5, 3.0, 1_000L),
+            "</trkseg><trkseg>",                                   // a break at the end: no empty segment
+        ).flatMap { it.lineSequence() }
+        val segs = GpxRecording.readSegments(text)
+        assertEquals(listOf(listOf(GeoPoint(46.0, 14.0)), listOf(GeoPoint(-46.5, -14.5))), segs)
+        assertEquals(2, GpxRecording.readPoints(text.asIterable().asSequence()).size)
+        assertTrue(GpxRecording.isFinished("x</gpx>\n  "))
+        assertFalse(GpxRecording.isFinished("x</trkpt>"))
+    }
+
+    @Test
+    fun `repairing the tail of complete, empty, cut and newline-free files`() {
+        val f = java.io.File.createTempFile("rec", ".gpx")
+        try {
+            f.writeText(""); GpxRecording.repairTail(f); assertEquals(0L, f.length())
+            f.writeText("a\nb\n"); GpxRecording.repairTail(f); assertEquals("a\nb\n", f.readText())
+            f.writeText("a\nb\n<trkpt la"); GpxRecording.repairTail(f); assertEquals("a\nb\n", f.readText())
+            f.writeText("no newline at all"); GpxRecording.repairTail(f); assertEquals("", f.readText())
+            // Only the last 8 kB are looked at: a cut line longer than that is shortened by 8 kB (19 001 → 10 809 bytes)
+            f.writeText("x".repeat(10_000) + "\n" + "y".repeat(9_000)); GpxRecording.repairTail(f); assertEquals(10_809L, f.length())
+        } finally { f.delete() }
+    }
+
+    @Test
+    fun `the filter drops inaccurate, too early and too close fixes and resumes`() {
+        val r = RecordingFilter()
+        assertTrue(r.startsSegment)
+        assertFalse(r.accept(46.0, 14.0, 30.0, 0L), "inaccurate")
+        assertTrue(r.accept(46.0, 14.0, null, 0L))
+        assertFalse(r.startsSegment)
+        assertFalse(r.accept(46.001, 14.0, 5.0, 500L), "too soon after the last one")
+        assertFalse(r.accept(46.00002, 14.0, 5.0, 2_000L), "2 m: no move")
+        assertFalse(r.accept(46.00006, 14.0, 20.0, 3_000L), "7 m but the fix's noise is 10 m")
+        assertTrue(r.accept(46.001, 14.0, 5.0, 4_000L))
+        assertEquals(111.2, r.distanceM, 0.5)
+        assertTrue(r.accept(46.002, 14.0, null, null), "no time: only the distance counts")
+        assertTrue(r.accept(46.003, 14.0, null, 3_000L), "clock went back: not too soon")
+        val untimed = RecordingFilter()
+        assertTrue(untimed.accept(46.0, 14.0, null, null))
+        assertTrue(untimed.accept(46.001, 14.0, null, 100L), "the first had no time: not too soon")
+        r.resume(listOf(listOf(GeoPoint(46.0, 14.0), GeoPoint(46.001, 14.0)), listOf(GeoPoint(47.0, 14.0))))
+        assertTrue(r.startsSegment)
+        assertEquals(111.2, r.distanceM, 0.5)
+    }
 }

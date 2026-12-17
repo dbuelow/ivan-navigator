@@ -196,12 +196,19 @@ class TrackMatcherTest {
         }
     }
 
-    /** Point–segment distance by dense sampling of the segment (independent of the matcher's math). */
+    /**
+     * Point–segment distance by sampling the segment (independent of the matcher's math): every ~50 m, then every
+     * 0.5 m around the nearest sample – the distance along a segment has a single minimum, so this equals sampling
+     * all of it every 0.5 m, at a fraction of the cost (the full dense sampling took 41 s, Review 18 B2).
+     */
     private fun segmentDistance(q: TrackPoint, a: TrackPoint, b: TrackPoint): Double {
-        val n = (app.ivan.core.distanceMeters(a.toGeoPoint(), b.toGeoPoint()) / 0.5).toInt().coerceAtLeast(1)
-        return (0..n).minOf { k ->
-            val f = k.toDouble() / n
-            app.ivan.core.distanceMeters(q.toGeoPoint(), GeoPoint(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f))
-        }
+        val len = app.ivan.core.distanceMeters(a.toGeoPoint(), b.toGeoPoint())
+        fun at(f: Double) = app.ivan.core.distanceMeters(q.toGeoPoint(), GeoPoint(a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f))
+        val coarse = (len / 50.0).toInt().coerceAtLeast(1)
+        val best = (0..coarse).minBy { at(it.toDouble() / coarse) }
+        val from = (best - 1).coerceAtLeast(0).toDouble() / coarse
+        val to = (best + 1).coerceAtMost(coarse).toDouble() / coarse
+        val fine = ((to - from) * len / 0.5).toInt().coerceAtLeast(1)
+        return (0..fine).minOf { at(from + (to - from) * it / fine) }
     }
 }

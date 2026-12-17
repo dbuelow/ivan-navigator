@@ -73,4 +73,66 @@ class TrackControllerTest {
         c.reload()
         assertEquals(listOf("ACT.gpx"), c.entries.map { it.file.name })
     }
+
+    @Test
+    fun `the track followed before a replay comes back after it, also when Ivan died during the replay`() = runTest {
+        val ctx = FakeContext(tmp)
+        val c = TrackController(GpxRepository(ctx))
+        c.add(File(tmp, "ACT.gpx").apply { writeText(twoDays()) })
+        c.follow("ACT.gpx#1", reversed = true)
+
+        // The replay follows the ride's tracks; only the first change keeps the track followed before
+        c.keepForReplay(); c.follow("ACT.gpx#0")
+        c.keepForReplay(); c.follow(null)
+        assertNull(c.activeKey)
+
+        // Process death: a new start finds the kept track and follows it again – once
+        val again = TrackController(GpxRepository(ctx))
+        assertNull(again.activeKey, "the replay had changed the persisted track")
+        val followed = mutableListOf<Pair<String?, Boolean>>()
+        again.restoreAfterReplay { k, r -> followed += k to r; again.follow(k, r) }
+        assertEquals(listOf<Pair<String?, Boolean>>("ACT.gpx#1" to true), followed)
+        assertEquals("ACT.gpx#1", again.activeKey); assertTrue(again.activeReversed)
+        again.restoreAfterReplay { k, r -> followed += k to r }
+        assertEquals(1, followed.size, "nothing kept any more")
+        assertNull(GpxRepository(ctx).beforeReplay)
+    }
+
+    @Test
+    fun `a replay started while nothing was followed ends with nothing followed`() = runTest {
+        val ctx = FakeContext(tmp)
+        val c = TrackController(GpxRepository(ctx))
+        c.add(File(tmp, "ACT.gpx").apply { writeText(twoDays()) })
+        c.keepForReplay(); c.follow("ACT.gpx#0")
+        c.restoreAfterReplay()
+        assertNull(c.activeKey)
+        // Without a replay a start changes nothing
+        c.follow("ACT.gpx#1")
+        TrackController(GpxRepository(ctx)).restoreAfterReplay()
+        assertEquals("ACT.gpx#1", GpxRepository(ctx).activeKey)
+    }
+
+    @Test
+    fun `the map shows visible tracks, the followed one even when hidden, and waypoints of files with a shown track`() {
+        val dir = File(tmp, "gpx").apply { mkdirs() }
+        fun entry(name: String, tracks: Int, waypoints: List<String>) = GpxRepository.Entry(File(dir, name), app.ivan.core.gpx.GpxFile(
+            name = null,
+            tracks = List(tracks) { app.ivan.testing.straightTrack(name = "$name $it") },
+            waypoints = waypoints.map { app.ivan.core.gpx.Waypoint(46.0, 14.0, it, null) },
+        ))
+        val act = entry("ACT.gpx", 2, listOf("Fuel"))
+        val pois = entry("POIs.gpx", 0, listOf("Camp"))
+        val tet = entry("TET.gpx", 1, listOf("Pass"))
+        val all = listOf(act, pois, tet)
+
+        val (items, wps) = mapContent(all, hidden = emptySet(), activeKey = null)
+        assertEquals(listOf("ACT.gpx#0", "ACT.gpx#1", "TET.gpx#0"), items.map { it.key })
+        assertEquals(listOf("Fuel", "Camp", "Pass"), wps.map { it.name })
+        // Colors stay with file and track index, whatever is hidden
+        val tetColor = items.last().color
+        val (fewer, fewerWps) = mapContent(all, hidden = setOf("ACT.gpx#0", "ACT.gpx#1", "TET.gpx#0"), activeKey = "ACT.gpx#1")
+        assertEquals(listOf("ACT.gpx#1"), fewer.map { it.key }, "hidden but followed: shown")
+        assertEquals(listOf("Fuel", "Camp"), fewerWps.map { it.name }, "TET hidden: its waypoints too; a waypoint-only file always")
+        assertEquals(tetColor, mapContent(all, setOf("ACT.gpx#0"), null).first.last().color)
+    }
 }

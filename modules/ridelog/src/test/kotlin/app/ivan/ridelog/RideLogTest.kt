@@ -40,7 +40,10 @@ class RideLogTest {
 
     private fun types(f: File) = f.readLines().map { JsonLine.parse(it)["type"] }
 
-    @AfterEach fun stop() { RideLog.stop(); RideLog.awaitWritten() }
+    // Android 11+ unless a test says otherwise (the JVM's android.jar reports 0)
+    @org.junit.jupiter.api.BeforeEach fun sdk() { RideLog.sdkInt = 36 }
+
+    @AfterEach fun stop() { RideLog.stop(); RideLog.awaitWritten(); RideLog.sdkInt = 36 }
 
     @Test
     fun `logs session, track with a copy, fixes and frames into today's file`() {
@@ -96,5 +99,33 @@ class RideLogTest {
         assertEquals(30, names.size)
         assertTrue(names.none { it.startsWith("ride-log_2020") || it == "ride-log_2026-10-01.jsonl" || it == "ride-log_2026-10-02.jsonl" }, "$names")
         assertFalse(stale.exists()); assertTrue(used.exists())
+    }
+
+    @Test
+    fun `on Android 10 the logs stay internal and logs of earlier versions move in with their track copies`() {
+        val ctx = Ctx(tmp)
+        val ext = File(ctx.getExternalFilesDir(null), "ridelog").apply { mkdirs() }
+        File(ext, "ride-log_2026-12-01.jsonl").writeText("{\"type\":\"session\",\"t\":1}\n")
+        File(ext, "tracks").mkdirs(); File(ext, "tracks/abc.gpx").writeText("x")
+        RideLog.sdkInt = 29
+        assertEquals(File(ctx.filesDir, "ridelog"), RideLog.dir(ctx))
+        assertTrue(RideLog.isInternal(ctx))
+        RideLog.start(ctx)
+        RideLog.awaitWritten()
+        assertFalse(ext.exists(), "external folder emptied and removed")
+        val names = RideLog.list(ctx).map { it.name }
+        assertTrue("ride-log_2026-12-01.jsonl" in names, "$names")
+        assertEquals("x", File(ctx.filesDir, "ridelog/tracks/abc.gpx").readText())
+
+        RideLog.sdkInt = 30
+        assertFalse(RideLog.isInternal(ctx))
+        assertEquals(File(ctx.getExternalFilesDir(null), "ridelog"), RideLog.dir(ctx))
+    }
+
+    @Test
+    fun `the page says where the logs are and who can reach them`() {
+        assertTrue(storageHint(internal = false, "app.ivan").startsWith("Folder: Android/data/app.ivan/files/ridelog – reachable over USB, not by other apps."))
+        assertTrue(storageHint(internal = true, "app.ivan").startsWith("Kept in Ivan's internal storage – not reachable over USB or by other apps"))
+        assertTrue(storageHint(internal = true, "app.ivan").endsWith("share them only with whom you trust."))
     }
 }

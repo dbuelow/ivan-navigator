@@ -83,6 +83,8 @@ private fun NavigationScreen(maps: MapStorage.OpenMaps, storage: MapStorage, add
     val settings = remember { Settings(context) }
     val look = remember { MapLook(settings.mapScale, settings.labelScale, Terrain.folder(context, settings.demFolder), settings.hidePois) }
     val map = remember(maps) { IvanMap(context, maps.stores, ThemeLoader.load(context), look) }
+    // Start-up time to the first map tile ("Fully drawn" in logcat, TotalTime of `am start -W` stays the first frame)
+    LaunchedEffect(map) { map.firstTile.await(); (context as? Activity)?.reportFullyDrawn() }
     DisposableEffect(map) {
         onDispose {
             map.center.let { settings.saveLastPosition(it.latitude, it.longitude, map.zoomLevel) }
@@ -148,7 +150,8 @@ private fun moduleSync(map: IvanMap, tracks: TrackController, follow: (key: Stri
 
 /**
  * A replayed ride (ride log) follows the tracks that were followed on the road – taken from the track list
- * by their coordinates, or added from the log's copy. Afterwards the track followed before comes back.
+ * by their coordinates, or added from the log's copy. Afterwards the track followed before comes back – also at the
+ * next start when Ivan died during the replay (no replay runs then, so the effect below restores it).
  */
 @Composable
 private fun ReplaySync(tracks: TrackController, follow: (key: String?, reversed: Boolean) -> Unit) {
@@ -160,7 +163,7 @@ private fun ReplaySync(tracks: TrackController, follow: (key: String?, reversed:
         val req = request ?: return@LaunchedEffect
         val step = req.step
         if (!replaying) return@LaunchedEffect
-        if (host.beforeReplay == null) host.beforeReplay = tracks.activeKey to tracks.activeReversed
+        tracks.keepForReplay()
         val fp = step.fingerprint
         if (fp == null) { follow(null, false); return@LaunchedEffect }
         var key = tracks.keyOf(fp)
@@ -178,7 +181,7 @@ private fun ReplaySync(tracks: TrackController, follow: (key: String?, reversed:
     LaunchedEffect(replaying) {
         if (replaying) return@LaunchedEffect
         host.replayEnded()
-        host.beforeReplay?.let { (key, reversed) -> host.beforeReplay = null; follow(key, reversed) }
+        tracks.restoreAfterReplay(follow)
     }
 }
 

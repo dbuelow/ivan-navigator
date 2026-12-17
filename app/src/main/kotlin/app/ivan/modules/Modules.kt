@@ -181,9 +181,6 @@ class AppHost(private val app: Application) : ModuleHost {
     private val _followRequest = MutableStateFlow<FollowRequest?>(null)
     val followRequest: StateFlow<FollowRequest?> = _followRequest.asStateFlow()
 
-    /** Followed track (key, reversed) before the replay changed it – followed again afterwards. */
-    var beforeReplay: Pair<String?, Boolean>? = null
-
     override val replaying: StateFlow<Boolean> get() = LocationHub.replayingRide
 
     override fun replay(steps: List<ReplayStep>, speed: Double) {
@@ -193,7 +190,7 @@ class AppHost(private val app: Application) : ModuleHost {
     override fun stopReplay() = NavService.stopSimulation(app)
 
     /** Asks the screen to follow the track and waits until the navigation follows it (max. 10 s). */
-    private suspend fun follow(step: ReplayStep.Follow) {
+    internal suspend fun follow(step: ReplayStep.Follow) {
         fun done(): Boolean {
             val (track, reversed) = Navigation.followed
             return if (step.fingerprint == null) track == null

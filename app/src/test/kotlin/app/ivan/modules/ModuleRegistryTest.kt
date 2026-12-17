@@ -142,3 +142,22 @@ class ModuleRegistryTest {
         assertNull(m.status.value)
     }
 }
+
+class ModuleDefaultsTest {
+    private object Bare : IvanModule() {
+        override val id = "bare"; override val title = "Bare"; override val description = "Does nothing"
+        override val icon: ImageVector get() = error("not drawn")
+    }
+
+    @Test
+    fun `a module that overrides nothing does nothing, shows nothing and has a page`() {
+        val host = FakeHost()
+        with(Bare) {
+            onSwitchedOn(host); onEnable(host); onFix(GpsFix(46.0, 14.0, 1.0, 0.0, 3.0, 0)); onTrack(null, false)
+            onFrames(FrameStats(1, 1, 0, 0, 1, 1, 1)); onDisable()
+            assertEquals("Does nothing", details); assertFalse(debug); assertNull(disableWarning()); assertFalse(wantsFrameStats)
+            assertNull(mapOverlay); assertNull(statusChip.value); assertNull(notificationText.value); assertFalse(keepsGpsRunning.value)
+            assertNull(status.value); assertTrue(hasPage)
+        }
+    }
+}

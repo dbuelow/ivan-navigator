@@ -52,4 +52,30 @@ class TrackDataLoaderTest {
         val empty = TrackDataLoader.load(straightTrack(), FakeStore(BoundingBox(0.0, 0.0, 1.0, 1.0)), null)
         assertTrue(empty.fuel.isEmpty()); assertNull(empty.elevation)
     }
+
+    @org.junit.jupiter.api.io.TempDir lateinit var tmp: java.io.File
+
+    @Test
+    fun `without heights in the GPX they come from the elevation tiles, no tile means no profile`() {
+        val flat = straightTrack(n = 21, stepM = 100.0)
+        val dem = app.ivan.testing.writeHgt(java.io.File(tmp, "dem"), 46, 14) { r, _ -> if (r > 100) 800 else -32768 }
+        val data = TrackDataLoader.load(flat, FakeStore(BoundingBox(45.9, 13.9, 46.2, 14.1)), org.mapsforge.map.layer.hills.DemFolderFS(dem.parentFile))
+        val e = assertNotNull(data.elevation, "from the DEM")
+        assertEquals(800.0, e.elevationAt(500.0), 1.0)
+        // No tile for this area: no profile, no crash
+        val far = straightTrack(n = 5).let { t -> app.ivan.core.gpx.Track(t.name, t.points.map { it.copy(lat = it.lat + 3) }) }
+        assertNull(TrackDataLoader.load(far, FakeStore(BoundingBox(0.0, 0.0, 1.0, 1.0)), org.mapsforge.map.layer.hills.DemFolderFS(dem.parentFile)).elevation)
+    }
+
+    @Test
+    fun `an unreadable tile is skipped, a fuel area without points is ignored`() {
+        var reads = 0
+        val store = FakeStore(BoundingBox(45.9, 13.9, 46.2, 14.1),
+            pois = { listOf(poi(46.005, 14.0, "amenity" to "fuel", "name" to "Petrol")) },
+            ways = { listOf(org.mapsforge.map.datastore.Way(0, app.ivan.testing.tags("amenity" to "fuel"), arrayOf(arrayOf()), null)) },
+            broken = { reads++ % 2 == 0 })
+        val data = TrackDataLoader.load(track, store, null)
+        assertEquals(listOf("Petrol"), data.fuel.map { it.name })
+        assertTrue(reads > 2)
+    }
 }

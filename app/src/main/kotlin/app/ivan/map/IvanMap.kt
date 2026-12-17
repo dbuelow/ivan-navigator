@@ -60,6 +60,9 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
     val tracks: TracksLayer = TracksLayer(context.resources.displayMetrics.density * look.mapScale)
     private val hills: HillsRenderConfig?
 
+    /** Completes when the first map tile is in the tile cache (rendered or read from the disk cache) – start-up measurement. */
+    val firstTile = kotlinx.coroutines.CompletableDeferred<Unit>()
+
     init {
         stores.forEach { dataStore.addMapDataStore(it, false, false) }
 
@@ -76,6 +79,9 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
             view.model.displayModel.tileSize, 2f, // larger tile cache because of rotation
             view.model.frameBufferModel.overdrawFactor,
         )
+        tileCache.addObserver(object : org.mapsforge.map.model.common.Observer {
+            override fun onChange() { firstTile.complete(Unit) }
+        })
         val tileLayer = TileRendererLayer(
             tileCache, if (look.hidePois) PoiHidingDataStore(dataStore) else dataStore, view.model.mapViewPosition,
             false, false, true, // opaque, labels NOT in tiles, cache labels

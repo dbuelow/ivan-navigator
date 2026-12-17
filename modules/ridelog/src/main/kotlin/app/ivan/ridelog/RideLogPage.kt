@@ -75,10 +75,7 @@ internal fun RideLogPage(host: ModuleHost) {
 
     val record = @Composable {
         RecordCard(recording) { on -> RideLogModule.setRecording(context, on); version++ }
-        Hint(
-            "Folder: Android/data/${context.packageName}/files/ridelog – reachable over USB, not by other apps. " +
-                "The files contain your positions: share them only with whom you trust.",
-        )
+        Hint(storageHint(RideLog.isInternal(context), context.packageName))
     }
     val rides = @Composable {
         RidesCard(
@@ -208,3 +205,9 @@ internal fun size(bytes: Long): String = when {
     bytes >= 1_000_000 -> String.format(Locale.US, "%.1f MB", bytes / 1e6)
     else -> String.format(Locale.US, "%d kB", (bytes + 999) / 1000)
 }
+
+/** Where the logs are and who can reach them (internal on Android 10, see [RideLog.dir]). */
+internal fun storageHint(internal: Boolean, packageName: String): String =
+    (if (internal) "Kept in Ivan's internal storage – not reachable over USB or by other apps; save or share a ride to get it. "
+    else "Folder: Android/data/$packageName/files/ridelog – reachable over USB, not by other apps. ") +
+        "The files contain your positions: share them only with whom you trust."

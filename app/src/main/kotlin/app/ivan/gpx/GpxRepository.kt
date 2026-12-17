@@ -71,6 +71,21 @@ class GpxRepository(private val context: Context) {
         get() = prefs.getBoolean(KEY_REVERSED, false)
         set(value) { prefs.edit { putBoolean(KEY_REVERSED, value) } }
 
+    /**
+     * Track followed (key, reversed) before a ride-log replay changed it – null when no replay changed it. Kept in the
+     * prefs so it comes back even when Ivan dies during the replay (Review 18 A1).
+     */
+    var beforeReplay: Pair<String?, Boolean>?
+        get() = if (!prefs.getBoolean(KEY_BEFORE_REPLAY, false)) null
+            else prefs.getString(KEY_BEFORE_REPLAY_TRACK, null) to prefs.getBoolean(KEY_BEFORE_REPLAY_REVERSED, false)
+        set(value) {
+            prefs.edit {
+                putBoolean(KEY_BEFORE_REPLAY, value != null)
+                if (value == null) { remove(KEY_BEFORE_REPLAY_TRACK); remove(KEY_BEFORE_REPLAY_REVERSED) }
+                else { putString(KEY_BEFORE_REPLAY_TRACK, value.first); putBoolean(KEY_BEFORE_REPLAY_REVERSED, value.second) }
+            }
+        }
+
     fun hiddenKeys(): Set<String> = prefs.getStringSet(KEY_HIDDEN, emptySet()).orEmpty().toSet()
 
     fun setHidden(keys: Set<String>) {
@@ -89,5 +104,8 @@ class GpxRepository(private val context: Context) {
         const val KEY_HIDDEN = "hidden"
         const val KEY_ACTIVE = "active"
         const val KEY_REVERSED = "reversed"
+        const val KEY_BEFORE_REPLAY = "before_replay"
+        const val KEY_BEFORE_REPLAY_TRACK = "before_replay_track"
+        const val KEY_BEFORE_REPLAY_REVERSED = "before_replay_reversed"
     }
 }

@@ -206,4 +206,42 @@ class RecordingTest {
     }
 
     private fun lat(mercY: Double) = Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(Math.PI * (1 - 2 * mercY))))
+
+    @Test
+    fun `two rides in the same minute get their own files, simulated rides only in debug builds`() {
+        val ctx = Ctx(tmp)
+        TrackRecorder.init(ctx)
+        TrackRecorder.start()
+        // Starting again while one runs changes nothing
+        val running = TrackRecorder.stats.value!!.file
+        TrackRecorder.start()
+        assertEquals(running, TrackRecorder.stats.value!!.file)
+        for (i in 0 until 3) TrackRecorder.onFix(fix(i))
+        val first = assertNotNull(TrackRecorder.stop())
+
+        TrackRecorder.recordSimulated = true
+        try {
+            TrackRecorder.start()
+            for (i in 0 until 3) TrackRecorder.onFix(fix(i).copy(simulated = true))
+            val second = assertNotNull(TrackRecorder.stop(), "debug build: a simulated ride is recorded")
+            if (first.name.removeSuffix(".gpx") == second.name.removeSuffix(" (2).gpx")) assertTrue(second.name.endsWith(" (2).gpx"))
+            assertTrue(first != second && first.exists() && second.exists())
+        } finally {
+            TrackRecorder.recordSimulated = false
+        }
+        // Not recording: fixes are ignored, stop returns nothing
+        TrackRecorder.onFix(fix(9))
+        assertNull(TrackRecorder.stop())
+    }
+
+    @Test
+    fun `a running recording whose file is gone is not continued`() {
+        // Ivan died during a ride and the file was deleted meanwhile (USB, file manager)
+        val ctx = Ctx(tmp)
+        val prefs = ctx.getSharedPreferences("recording", 0)
+        prefs.edit().putString("file", "Ride_gone.gpx").putLong("startedAt", 5L).apply()
+        TrackRecorder.init(ctx)
+        assertFalse(TrackRecorder.recording.value)
+        assertNull(prefs.getString("file", null), "and forgotten for good")
+    }
 }
