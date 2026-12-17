@@ -7,7 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** In-memory preferences (booleans are all the setting needs). */
-private class MemPrefs : SharedPreferences, SharedPreferences.Editor {
+internal class MemPrefs : SharedPreferences, SharedPreferences.Editor {
     val values = mutableMapOf<String, Any?>()
     override fun getAll(): Map<String, *> = values
     override fun getString(key: String, defValue: String?) = values[key] as String? ?: defValue
@@ -64,9 +64,9 @@ class RecordSettingTest {
 
     @Test
     fun `page texts`() {
-        assertEquals("1 day · 234 kB", ridesSummary(1, 233_500))
-        assertEquals("2 days · 1.6 MB", ridesSummary(2, 1_633_000))
-        assertEquals("0 days · 0 kB", ridesSummary(0, 0))
+        assertEquals("1 log · 234 kB", ridesSummary(1, 233_500))
+        assertEquals("2 logs · 1.6 MB", ridesSummary(2, 1_633_000))
+        assertEquals("0 logs · 0 kB", ridesSummary(0, 0))
         assertTrue(emptyLogHint(recording = false).contains("Record rides"))
         assertFalse(emptyLogHint(recording = true).contains("Record rides"))
     }

@@ -12,6 +12,7 @@ licenses.
 | [Inter](https://rsms.me/inter/) font by The Inter Project Authors | UI font, `module-api/src/main/res/font/inter.ttf` (subset to Latin) | SIL Open Font License 1.1 (`module-api/licenses/Inter-OFL.txt`) |
 | [AndroidSVG](https://github.com/BigBadaboom/androidsvg) 1.4 | SVG symbols of the map theme | Apache-2.0 |
 | AndroidX / Jetpack Compose, Kotlin, kotlinx.coroutines | App framework | Apache-2.0 |
+| Demo ride `modules/ridelog/src/main/assets/demo/` (route `tracks/*.gpx` and the ride log on it) | Sample ride on the Ride log page | Route made from [OpenStreetMap](https://www.openstreetmap.org/copyright) data, © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/); the route and the ride log are available under the ODbL as well. The positions of the ride are synthetic. |
 | Geoid grid `core/src/main/resources/app/ivan/core/geoid-1deg.bin` | Sea-level heights before Android 14; sampled from Android's `AltitudeConverter` (EGM2008) | Apache-2.0 (Android Open Source Project) |
 
 Ivan is free and never sold. If you pass on Ivan or a fork of it, keep these licenses: Elevate stays unmodified and

@@ -11,6 +11,8 @@ No account, no cloud, no ads, no tracking, no sounds.
 <p>
   <img src="docs/screenshots/split-landscape.jpg" width="820" alt="Split riding view in landscape: the guide on the left, the map on the right">
 </p>
+<sub>Screenshots: the Demo ride that comes with the Ride log module (Netherlands; route from OpenStreetMap data,
+© OpenStreetMap contributors, ODbL), map by OpenAndroMaps (CC BY-NC-ND 4.0).</sub>
 
 ## What it does
 

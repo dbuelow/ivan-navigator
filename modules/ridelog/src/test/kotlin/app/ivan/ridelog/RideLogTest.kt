@@ -129,3 +129,123 @@ class RideLogTest {
         assertTrue(storageHint(internal = true, "app.ivan").endsWith("share them only with whom you trust."))
     }
 }
+
+class DemoRideTest {
+    @TempDir lateinit var tmp: File
+
+    private val assets = File("src/main/assets")
+    private val open: (String) -> java.io.InputStream = { File(assets, it).inputStream() }
+
+    @org.junit.jupiter.api.BeforeEach fun sdk() { RideLog.sdkInt = 36 }
+    @AfterEach fun stop() { RideLog.stop(); RideLog.awaitWritten() }
+
+    @Test
+    fun `the shipped demo ride replays its own track copy`() {
+        val gpx = app.ivan.core.gpx.GpxParser.parse(File(assets, "demo/tracks/${DemoRide.FINGERPRINT}.gpx").inputStream())
+        val track = gpx.tracks.single()
+        assertEquals(DemoRide.FINGERPRINT, RideLogFormat.fingerprint(track), "copy named after its fingerprint")
+        val log = File(assets, "demo/${DemoRide.LOG}")
+        val lines = log.readLines().map { JsonLine.parse(it) }
+        assertEquals(listOf("session", "track"), lines.take(2).map { it["type"] })
+        assertEquals(DemoRide.FINGERPRINT, lines[1]["fp"]); assertEquals(track.name, lines[1]["name"])
+        assertTrue(lines.drop(2).all { it["type"] == "nav" && it["sim"] == false })
+
+        val dir = RideLog.dir(Ctx(tmp))
+        DemoRide.installOnce(MemPrefs(), dir, open)
+        val steps = RideLogSteps.read(File(dir, DemoRide.LOG))
+        val follow = steps.first() as app.ivan.module.ReplayStep.Follow
+        assertEquals(DemoRide.FINGERPRINT, follow.fingerprint)
+        assertTrue(follow.gpx!!.isFile)
+        val fixes = steps.filterIsInstance<app.ivan.module.ReplayStep.Fix>()
+        assertTrue(fixes.size > 3000, "about an hour at 1 Hz")
+        assertTrue(fixes.drop(1).all { it.waitMs == 1000L })
+    }
+
+    @Test
+    fun `replayed through the navigation the demo shows the wrong turn and reaches the end`() {
+        val track = app.ivan.core.gpx.GpxParser.parse(File(assets, "demo/tracks/${DemoRide.FINGERPRINT}.gpx").inputStream()).tracks.single()
+        val engine = app.ivan.core.nav.NavigationEngine().apply { setTrack(track, false, emptyList()) }
+        val states = RideLogSteps.read(File(assets, "demo/${DemoRide.LOG}"))
+            .filterIsInstance<app.ivan.module.ReplayStep.Fix>().map { engine.update(it.fix) }
+        val off = states.map { it.match?.offTrack == true }
+        val runs = off.indices.filter { off[it] && (it == 0 || !off[it - 1]) }
+        assertEquals(1, runs.size, "one wrong turn")
+        val offFor = off.count { it }
+        assertTrue(offFor in 20..120, "off track for $offFor s")
+        assertTrue(states.last().match!!.remainingM < 100)
+        val halfway = states[states.size / 2].match!!
+        assertTrue(halfway.doneM in 0.3 * track.lengthMeters..0.7 * track.lengthMeters, "progress follows the ride")
+    }
+
+    @Test
+    fun `installed once - deleted it stays deleted, with its track copy`() {
+        val ctx = Ctx(tmp)
+        val dir = RideLog.dir(ctx)
+        val prefs = MemPrefs()
+        DemoRide.installOnce(prefs, dir, open)
+        val demo = File(dir, DemoRide.LOG)
+        assertTrue(demo.isFile); assertTrue(DemoRide.trackCopy(dir).isFile)
+        assertEquals(File(assets, "demo/${DemoRide.LOG}").length(), demo.length())
+        assertTrue(dir.walk().none { it.name.endsWith(".tmp") })
+
+        RideLog.delete(ctx, demo)
+        assertFalse(demo.exists()); assertFalse(DemoRide.trackCopy(dir).exists())
+        DemoRide.installOnce(prefs, dir, open)
+        assertFalse(demo.exists(), "not installed again")
+    }
+
+    @Test
+    fun `a newer demo replaces the one still there - not one the user deleted`() {
+        val dir = RideLog.dir(Ctx(tmp))
+        val old = File(dir, "tracks/0000aaaa-5.gpx").apply { parentFile!!.mkdirs(); writeText("old") }
+        File(dir, DemoRide.LOG).writeText("old\n")
+        val prefs = MemPrefs().apply { putString("demo", "0000aaaa-5") }
+        DemoRide.installOnce(prefs, dir, open)
+        assertEquals(File(assets, "demo/${DemoRide.LOG}").readText(), File(dir, DemoRide.LOG).readText())
+        assertFalse(old.exists()); assertTrue(DemoRide.trackCopy(dir).isFile)
+
+        File(dir, DemoRide.LOG).delete(); DemoRide.trackCopy(dir).delete()
+        prefs.putString("demo", "0000aaaa-5")
+        DemoRide.installOnce(prefs, dir, open)
+        assertFalse(File(dir, DemoRide.LOG).exists(), "deleted stays deleted")
+        assertEquals(DemoRide.FINGERPRINT, prefs.getString("demo", null))
+    }
+
+    @Test
+    fun `an install that fails is tried again next time`() {
+        val dir = RideLog.dir(Ctx(tmp))
+        val prefs = MemPrefs()
+        DemoRide.installOnce(prefs, dir) { throw java.io.IOException("no asset") }
+        assertFalse(File(dir, DemoRide.LOG).exists())
+        DemoRide.installOnce(prefs, dir, open)
+        assertTrue(File(dir, DemoRide.LOG).isFile)
+    }
+
+    @Test
+    fun `the demo ride is listed last, not counted as a day and keeps its track copy`() {
+        val ctx = Ctx(tmp)
+        val dir = RideLog.dir(ctx)
+        DemoRide.installOnce(MemPrefs(), dir, open)
+        val base = System.currentTimeMillis() - 40L * 86_400_000L
+        DemoRide.trackCopy(dir).setLastModified(base - 10L * 86_400_000L)
+        File(dir, DemoRide.LOG).setLastModified(base - 10L * 86_400_000L)
+        for (i in 1..30) File(dir, "ride-log_2026-10-%02d.jsonl".format(Locale.ROOT, i)).apply { writeText("{}\n"); setLastModified(base + i * 86_400_000L) }
+        RideLog.start(ctx)
+        RideLog.awaitWritten()
+        val names = RideLog.list(ctx).map { it.name }
+        assertEquals(DemoRide.LOG, names.last())
+        // 30 old days + today: the oldest day goes, the demo ride stays
+        assertEquals(31, names.size)
+        assertFalse("ride-log_2026-10-01.jsonl" in names)
+        assertTrue(DemoRide.trackCopy(dir).isFile)
+    }
+
+    @Test
+    fun `the demo ride says what it is and what it needs`() {
+        assertEquals("1 kB", logNote(File("ride-log_2026-12-01.jsonl"), 500))
+        assertEquals(
+            "567 kB · sample ride in the Netherlands, needs the Netherlands map · route © OpenStreetMap contributors",
+            logNote(File(DemoRide.LOG), 566_100),
+        )
+    }
+}

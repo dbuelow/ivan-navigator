@@ -62,6 +62,12 @@ point (pauses shortened to 3 s; the track followed there is followed, the naviga
 changes the speed. When it ends (or "Stop replay"), the track followed before returns. The core test `RideLogReplayTest` also prints a report for
 logs in `testdata/ridelogs` (gitignored – they contain positions).
 
+Switched on the first time, the module brings a **Demo ride** (`modules/ridelog/src/main/assets/demo/`): a 77-minute
+synthetic ride on a loop of about 56 km in the Achterhoek (Netherlands), almost half of it unpaved, with a short stop and a
+wrong turn – to try Replay without a ride of one's own. It needs the Netherlands map (Menu → Maps); without it the
+menu says so. Deleted, it stays deleted. The route is made from OpenStreetMap data (© OpenStreetMap contributors,
+ODbL) along ways open to motorcycles, not checked on site. A newer demo in an update replaces one that is still there.
+
 Modules never change the core's pages (Tracks, Maps, Map style, Cockpit). New places are added to
 the API only when a concrete module needs one.
 

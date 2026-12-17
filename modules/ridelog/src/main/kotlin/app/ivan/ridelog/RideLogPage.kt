@@ -69,7 +69,8 @@ internal fun RideLogPage(host: ModuleHost) {
     var speed by remember { mutableIntStateOf(RideLogModule.replaySpeed) }
     var version by remember { mutableIntStateOf(0) }
     val files by produceState<List<Pair<File, Long>>?>(null, version, recording) {
-        value = withContext(Dispatchers.IO) { RideLog.list(context).map { it to it.length() } }
+        // After the demo ride's install on the log thread (module just switched on)
+        value = withContext(Dispatchers.IO) { RideLog.awaitWritten(); RideLog.list(context).map { it to it.length() } }
     }
     val saveAs = rememberSaveAs(MIME)
 
@@ -91,7 +92,7 @@ internal fun RideLogPage(host: ModuleHost) {
             },
             onShare = { f -> shareFile(context, f, "${context.packageName}.ridelog", MIME, "Share ride log") },
             onSave = { f -> saveAs(f) },
-            onDelete = { f -> f.delete(); version++ },
+            onDelete = { f -> RideLog.delete(context, f); version++ },
         )
     }
     BoxWithConstraints {
@@ -172,8 +173,13 @@ private fun RidesCard(
     }
 }
 
-/** "2 days · 1.6 MB". */
-internal fun ridesSummary(days: Int, bytes: Long): String = (if (days == 1) "1 day" else "$days days") + " · " + size(bytes)
+/** "2 logs · 1.6 MB". */
+internal fun ridesSummary(logs: Int, bytes: Long): String = (if (logs == 1) "1 log" else "$logs logs") + " · " + size(bytes)
+
+/** Second line of a log in the list: its size; for the demo ride also what it is and what it needs. */
+internal fun logNote(f: File, bytes: Long): String =
+    if (DemoRide.isDemo(f)) "${size(bytes)} · sample ride in the Netherlands, needs the Netherlands map · route © OpenStreetMap contributors"
+    else size(bytes)
 
 /** No log yet: what to do. */
 internal fun emptyLogHint(recording: Boolean): String =
@@ -185,7 +191,7 @@ private fun LogRow(f: File, bytes: Long, onReplay: () -> Unit, onShare: () -> Un
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(f.nameWithoutExtension.removePrefix("ride-log_"), style = MaterialTheme.typography.bodyLarge)
-            Text(size(bytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(logNote(f, bytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (confirm) {
             TextButton(onClick = { confirm = false }) { Text("Cancel") }

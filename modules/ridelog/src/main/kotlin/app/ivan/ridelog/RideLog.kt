@@ -76,6 +76,18 @@ internal object RideLog {
         io.execute { migrate(); writeLine(System.currentTimeMillis(), session(System.currentTimeMillis(), false)); cleanUp() }
     }
 
+    /** Installs the [DemoRide] once (log thread: after a folder move of [start]). */
+    fun installDemo(context: Context) {
+        val app = context.applicationContext
+        io.execute { DemoRide.installOnce(app.getSharedPreferences(RecordSetting.PREFS, Context.MODE_PRIVATE), dir(app)) { app.assets.open(it) } }
+    }
+
+    /** Deletes a log; the demo ride with its track copy (nothing else replays it). */
+    fun delete(context: Context, f: File) {
+        f.delete()
+        if (DemoRide.isDemo(f)) DemoRide.trackCopy(dir(context)).delete()
+    }
+
     fun stop() {
         if (!active) return
         active = false
@@ -180,12 +192,14 @@ internal object RideLog {
         }
     }
 
-    /** Keeps the newest [KEEP_FILES] days and the track copies used since the oldest of them. */
+    /** Keeps the newest [KEEP_FILES] days and the track copies used since the oldest of them; the demo ride while it is there. */
     private fun cleanUp() {
-        val logs = list(appContext)
+        val dir = dir(appContext)
+        val logs = list(appContext).filterNot(DemoRide::isDemo)
         logs.drop(KEEP_FILES).forEach { it.delete() }
         val oldest = logs.take(KEEP_FILES).lastOrNull()?.lastModified() ?: return
-        File(dir(appContext), "tracks").listFiles()?.filter { it.lastModified() < oldest - 86_400_000L }?.forEach { it.delete() }
+        val demo = DemoRide.trackCopy(dir).takeIf { File(dir, DemoRide.LOG).exists() }
+        File(dir, "tracks").listFiles()?.filter { it != demo && it.lastModified() < oldest - 86_400_000L }?.forEach { it.delete() }
     }
 
     /**
@@ -207,9 +221,10 @@ internal object RideLog {
     /** Waits until everything handed to the log thread is written (tests). */
     internal fun awaitWritten() { io.submit {}.get() }
 
-    /** Log files, newest first. */
+    /** Log files, newest first; the demo ride last. */
     fun list(context: Context): List<File> =
-        dir(context).listFiles { f -> f.isFile && f.name.endsWith(".jsonl") }.orEmpty().sortedByDescending { it.name }
+        dir(context).listFiles { f -> f.isFile && f.name.endsWith(".jsonl") }.orEmpty()
+            .sortedWith(compareBy<File> { DemoRide.isDemo(it) }.thenByDescending { it.name })
 
     /** Log thread only. */
     private val DAY = SimpleDateFormat("yyyy-MM-dd", Locale.US)

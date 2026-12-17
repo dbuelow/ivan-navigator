@@ -55,6 +55,7 @@ object RideLogModule : IvanModule() {
     override fun onEnable(host: ModuleHost) {
         this.host = host
         val s = setting(host.context).also { it.keep() }
+        RideLog.installDemo(host.context)
         if (s.on) startRecording(host.context)
     }
 

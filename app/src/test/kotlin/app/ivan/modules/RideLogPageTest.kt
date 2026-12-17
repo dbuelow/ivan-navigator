@@ -3,6 +3,7 @@ package app.ivan.modules
 import android.content.Intent
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -50,6 +51,15 @@ class RideLogPageTest : ScreenTest() {
         assertFalse(RideLogModule.recording.value); assertEquals("replay only", RideLogModule.status.value)
         page()
         compose.onNodeWithText("Off – nothing is written").assertExists()
+        // Switched on the first time it brings the demo ride (installed and listed in the background); deleted it stays deleted
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Demo ride").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("needs the Netherlands map", substring = true).assertExists()
+        compose.onNodeWithContentDescription("Delete log").performClick()
+        compose.onNodeWithText("Delete").performClick()
+        RideLogModule.onDisable(); RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Demo ride").fetchSemanticsNodes().isEmpty() }
+        // Its track copy went with it (that it is not installed again: DemoRideTest)
+        assertFalse(File(app.getExternalFilesDir(null), "ridelog/tracks").listFiles().orEmpty().any { it.name.endsWith(".gpx") })
         compose.onNodeWithText("Nothing logged yet – switch on “Record rides” to log your rides.").assertExists()
         compose.onNodeWithText("Folder: Android/data/${app.packageName}/files/ridelog", substring = true).assertExists()
 
@@ -72,7 +82,7 @@ class RideLogPageTest : ScreenTest() {
         log("2027-01-15", fixes = 3)
         page()
         compose.onNodeWithText("Logged rides").assertExists()
-        compose.onNodeWithText("1 day · 1 kB", substring = true).assertExists()
+        compose.onNodeWithText("1 log · 1 kB", substring = true).assertExists()
         compose.onNodeWithText("2027-01-15").assertExists()
         compose.onNodeWithText("5×").performClick()
         compose.onNodeWithText("Replay").performClick()
