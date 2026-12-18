@@ -17,10 +17,10 @@ tasks.register("coverage") {
 // Left out of the numbers: generated code, and the thin glue to hardware and system services that unit tests
 // can't drive – it is checked on the emulator and the device instead.
 
-/** Minimum (lines, branches) per module, as measured (Review 18, 2026-12-17) – raise, never lower. */
+/** Minimum (lines, branches) per module, as measured (Review 19, 2026-12-18) – raise, never lower. */
 val minimums = mapOf(
-    ":core" to (0.993 to 0.950),
-    ":app" to (0.690 to 0.525),
+    ":core" to (0.994 to 0.951),
+    ":app" to (0.715 to 0.550),
     ":module-api" to (0.940 to 0.662),
     ":modules:recording" to (0.926 to 0.764),
     ":modules:ridelog" to (0.983 to 0.814),

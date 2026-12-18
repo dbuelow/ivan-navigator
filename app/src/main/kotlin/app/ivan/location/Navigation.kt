@@ -30,6 +30,8 @@ object Navigation {
     private val engine = NavigationEngine()
     /** Newest track request; an older preparation that finishes late is dropped. */
     private val generation = AtomicLong()
+    /** Newest list of shown tracks; an older one that finishes its indexes late is dropped. */
+    private val shownGeneration = AtomicLong()
     /** Map data of the current track – applied again if it arrived before the track was swapped in. */
     @Volatile private var extras: TrackExtras? = null
 
@@ -53,19 +55,33 @@ object Navigation {
 
     /**
      * The shown tracks changed. Call it on a background thread: a new track gets its index (a moment for big files).
-     * A track read again (its file changed) is followed as the new object.
+     * A track read again (its file changed) is followed as the new object. The selected track, once hidden, is let go
+     * at once (not only at the next fix – without GPS that would never come); not during a replay, which may follow a
+     * hidden track. Calls may overlap (a big file still being indexed): only the newest list is taken.
      */
     fun setShown(list: List<Shown>) {
+        val gen = shownGeneration.incrementAndGet()
         val old = shown
         val next = list.associate { s -> s.key to (s to (old[s.key]?.second?.takeIf { it.track === s.track } ?: TrackCandidate(s.key, s.track))) }
+        val before: Map<String, Pair<Shown, TrackCandidate>>
         synchronized(this) {
+            if (gen != shownGeneration.get()) return
+            before = shown
             shown = next
             selector.setCandidates(next.values.map { it.second })
         }
         val sel = _selection.value ?: return
-        val now = sel.key?.let { next[it]?.first } ?: return
-        val before = sel.key.let { old[it]?.first } ?: return
-        if (now.track !== before.track) setTrack(now.track, sel.reversed, now.waypoints)
+        val key = sel.key ?: return
+        val now = next[key]?.first
+        if (now == null) {
+            if (LocationHub.replayingRide.value) return
+            synchronized(this) { selector.setCurrent(null, false) }
+            _selection.value = Selection(null, false, auto = true)
+            setTrack(null, false, emptyList())
+            return
+        }
+        val was = before[key]?.first ?: return
+        if (now.track !== was.track) setTrack(now.track, sel.reversed, now.waypoints)
     }
 
     /** Ride on [key] (null = none): Reverse, a replay, the track of the last session. Call it on a background thread. */

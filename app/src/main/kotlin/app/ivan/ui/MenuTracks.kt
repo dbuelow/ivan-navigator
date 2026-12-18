@@ -333,6 +333,13 @@ internal fun showLabel(multi: Boolean, shown: Int, total: Int): String = when {
     else -> "Show all"
 }
 
+/** What a screen reader says about [VisibilityButton]. */
+internal fun visibilityState(state: ToggleableState): String = when (state) {
+    ToggleableState.On -> "shown"
+    ToggleableState.Indeterminate -> "partly shown"
+    ToggleableState.Off -> "hidden"
+}
+
 /**
  * Shown on the map and used for progress (eye, lit) or hidden (crossed-out eye); half-lit: only some tracks of the file
  * are shown. A tap switches it.
@@ -347,7 +354,7 @@ private fun VisibilityButton(state: ToggleableState, label: String, onClick: () 
     }
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.height(44.dp).semantics { stateDescription = if (on) "shown" else "hidden" },
+        modifier = Modifier.height(44.dp).semantics { stateDescription = visibilityState(state) },
         contentPadding = PaddingValues(horizontal = 12.dp),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = if (state == ToggleableState.On) accentColors.soft else Color.Transparent, contentColor = tint,

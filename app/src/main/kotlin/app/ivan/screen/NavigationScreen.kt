@@ -112,7 +112,7 @@ private fun NavigationScreen(maps: MapStorage.OpenMaps, storage: MapStorage, add
     MapCameraEffects(camera, map, settings, paused = mapCovered)
     TrackSync(tracks, map, look, settings, nav, paused = mapCovered)
     val moduleChips = moduleSync(map, tracks, ::follow)
-    val gps = rememberGpsStatus(map, camera, followingTrack = tracks.activeKey != null)
+    val gps = rememberGpsStatus(map, camera, tracksNeedGps = tracks.activeKey != null || tracks.anyShown)
     NightModeSync(map, settings, gps)
     val overview = rememberOverviewMap(settings, storage, tracks, nav, paused = mapCovered)
 

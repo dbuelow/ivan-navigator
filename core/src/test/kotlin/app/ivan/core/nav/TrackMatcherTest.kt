@@ -192,6 +192,34 @@ class TrackMatcherTest {
     }
 
     @Test
+    fun `nearest finds the track just within range beyond each side of its bounding box, also far north`() {
+        for (lat in listOf(46.0, 70.0)) {
+            val start = GeoPoint(lat, 14.0)
+            // 2 km east, then 1 km north: every side of the box is a track point or segment
+            val track = buildTrack(90.0 to 2000.0, 0.0 to 1000.0, start = start)
+            val m = TrackMatcher(track)
+            val end = track.points.last()
+            val corner = destination(start, 90.0, 2000.0)
+            val sides = listOf(
+                "west" to (start to 270.0), "south" to (start to 180.0),
+                "east" to (GeoPoint(end.lat, end.lon) to 90.0), "north" to (GeoPoint(end.lat, end.lon) to 0.0),
+                "east of the corner" to (corner to 90.0),
+            )
+            for ((side, from) in sides) {
+                val (p, bearing) = from
+                val inside = destination(p, bearing, 190.0)
+                val near = m.nearest(inside.lat, inside.lon, 200.0)
+                assertTrue(near != null && kotlin.math.abs(near.distM - 190.0) < 2.0, "$lat $side: $near")
+                val outside = destination(p, bearing, 210.0)
+                assertEquals(null, m.nearest(outside.lat, outside.lon, 200.0), "$lat $side")
+            }
+            // In track direction: east on the first leg, north on the second
+            assertEquals(90.0, m.nearest(start.lat, start.lon + 0.001, 50.0)!!.bearingDeg, 1.0)
+            assertEquals(0.0, m.nearest(end.lat - 0.001, end.lon, 50.0)!!.bearingDeg, 1.0)
+        }
+    }
+
+    @Test
     fun `the spatial index finds every segment in range`() {
         // Random long and short segments, some exactly along cell edges and through cell corners
         val rnd = Random(7)

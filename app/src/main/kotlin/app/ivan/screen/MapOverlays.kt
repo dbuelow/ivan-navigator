@@ -276,8 +276,7 @@ private fun MapArea(
             if (nav?.wrongDirection == true && activeKey != null) {
                 Banner("Wrong direction", "Reverse track") { onFollow(activeKey, !tracks.activeReversed) }
             }
-            // Ivan picked another shown track by itself
-            tracks.notice?.let { Notice(it) }
+            TrackNotice(tracks)
             if (simulating) {
                 val context = LocalContext.current
                 val replaying by LocationHub.replayingRide.collectAsState()
@@ -430,6 +429,17 @@ private fun SearchProgress(v: GpsSearchView, lost: Boolean) {
         if (v.weak) Text("weak signal – clear view of the sky?", color = on, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     }
 }
+
+/** "Now on: …" after Ivan picked another shown track by itself – for [NOTICE_MS], then gone. */
+@Composable
+internal fun TrackNotice(tracks: TrackController) {
+    val notice = tracks.notice ?: return
+    LaunchedEffect(notice) { delay(NOTICE_MS); tracks.notice = null }
+    Notice(notice)
+}
+
+/** How long "Now on: …" shows. */
+internal const val NOTICE_MS = 6_000L
 
 @Composable
 private fun Notice(text: String) {

@@ -203,8 +203,12 @@ private fun HeroCard(
             .padding(18.dp),
     ) {
         val off = progress?.offTrackM
-        if (off != null) Pill("Off track · ${distanceText(off)} back", IvanColors.Warn)
-        else Pill(if (reversed) "On track · reversed" else "On track")
+        when {
+            // No position on it yet (GPS off, searching, the last session's track): not "on track"
+            progress == null -> Pill("Last track · waiting for GPS", soft)
+            off != null -> Pill("Off track · ${distanceText(off)} back", IvanColors.Warn)
+            else -> Pill(if (reversed) "On track · reversed" else "On track")
+        }
         Text(
             displayName(entry, index), style = MaterialTheme.typography.titleLarge, color = white,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp),

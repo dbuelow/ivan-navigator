@@ -5,6 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasText
@@ -107,7 +110,9 @@ class MenuScreenTest : ScreenTest() {
 
         // Back to the start page: the stage with its file
         page = MenuPage.ROOT
-        compose.onNodeWithText("ON TRACK").assertExists()
+        // No position on it yet: not "on track"
+        compose.onNodeWithText("LAST TRACK · WAITING FOR GPS").assertExists()
+        compose.onNodeWithText("ON TRACK").assertDoesNotExist()
         compose.onNodeWithText("Day 2").assertExists()
         compose.onNodeWithText("ACT Slovenia · 10 km", substring = true).assertExists()
         compose.onNodeWithText("Waiting for the\nposition on the track").assertExists()
@@ -121,6 +126,8 @@ class MenuScreenTest : ScreenTest() {
         compose.onNodeWithText("TET Croatia").assertExists()
         compose.onNodeWithText("10 km · 2 waypoints").assertExists()
         compose.onNodeWithText("Reverse").performClick()
+        compose.onNodeWithText("LAST TRACK · WAITING FOR GPS").assertExists()
+        progress = TrackProgress(0.0, 10000.0)
         compose.onNodeWithText("ON TRACK · REVERSED").assertExists()
 
         continuing = listOf("Day 1", "Day 2")
@@ -148,7 +155,9 @@ class MenuScreenTest : ScreenTest() {
         compose.onNodeWithText("ACT Slovenia").performClick() // opens the file
         compose.onAllNodesWithText("Show")[1].performClick()
         assertEquals(setOf("ACT Slovenia.gpx#1"), hidden)
-        compose.onNodeWithText("Show all 2/3").assertExists()
+        // Screen readers hear that only some tracks of the file are shown
+        compose.onNodeWithText("Show all 2/3").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "partly shown"))
+        compose.onAllNodesWithText("Show")[0].assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "shown"))
         compose.onAllNodesWithText("Show")[1].performClick()
         assertTrue(hidden.isEmpty())
 

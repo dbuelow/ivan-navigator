@@ -152,6 +152,53 @@ class TrackSelectorTest {
         assertEquals(emptyList(), s.continuing("gone", reversed = false))
     }
 
+    @Test
+    fun `of two tracks ridden along, the nearer one is picked`() {
+        // twin runs 5 m beside a: riding on twin picks twin, riding on a picks a
+        val s = selector("a" to a, "twin" to twin)
+        repeat(4) { s.ride(twin, 100.0 + it * 12) }
+        assertEquals(TrackSelector.Decision.Pick("twin", false), s.ride(twin, 148.0))
+        val r = selector("twin" to twin, "a" to a)
+        repeat(4) { r.ride(a, 100.0 + it * 12) }
+        assertEquals(TrackSelector.Decision.Pick("a", false), r.ride(a, 148.0))
+    }
+
+    @Test
+    fun `a fix near no shown track starts the count again`() {
+        val s = selector("a" to a)
+        repeat(4) { assertNull(s.ride(a, 100.0 + it * 12)) }
+        val far = destination(start, 0.0, 500.0)
+        t += 1000
+        assertNull(s.update(far.lat, far.lon, 90.0, 5.0, t, null))
+        repeat(4) { assertNull(s.ride(a, 200.0 + it * 12), "fix $it after the gap") }
+        assertEquals(TrackSelector.Decision.Pick("a", false), s.ride(a, 248.0))
+    }
+
+    @Test
+    fun `a track set from outside starts the count again, with its direction`() {
+        val s = selector("a" to a, "b" to b)
+        s.setCurrent("a", false)
+        repeat(15) { s.ride(b, 100.0 + it * 5, m = match(offTrack = true)) }
+        s.setCurrent("a", true)
+        assertEquals(true, s.currentReversed)
+        for (i in 0 until 19) assertNull(s.ride(b, 200.0 + i * 5, m = match(offTrack = true)), "fix $i")
+        assertEquals(TrackSelector.Decision.Pick("b", false), s.ride(b, 300.0, m = match(offTrack = true)))
+        assertEquals(false, s.currentReversed)
+    }
+
+    @Test
+    fun `a fix 900 ms after the last decision counts, one just before doesn't`() {
+        val s = selector("a" to a)
+        val p = a.poseAt(100.0)
+        t = 10_000
+        s.update(p.lat, p.lon, p.bearingDeg, 5.0, t, null)
+        repeat(3) { t += 900; s.update(p.lat, p.lon, p.bearingDeg, 5.0, t, null) }
+        // 899 ms later: no decision, so the 5th fix is still to come
+        assertNull(s.update(p.lat, p.lon, p.bearingDeg, 5.0, t + 899, null))
+        t += 900
+        assertTrue(s.update(p.lat, p.lon, p.bearingDeg, 5.0, t, null) is TrackSelector.Decision.Pick)
+    }
+
     /**
      * Real files (private test data, `-Divan.testdata=…`): ride every track of each file in file order, one fix a
      * second, with every track of the file shown. The selector must find the ridden track and stay on it.

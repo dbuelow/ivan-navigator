@@ -25,7 +25,6 @@ import app.ivan.map.MapLook
 import app.ivan.map.TracksLayer
 import app.ivan.settings.Settings
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,13 +99,21 @@ internal class TrackController(private val repo: GpxRepository) {
 
     internal fun requestDone(r: Request) { if (request === r) request = null }
 
-    /** First load: the files, the shown tracks for the navigation, and – on a fresh start – the track of the last session. */
+    /**
+     * First load: the files and – on a fresh start – the track of the last session, if it is still shown. The shown
+     * tracks go to the navigation through [TrackSync] (once the files are read), not from here as well.
+     */
     internal suspend fun start() {
         reload()
-        offerShown()
         // Ivan lets go of the last session's track by itself when it is far away
-        if (Navigation.selection.value == null) follow(activeKey, activeReversed)
+        if (Navigation.selection.value == null) follow(lastSessionKey(), activeReversed)
     }
+
+    /** The last session's track to follow again – only if it is still shown (hidden, it would stay without a fix). */
+    internal fun lastSessionKey(): String? = activeKey?.takeIf { it !in hidden }
+
+    /** At least one track is shown – Ivan may pick it, so GPS keeps running in the background. */
+    val anyShown: Boolean by derivedStateOf { entries.any { e -> e.gpx.tracks.indices.any { e.trackKey(it) !in hidden } } }
 
     /** Tells the navigation which tracks are shown (indexing big tracks takes a moment: in the background). */
     internal suspend fun offerShown() {
@@ -254,9 +261,6 @@ internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, set
     LaunchedEffect(request) { request?.let { tracks.carryOut(it) } }
     // "Continues on …" at the end of the active track
     LaunchedEffect(activeKey, activeReversed, entries, hidden) { tracks.updateContinuing() }
-    // "Now on: …" for a moment
-    val notice = tracks.notice
-    LaunchedEffect(notice) { if (notice != null) { delay(NOTICE_MS); tracks.notice = null } }
     // Map/terrain data along the active track: fuel stations, surface, obstacles, elevation.
     // Once per track – it doesn't depend on the direction, so "Reverse" keeps it.
     LaunchedEffect(activeTrack) {
@@ -284,6 +288,3 @@ internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, set
         else map.tracks.clearOffTrackLine()
     }
 }
-
-/** How long "Now on: …" shows. */
-private const val NOTICE_MS = 6_000L

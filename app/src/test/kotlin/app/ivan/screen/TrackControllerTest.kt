@@ -84,6 +84,9 @@ class TrackControllerTest {
             c.start()
             assertEquals(listOf("ACT.gpx"), c.entries.map { it.file.name })
             c.request?.let { c.carryOut(it) } // a fresh start hands over the last session's track (none here)
+            // The shown tracks come from TrackSync's effect only – start() would index them a second time
+            assertEquals(emptyList(), Navigation.continuing("ACT.gpx#0", reversed = false))
+            c.offerShown()
 
             c.follow("ACT.gpx#0")
             c.carryOut(c.request!!)
@@ -114,6 +117,33 @@ class TrackControllerTest {
             Navigation.setShown(emptyList())
             Navigation.select(null, null, false, emptyList())
         }
+    }
+
+    @Test
+    fun `a fresh start follows the last session's track only if it is still shown, and GPS stays on while tracks are shown`() = runTest {
+        val ctx = FakeContext(tmp)
+        val c = TrackController(GpxRepository(ctx))
+        c.add(File(tmp, "ACT.gpx").apply { writeText(twoDays()) })
+        assertTrue(c.anyShown)
+        c.follow("ACT.gpx#1")
+        c.setVisible(listOf("ACT.gpx#1"), false)
+        assertTrue(c.anyShown, "Day 1 is still shown")
+
+        val hidden = TrackController(GpxRepository(ctx))
+        hidden.reload()
+        assertNull(hidden.lastSessionKey(), "hidden: not followed again")
+
+        c.setVisible(listOf("ACT.gpx#1"), true)
+        val shown = TrackController(GpxRepository(ctx))
+        shown.reload()
+        assertEquals("ACT.gpx#1", shown.lastSessionKey())
+
+        c.setVisible(listOf("ACT.gpx#0", "ACT.gpx#1"), false)
+        assertTrue(!c.anyShown)
+        assertTrue(!keepGpsInBackground(tracksNeedGps = false, simulating = false, modulesNeedGps = false))
+        assertTrue(keepGpsInBackground(tracksNeedGps = true, simulating = false, modulesNeedGps = false))
+        assertTrue(keepGpsInBackground(tracksNeedGps = false, simulating = true, modulesNeedGps = false))
+        assertTrue(keepGpsInBackground(tracksNeedGps = false, simulating = false, modulesNeedGps = true))
     }
 
     @Test

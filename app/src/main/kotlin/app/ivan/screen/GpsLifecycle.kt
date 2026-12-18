@@ -133,6 +133,13 @@ internal class GpsRefresh(
     }
 }
 
+/**
+ * GPS keeps running in the background for a followed or shown track (Ivan picks the shown track one rides on, also
+ * with the screen off), a simulation, or a module that needs it. Otherwise it pauses (battery).
+ */
+internal fun keepGpsInBackground(tracksNeedGps: Boolean, simulating: Boolean, modulesNeedGps: Boolean): Boolean =
+    tracksNeedGps || simulating || modulesNeedGps
+
 /** A fix was published less than [GPS_TIMEOUT_MS] ago (elapsed realtime) – otherwise GPS counts as lost. */
 internal fun gpsReceiving(hasFix: Boolean, publishedAtMs: Long, nowMs: Long): Boolean = hasFix && nowMs - publishedAtMs < GPS_TIMEOUT_MS
 
@@ -141,11 +148,11 @@ private fun locationGranted(c: Context) =
 
 /**
  * Asks for the permissions, runs the GPS service while it is needed and keeps [GpsStatus] current.
- * In the background without a followed track (and nothing else needing GPS) the service pauses
- * (battery); back in front it runs again. [followingTrack]: a track is followed.
+ * In the background without tracks (and nothing else needing GPS) the service pauses (battery); back in front it runs
+ * again. [tracksNeedGps]: a track is followed or shown (see [keepGpsInBackground]).
  */
 @Composable
-internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, followingTrack: Boolean): GpsStatus {
+internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, tracksNeedGps: Boolean): GpsStatus {
     val context = LocalContext.current
     val activity = context as Activity
     val gps = remember { GpsStatus(context) }
@@ -165,10 +172,9 @@ internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, followingTrack: 
     }
     LaunchedEffect(gps.hasPermission) { if (gps.hasPermission) NavService.start(context) }
 
-    // In the background: keep GPS only for a followed track, a simulation or a module that needs it
     val simulating by LocationHub.simulating.collectAsState()
     val modulesNeedGps by Modules.keepsGpsRunning.collectAsState(false)
-    val keepRunning by rememberUpdatedState(followingTrack || simulating || modulesNeedGps)
+    val keepRunning by rememberUpdatedState(keepGpsInBackground(tracksNeedGps, simulating, modulesNeedGps))
     DisposableEffect(activity) {
         val lifecycle = (activity as ComponentActivity).lifecycle
         val observer = LifecycleEventObserver { _, event ->
