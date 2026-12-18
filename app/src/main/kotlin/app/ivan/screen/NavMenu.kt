@@ -113,6 +113,7 @@ internal fun NavMenu(
             },
             onDelete = { entry -> tracks.delete(entry) },
             onReverse = { onFollow(tracks.activeKey, !tracks.activeReversed) },
+            continuing = { key -> Navigation.continuing(key, reversed = false).mapNotNull(tracks::nameOf) },
             onSimulate = if (BuildConfig.DEBUG) { track ->
                 NavService.simulate(context, track)
                 camera.resumeFollow()

@@ -25,11 +25,24 @@ class MenuTextTest {
     }
 
     @Test
+    fun `info figures read right`() {
+        val climb = app.ivan.core.nav.TrackStats(91_000.0, 1438, 1906.6, 1815.6, 791.2, 51_000.0)
+        assertEquals("↑ 1907 m  ↓ 1816 m · top 791 m", climbText(climb))
+        assertEquals("640 kB", sizeText(640_000)); assertEquals("1 kB", sizeText(10)); assertEquals("2.4 MB", sizeText(2_412_000))
+        assertEquals(androidx.compose.ui.state.ToggleableState.Indeterminate, mapState(2, 3))
+        val facts = trackFacts(climb, shown = true, continuing = listOf("D3.2 Hard", "D3.2")).associate { it.label to it.value }
+        assertEquals("A → B · 51 km", facts["Start → end"])
+        assertEquals("D3.2 Hard, D3.2", facts["At the end continues on"])
+        val loop = app.ivan.core.nav.TrackStats(5_000.0, 50, null, null, null, 120.0)
+        assertEquals("Loop", trackFacts(loop, shown = false, continuing = null).associate { it.label to it.value }["Start → end"])
+    }
+
+    @Test
     fun `show buttons, what continues at the end and the way back read right`() {
-        assertEquals("Show", showLabel(multi = false, shown = 1, total = 1))
-        assertEquals("Show all", showLabel(multi = true, shown = 3, total = 3))
-        assertEquals("Show all", showLabel(multi = true, shown = 0, total = 3))
-        assertEquals("Show all 2/3", showLabel(multi = true, shown = 2, total = 3))
+        assertEquals("On map", mapLabel(shown = 1, total = 1))
+        assertEquals("On map", mapLabel(shown = 3, total = 3))
+        assertEquals("Off map", mapLabel(shown = 0, total = 3))
+        assertEquals("On map 2/3", mapLabel(shown = 2, total = 3))
         assertEquals("At the end, continues on D3.2 Hard, D3.2", continuingText(listOf("D3.2 Hard", "D3.2")))
         assertEquals("No shown track continues at its end", continuingText(emptyList()))
         assertEquals("85 m", distanceText(87.0))

@@ -46,6 +46,8 @@ class Track(
     val points: List<TrackPoint>,
     /** False if the file gave no name and [name] was made up ("<file name> 1"). */
     val hasOwnName: Boolean = true,
+    /** The track's <desc> (or <cmt>) from the file, if any. */
+    val description: String? = null,
 ) {
     init {
         require(points.size >= 2) { "track '$name' needs at least 2 points" }
@@ -60,7 +62,8 @@ class Track(
     val boundingBox: BoundingBox = BoundingBox.of(points)!!
 }
 
-data class GpxFile(val name: String?, val tracks: List<Track>, val waypoints: List<Waypoint>) {
+/** [description]: the file's own <desc> (metadata, or the root element in GPX 1.0), if any. */
+data class GpxFile(val name: String?, val tracks: List<Track>, val waypoints: List<Waypoint>, val description: String? = null) {
     val boundingBox: BoundingBox?
         get() = (tracks.map { it.boundingBox } + listOfNotNull(BoundingBox.of(waypoints.map { TrackPoint(it.lat, it.lon) })))
             .reduceOrNull(BoundingBox::union)

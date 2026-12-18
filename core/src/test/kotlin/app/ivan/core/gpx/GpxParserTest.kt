@@ -46,6 +46,29 @@ class GpxParserTest {
     }
 
     @Test
+    fun `descriptions of the file and its tracks are read`() {
+        val gpx = parse(
+            """
+            <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+              <metadata><name>F</name><desc>Whole file</desc></metadata>
+              <trk><name>A</name><cmt>a comment</cmt><desc>Day one</desc><trkseg><trkpt lat="46" lon="14"/><trkpt lat="46.01" lon="14"/></trkseg></trk>
+              <trk><name>B</name><cmt>only a comment</cmt><trkseg><trkpt lat="46" lon="14"/><trkpt lat="46.01" lon="14"/></trkseg></trk>
+              <trk><name>C</name><desc></desc><trkseg><trkpt lat="46" lon="14"/><trkpt lat="46.01" lon="14"/></trkseg></trk>
+              <trk><name>D</name><desc>desc first</desc><cmt>then a comment</cmt><trkseg><trkpt lat="46" lon="14"/><trkpt lat="46.01" lon="14"/></trkseg></trk>
+            </gpx>
+            """,
+        )
+        assertEquals("Whole file", gpx.description)
+        assertEquals(listOf("Day one", "only a comment", null, "desc first"), gpx.tracks.map { it.description })
+        // A comment is no file description; an empty one is none; the first one counts
+        assertNull(parse("""<gpx><metadata><cmt>c</cmt><desc></desc></metadata><wpt lat="1" lon="2"/></gpx>""").description)
+        assertEquals("first", parse("""<gpx><metadata><desc>first</desc></metadata><desc>second</desc><wpt lat="1" lon="2"/></gpx>""").description)
+        // GPX 1.0: on the root element
+        assertEquals("Old", parse("""<gpx version="1.0"><desc>Old</desc><wpt lat="1" lon="2"/></gpx>""").description)
+        assertNull(parse("""<gpx><wpt lat="1" lon="2"><desc>wp</desc></wpt></gpx>""").description)
+    }
+
+    @Test
     fun `track length uses cumulative distance`() {
         val gpx = parse(
             """

@@ -45,18 +45,20 @@ object GpxParser {
             throw GpxParseException("invalid GPX: ${e.message}", e)
         }
         if (handler.tracks.isEmpty() && handler.waypoints.isEmpty()) throw GpxParseException("GPX contains no tracks, routes or waypoints")
-        return GpxFile(handler.fileName, handler.tracks, handler.waypoints)
+        return GpxFile(handler.fileName, handler.tracks, handler.waypoints, handler.fileDesc)
     }
 
     private class Handler(private val fallbackName: String) : DefaultHandler() {
         val tracks = mutableListOf<Track>()
         val waypoints = mutableListOf<Waypoint>()
         var fileName: String? = null
+        var fileDesc: String? = null
 
         private val path = ArrayDeque<String>()
         private val text = StringBuilder()
 
         private var trackName: String? = null
+        private var trackDesc: String? = null
         private var trackPoints: MutableList<TrackPoint>? = null
         /** Segments of the current <trk>; joined unless the gap between them is larger than [MAX_JOIN_GAP_M]. */
         private var segments: MutableList<MutableList<TrackPoint>> = mutableListOf()
@@ -71,7 +73,7 @@ object GpxParser {
             val name = localName.ifEmpty { qName.orEmpty() }
             text.setLength(0)
             when (name) {
-                "trk", "rte" -> if (parent() == "gpx") { trackName = null; segments = mutableListOf(); trackPoints = mutableListOf<TrackPoint>().also { segments += it } }
+                "trk", "rte" -> if (parent() == "gpx") { trackName = null; trackDesc = null; segments = mutableListOf(); trackPoints = mutableListOf<TrackPoint>().also { segments += it } }
                 "trkseg" -> if (parent() == "trk" && trackPoints?.isNotEmpty() == true) trackPoints = mutableListOf<TrackPoint>().also { segments += it }
                 "trkpt", "rtept", "wpt" -> {
                     ptLat = coord(attrs, "lat", -90.0..90.0)
@@ -102,7 +104,12 @@ object GpxParser {
                     "metadata" -> fileName = value.ifEmpty { null }
                     "gpx" -> if (fileName == null) fileName = value.ifEmpty { null } // GPX 1.0
                 }
-                "desc", "cmt" -> if (parent == "wpt" && ptDesc == null) ptDesc = value.ifEmpty { null }
+                "desc", "cmt" -> when (parent) {
+                    "wpt" -> if (ptDesc == null) ptDesc = value.ifEmpty { null }
+                    // <desc> wins over <cmt>
+                    "trk", "rte" -> if (name == "desc" || trackDesc == null) value.ifEmpty { null }?.let { trackDesc = it }
+                    "metadata", "gpx" -> if (name == "desc") fileDesc = fileDesc ?: value.ifEmpty { null }
+                }
                 // Exactly 0/0 is the "null island" of GPS glitches and broken exports, not a place on a ride
                 "trkpt", "rtept" -> if (!nullIsland()) trackPoints?.add(TrackPoint(ptLat, ptLon, ptEle))
                 "wpt" -> if (parent == "gpx" && !nullIsland()) waypoints += Waypoint(ptLat, ptLon, ptName, ptDesc)
@@ -110,7 +117,7 @@ object GpxParser {
                     val name = trackName ?: "$fallbackName ${tracks.size + 1}"
                     val parts = joinSegments(segments).filter { it.size >= 2 }
                     parts.forEachIndexed { i, pts ->
-                        tracks += Track(if (parts.size == 1 || i == 0) name else "$name (${i + 1})", pts, hasOwnName = trackName != null)
+                        tracks += Track(if (parts.size == 1 || i == 0) name else "$name (${i + 1})", pts, hasOwnName = trackName != null, description = trackDesc)
                     }
                     trackPoints = null; segments = mutableListOf()
                 }

@@ -10,7 +10,10 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -148,18 +151,23 @@ class MenuScreenTest : ScreenTest() {
     fun `tracks are shown and hidden per file and per track, deleted after a long press, imported with the button`() {
         page = MenuPage.TRACKS
         menu()
-        compose.onAllNodesWithText("Show all")[0].performClick()
+        // A file's On map switches all of its tracks
+        compose.onAllNodesWithText("On map")[0].performClick()
         assertEquals(setOf("ACT Slovenia.gpx#0", "ACT Slovenia.gpx#1", "ACT Slovenia.gpx#2"), hidden)
-        compose.onAllNodesWithText("Show all")[0].performClick()
+        compose.onNodeWithText("Off map").performClick()
         assertTrue(hidden.isEmpty())
         compose.onNodeWithText("ACT Slovenia").performClick() // opens the file
-        compose.onAllNodesWithText("Show")[1].performClick()
+        // File, Day 1, Day 2, Day 3, TET Croatia
+        assertEquals(5, compose.onAllNodesWithText("On map").fetchSemanticsNodes().size)
+        compose.onAllNodesWithText("On map")[2].performClick()
         assertEquals(setOf("ACT Slovenia.gpx#1"), hidden)
-        // Screen readers hear that only some tracks of the file are shown
-        compose.onNodeWithText("Show all 2/3").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "partly shown"))
-        compose.onAllNodesWithText("Show")[0].assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "shown"))
-        compose.onAllNodesWithText("Show")[1].performClick()
+        // Screen readers hear that only some tracks of the file are on the map
+        compose.onNodeWithText("On map 2/3").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "partly shown"))
+        compose.onAllNodesWithText("On map")[1].assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "shown"))
+        compose.onNodeWithText("Off map").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "hidden")).performClick()
         assertTrue(hidden.isEmpty())
+        // Every row has Info
+        assertEquals(5, compose.onAllNodesWithText("Info").fetchSemanticsNodes().size)
 
         compose.onNodeWithText("TET Croatia").performTouchInput { longClick() }
         compose.onNodeWithText("Delete this file?").assertExists()
@@ -176,13 +184,59 @@ class MenuScreenTest : ScreenTest() {
     }
 
     @Test
+    fun `info of a file and of a track, with their On map switch`() {
+        page = MenuPage.TRACKS
+        menu()
+        compose.onNodeWithContentDescription("Info about ACT Slovenia").performClick()
+        compose.onNodeWithText("GPX FILE").assertExists()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("TRACK POINTS").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("ACT Slovenia.gpx").assertExists()
+        compose.onNodeWithText("30 km").assertExists()
+        compose.onNodeWithText("63").assertExists() // 3 × 21 points
+        compose.onNodeWithText("No elevation in the file").assertExists()
+        // The panel's own switch: all tracks of the file
+        compose.onNode(hasText("On map") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(3, hidden.size)
+        compose.onNode(hasText("Off map") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertTrue(hidden.isEmpty())
+        compose.onNodeWithContentDescription("Close").performClick()
+        compose.onNodeWithText("GPX FILE").assertDoesNotExist()
+
+        compose.onNodeWithText("ACT Slovenia").performClick()
+        compose.onNodeWithContentDescription("Info about Day 2").performClick()
+        compose.onNodeWithText("TRACK").assertExists()
+        compose.onNodeWithText("Track 2 of 3 in ACT Slovenia").assertExists()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("A → B · 10 km").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("No track on the map").assertExists()
+        compose.onNode(hasText("On map") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(setOf("ACT Slovenia.gpx#1"), hidden)
+        compose.onNodeWithText("– (not on the map)").assertExists()
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w960dp-h540dp-xhdpi")
+    fun `in landscape the buttons sit beside the names at the same place on every row`() {
+        page = MenuPage.TRACKS
+        menu()
+        compose.onNodeWithText("ACT Slovenia").performClick()
+        val maps = compose.onAllNodesWithText("On map").fetchSemanticsNodes().map { it.boundsInRoot }
+        val infos = compose.onAllNodesWithText("Info").fetchSemanticsNodes().map { it.boundsInRoot }
+        assertEquals(1, maps.map { it.right }.distinct().size, "On map: one column $maps")
+        assertEquals(1, infos.map { it.right }.distinct().size, "Info: one column")
+        assertEquals(1, maps.map { it.width }.distinct().size, "On map: one width")
+        // Beside the name, not under it
+        val name = compose.onNodeWithText("TET Croatia").fetchSemanticsNode().boundsInRoot
+        assertTrue(maps.last().top < name.bottom && maps.last().bottom > name.top)
+    }
+
+    @Test
     fun `many tracks can be searched and filtered`() {
         entries = listOf(act, tet, entry("ACT Bosnia", listOf("Day 1", "Day 2", "Day 3")))
         hidden = setOf("TET Croatia.gpx#0")
         page = MenuPage.TRACKS
         menu()
         compose.onNodeWithText("All 7").assertExists()
-        compose.onNodeWithText("Hidden").performClick()
+        compose.onAllNodesWithText("Off map")[0].performClick() // the filter chip
         compose.onNodeWithText("TET Croatia").assertExists()
         compose.onNodeWithText("ACT Slovenia").assertDoesNotExist()
         compose.onNodeWithText("All 7").performClick()

@@ -119,6 +119,8 @@ class TrackActions(
     val onReverse: () -> Unit,
     /** Debug builds only: replay a track as a simulated ride. */
     val onSimulate: ((Track) -> Unit)?,
+    /** Names of the tracks on the map that go on at the end of this one (Info); called in the background. */
+    val continuing: (key: String) -> List<String> = { emptyList() },
 )
 
 /**
