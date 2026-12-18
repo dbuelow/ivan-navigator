@@ -55,7 +55,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -84,7 +83,6 @@ import app.ivan.map.MapStorage
 import app.ivan.map.TerrainUsage
 import app.ivan.settings.NightMode
 import app.ivan.settings.Settings
-import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -101,8 +99,14 @@ class ModulesUi(
     val onToggle: (IvanModule, Boolean) -> Unit,
 )
 
-/** How far along the followed track the rider is, and the next fuel station ahead (from the navigation). */
-class TrackProgress(val doneM: Double, val remainingM: Double, val nextFuelM: Double? = null, val nextFuelName: String? = null)
+/**
+ * How far along the track ridden on the rider is, and the next fuel station ahead (from the navigation).
+ * [offTrackM]: off the track by this much (the way back), null while on it.
+ */
+class TrackProgress(
+    val doneM: Double, val remainingM: Double, val nextFuelM: Double? = null, val nextFuelName: String? = null,
+    val offTrackM: Double? = null,
+)
 
 /** What the track page can do. */
 class TrackActions(
@@ -111,16 +115,14 @@ class TrackActions(
     val onToggle: (keys: List<String>, visible: Boolean) -> Unit,
     val onZoomTo: (BoundingBox) -> Unit,
     val onDelete: (GpxRepository.Entry) -> Unit,
-    val onFollow: (key: String?) -> Unit,
-    /** Follow [key] again as before (undo of "Stop") – the menu stays open. */
-    val onRestore: (key: String, reversed: Boolean) -> Unit,
+    /** Ride the active track the other way. */
     val onReverse: () -> Unit,
     /** Debug builds only: replay a track as a simulated ride. */
     val onSimulate: ((Track) -> Unit)?,
 )
 
 /**
- * The ☰ menu: a start page with the followed track, its figures, quick switches and five entries as tiles, each
+ * The ☰ menu: a start page with the track ridden on, its figures, quick switches and five entries as tiles, each
  * opening a sub-page (tracks, maps & terrain, map style, cockpit, modules; "About" behind the title).
  * "Ivan Night" look: tiles of different sizes, large numbers, large touch targets (gloves).
  * It fills the whole screen in both orientations; landscape (bike mount) shows the start page in two columns.
@@ -136,6 +138,8 @@ fun MenuSheet(
     hidden: Set<String>,
     activeKey: String?,
     activeReversed: Boolean,
+    /** Names of the shown tracks that continue at the end of the active one; null while unknown. */
+    continuing: List<String>?,
     tracks: TrackActions,
     summary: TrackSummary?,
     progress: TrackProgress?,
@@ -148,10 +152,6 @@ fun MenuSheet(
     downloads: DownloadUi,
     modules: ModulesUi,
 ) {
-    // "Stop" can be undone for a few seconds (a glove touches it easily)
-    var stopped by remember { mutableStateOf<StoppedTrack?>(null) }
-    LaunchedEffect(stopped) { if (stopped != null) { delay(UNDO_MS); stopped = null } }
-    LaunchedEffect(activeKey) { if (activeKey != null) stopped = null }
     val context = LocalContext.current
     val hasCompass = remember { context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null }
 
@@ -169,8 +169,8 @@ fun MenuSheet(
             Column(Modifier.fillMaxWidth()) {
                 when (p) {
                     MenuPage.ROOT -> RootPage(
-                        entries, activeKey, activeReversed, tracks, summary, progress, maps, settings, hasCompass, modules, onPage, wide,
-                        stopped = stopped, onStopped = { stopped = it }, onClose = onDismiss,
+                        entries, activeKey, activeReversed, continuing, tracks, summary, progress, maps, settings, hasCompass, modules, onPage, wide,
+                        onClose = onDismiss,
                     )
                     MenuPage.TRACKS -> TracksPage(entries, hidden, activeKey, tracks, back)
                     MenuPage.MAPS -> MapsPage(maps, onAddMaps, onRemoveMap, settings, onReload, onPickDem, downloads, { onPage(MenuPage.DOWNLOAD) }, back)
@@ -191,11 +191,6 @@ fun MenuSheet(
     val widthDp = with(LocalDensity.current) { window.width.toDp() }
     FullScreenMenu { pages(window.width > window.height && widthDp >= 600.dp) }
 }
-
-/** The track whose following was just stopped – for "Undo". */
-class StoppedTrack(val key: String, val reversed: Boolean, val name: String)
-
-private const val UNDO_MS = 8_000L
 
 /** The menu over the whole screen (no map beside or behind it), content width capped on large tablets. */
 @Composable
@@ -384,7 +379,7 @@ private fun CockpitPage(s: Settings, hasCompass: Boolean, onBack: () -> Unit) {
         Card {
             Segments(
                 "Riding view", listOf(false, true), s.splitView, { if (it) "Split · guide + map" else "Full map" },
-                note = if (s.splitView) "While a track is followed: the guide on the left in landscape, above the map in portrait – " +
+                note = if (s.splitView) "While riding on a track: the guide on the left in landscape, above the map in portrait – " +
                     "curve, off-track arrow, gates, fuel, waypoints, speed and status line move from the map into it"
                 else "The map fills the screen; the cards sit on the map",
             ) { s.splitView = it }

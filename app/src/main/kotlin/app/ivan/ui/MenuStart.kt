@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -95,12 +94,13 @@ internal fun mapCoverageHint(mapShare: Double): Pair<String, String>? = when {
         "Beyond them the map is empty – no fuel stations, surface or obstacles there."
 }
 
-/** The start page: title, the followed track, its key figures, quick switches and the menu entries as tiles. */
+/** The start page: title, the track ridden on, its key figures, quick switches and the menu entries as tiles. */
 @Composable
 internal fun RootPage(
     entries: List<GpxRepository.Entry>,
     activeKey: String?,
     activeReversed: Boolean,
+    continuing: List<String>?,
     tracks: TrackActions,
     summary: TrackSummary?,
     progress: TrackProgress?,
@@ -110,25 +110,19 @@ internal fun RootPage(
     modules: ModulesUi,
     onPage: (MenuPage) -> Unit,
     wide: Boolean,
-    stopped: StoppedTrack?,
-    onStopped: (StoppedTrack) -> Unit,
     onClose: () -> Unit,
 ) {
     val active = remember(entries, activeKey) {
         entries.firstNotNullOfOrNull { e -> e.gpx.tracks.indices.firstOrNull { e.trackKey(it) == activeKey }?.let { e to it } }
     }
-    // What is going on: title, the followed track (or the undo of "Stop"), its figures, module cards
+    // What is going on: title, the track ridden on, its figures, module cards
     val status: @Composable () -> Unit = {
         Header(onAbout = { onPage(MenuPage.ABOUT) }, onClose = onClose)
         when {
             active != null -> {
                 val (entry, index) = active
-                HeroCard(entry, index, activeReversed, progress, compact = wide, onReverse = tracks.onReverse) {
-                    onStopped(StoppedTrack(entry.trackKey(index), activeReversed, displayName(entry, index)))
-                    tracks.onFollow(null)
-                }
+                HeroCard(entry, index, activeReversed, progress, continuing, compact = wide, onReverse = tracks.onReverse)
             }
-            stopped != null -> UndoCard(stopped) { tracks.onRestore(stopped.key, stopped.reversed) }
             else -> NoTrackCard(entries.isEmpty()) { onPage(MenuPage.TRACKS) }
         }
         if (active != null) summary?.let { mapCoverageHint(it.mapShare) }?.let { (title, text) ->
@@ -181,16 +175,19 @@ private fun Header(onAbout: () -> Unit, onClose: () -> Unit) {
     }
 }
 
-/** The followed track: name, how far along (large), progress bar, Reverse and Stop. */
+/**
+ * The track ridden on (Ivan picked it): name, how far along (large), progress bar, the tracks that continue at its end,
+ * and Reverse. Off the track it says how far back it is.
+ */
 @Composable
 private fun HeroCard(
     entry: GpxRepository.Entry,
     index: Int,
     reversed: Boolean,
     progress: TrackProgress?,
+    continuing: List<String>?,
     compact: Boolean,
     onReverse: () -> Unit,
-    onStop: () -> Unit,
 ) {
     val track = entry.gpx.tracks[index]
     val accent = accentColors
@@ -205,7 +202,9 @@ private fun HeroCard(
             .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(30.dp))
             .padding(18.dp),
     ) {
-        Pill(if (reversed) "Following · reversed" else "Following")
+        val off = progress?.offTrackM
+        if (off != null) Pill("Off track · ${distanceText(off)} back", IvanColors.Warn)
+        else Pill(if (reversed) "On track · reversed" else "On track")
         Text(
             displayName(entry, index), style = MaterialTheme.typography.titleLarge, color = white,
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp),
@@ -238,23 +237,36 @@ private fun HeroCard(
             }
         }
         progress?.let { ProgressBar((it.doneM / (it.doneM + it.remainingM).coerceAtLeast(1.0)).toFloat()) }
+        continuing?.let { names ->
+            Text(
+                continuingText(names), style = MaterialTheme.typography.bodyMedium, color = soft,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 10.dp),
+            )
+        }
         Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             HeroButton(IvanIcons.Swap, "Reverse", white, Modifier.weight(1f), onReverse)
-            HeroButton(IvanIcons.Stop, "Stop", IvanColors.Danger, Modifier.weight(1f), onStop)
         }
     }
 }
 
-/** Label in a pill with a glowing dot ("FOLLOWING"). */
+/** "At the end, continues on D3.2 Hard, D3.2" – or that nothing does. */
+internal fun continuingText(names: List<String>): String =
+    if (names.isEmpty()) "No shown track continues at its end" else "At the end, continues on ${names.joinToString(", ")}"
+
+/** "85 m", "1.2 km". */
+internal fun distanceText(m: Double): String =
+    if (m < 1000) "${(m / 5).roundToInt() * 5} m" else String.format(Locale.US, "%.1f km", m / 1000)
+
+/** Label in a pill with a glowing dot ("ON TRACK"). */
 @Composable
-private fun Pill(text: String) {
+private fun Pill(text: String, color: Color = MaterialTheme.colorScheme.primary) {
     Row(
         Modifier.background(Color.White.copy(alpha = 0.10f), CircleShape).padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+        Box(Modifier.size(7.dp).background(color, CircleShape))
         Text(
-            text.uppercase(Locale.US), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium,
+            text.uppercase(Locale.US), color = color, style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp, modifier = Modifier.padding(start = 7.dp),
         )
     }
@@ -290,20 +302,6 @@ private fun HeroButton(icon: ImageVector, text: String, iconColor: Color, modifi
     }
 }
 
-/** Shown for a few seconds after "Stop": follow the same track again. */
-@Composable
-private fun UndoCard(stopped: StoppedTrack, onUndo: () -> Unit) {
-    Tile(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Stopped following “${stopped.name}”", style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onUndo) { Text("Undo", fontWeight = FontWeight.Bold) }
-        }
-    }
-}
-
 /** The maps don't cover the followed track: what it means and the way to the download. */
 @Composable
 private fun NoMapCard(title: String, text: String, onDownload: () -> Unit) {
@@ -319,16 +317,16 @@ private fun NoMapCard(title: String, text: String, onDownload: () -> Unit) {
     }
 }
 
-/** No track followed: the way to the track list. */
+/** Not on a track: the way to the track list. */
 @Composable
 private fun NoTrackCard(noTracks: Boolean, onTracks: () -> Unit) {
     Tile(Modifier.fillMaxWidth(), onClick = onTracks) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconSquare(IvanIcons.Route)
             Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text("No track followed", style = MaterialTheme.typography.titleMedium)
+                Text("Not on a track", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (noTracks) "Import a GPX or ZIP file" else "Choose one under Tracks",
+                    if (noTracks) "Import a GPX or ZIP file" else "Ivan picks a shown track up as soon as you ride onto it",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

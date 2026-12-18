@@ -111,14 +111,21 @@ class RecordingTest {
         waitResumed()
         assertEquals(2, TrackRecorder.stats.value!!.points, "the damaged line is skipped")
         assertNotNull(TrackRecorder.stop())
-        // Stopped right away, while the file is still being read back
-        file.writeText(GpxRecording.header("Ride") + GpxRecording.point(46.0, 14.0, null, 0L) +
-            "<trkpt lat=\"46.1.2\" lon=\"14.0\">\n" + GpxRecording.point(46.001, 14.0, null, 1000L))
+        // Stopped right away, while the file is still being read back (a long ride: reading takes a while)
+        file.writeText(buildString {
+            append(GpxRecording.header("Ride"))
+            for (i in 0 until 60_000) append(GpxRecording.point(46.0 + i * 1e-5, 14.0, null, i * 1000L))
+            append("<trkpt lat=\"46.1.2\" lon=\"14.0\">\n")
+        })
         prefs.edit().putString("file", file.name).putLong("startedAt", 5L).apply()
         TrackRecorder.init(ctx)
         assertEquals(file, TrackRecorder.stop(), "kept, finished with the footer")
+        assertFalse(TrackRecorder.recording.value)
+        // The reading finishes later and leaves the stopped recording alone
+        Thread.sleep(1500)
         assertTrue(GpxRecording.isFinished(file.readText()))
         assertFalse(TrackRecorder.recording.value)
+        assertNull(TrackRecorder.stats.value)
     }
 
     @Test

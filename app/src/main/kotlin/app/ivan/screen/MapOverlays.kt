@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -275,11 +276,8 @@ private fun MapArea(
             if (nav?.wrongDirection == true && activeKey != null) {
                 Banner("Wrong direction", "Reverse track") { onFollow(activeKey, !tracks.activeReversed) }
             }
-            // End of a stage: offer the next track of the same file (ACT days, TET sections)
-            val next = tracks.nextStage
-            if (nav?.nearEnd == true && next != null) {
-                Banner("Next: ${next.second.name}", "Follow", color = Color(0xF02E7D32)) { onFollow(next.first, tracks.activeReversed) }
-            }
+            // Ivan picked another shown track by itself
+            tracks.notice?.let { Notice(it) }
             if (simulating) {
                 val context = LocalContext.current
                 val replaying by LocationHub.replayingRide.collectAsState()
@@ -431,6 +429,14 @@ private fun SearchProgress(v: GpsSearchView, lost: Boolean) {
         }
         if (v.weak) Text("weak signal – clear view of the sky?", color = on, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold)
     }
+}
+
+@Composable
+private fun Notice(text: String) {
+    Text(
+        text, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.background(Color(0xF02E7D32), RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 10.dp),
+    )
 }
 
 @Composable

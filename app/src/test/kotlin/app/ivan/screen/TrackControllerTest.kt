@@ -2,6 +2,7 @@ package app.ivan.screen
 
 import kotlin.test.assertSame
 import app.ivan.gpx.GpxRepository
+import app.ivan.location.Navigation
 import app.ivan.testing.FakeContext
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.io.TempDir
@@ -19,19 +20,41 @@ class TrackControllerTest {
 <trk><name>Day 2</name><trkseg><trkpt lat="46.01" lon="14.0"/><trkpt lat="46.02" lon="14.0"/></trkseg></trk></gpx>"""
 
     @Test
-    fun `following, visibility, next stage and deleting`() = runTest {
+    fun `following, the navigation's picks, visibility and deleting`() = runTest {
         val ctx = FakeContext(tmp)
         val c = TrackController(GpxRepository(ctx))
         c.add(File(tmp, "ACT.gpx").apply { writeText(twoDays()) })
         assertEquals(listOf("ACT.gpx"), c.entries.map { it.file.name })
 
-        c.follow("ACT.gpx#0")
-        assertEquals("Day 1", c.activeTrack?.name)
-        assertEquals("ACT.gpx#1", c.nextStage?.first)
+        // Set from outside: shown at once, and handed to the navigation
         c.follow("ACT.gpx#1", reversed = true)
-        assertEquals("ACT.gpx#0", c.nextStage?.first, "reversed: the stage before")
-        c.follow("ACT.gpx#0", reversed = true)
-        assertNull(c.nextStage)
+        assertEquals("Day 2", c.activeTrack?.name)
+        val request = c.request!!
+        assertEquals("ACT.gpx#1", request.key); assertTrue(request.reversed)
+        c.requestDone(request)
+        assertNull(c.request)
+        assertEquals("Day 2", c.resolve("ACT.gpx#1")?.first?.name)
+        assertNull(c.resolve("gone#0")); assertNull(c.resolve(null))
+        assertEquals("Day 1", c.nameOf("ACT.gpx#0")); assertNull(c.nameOf("gone#0"))
+
+        // Ivan picked another track by itself: "Now on …" – not for a track set from outside
+        c.continuing = listOf("Day 1")
+        c.onSelection(app.ivan.location.Navigation.Selection("ACT.gpx#0", true, auto = true))
+        assertEquals("ACT.gpx#0", c.activeKey)
+        assertEquals("Now on: Day 1", c.notice)
+        assertNull(c.continuing, "belongs to the track before")
+        c.notice = null
+        c.onSelection(app.ivan.location.Navigation.Selection("ACT.gpx#0", true, auto = false))
+        assertNull(c.notice)
+        c.onSelection(app.ivan.location.Navigation.Selection(null, false, auto = true))
+        assertNull(c.activeKey); assertNull(c.notice)
+        c.onSelection(app.ivan.location.Navigation.Selection("ACT.gpx#0", true, auto = false))
+
+        // Only shown tracks are offered to the navigation
+        assertEquals(listOf("ACT.gpx#0", "ACT.gpx#1"), c.shownTracks().map { it.key })
+        c.setVisible(listOf("ACT.gpx#1"), false)
+        assertEquals(listOf("ACT.gpx#0"), c.shownTracks().map { it.key })
+        c.setVisible(listOf("ACT.gpx#1"), true)
 
         // Kept for the next start
         val again = TrackController(GpxRepository(ctx))
@@ -48,7 +71,49 @@ class TrackControllerTest {
 
         c.delete(c.entries.single())
         assertTrue(c.entries.isEmpty()); assertNull(c.activeKey); assertTrue(c.hidden.isEmpty())
+        assertNull(c.request!!.key, "the navigation lets go of it too")
         assertNull(c.activeTrack)
+    }
+
+    @Test
+    fun `the navigation gets the shown tracks and the tracks set from outside, and says what continues`() = runTest {
+        val ctx = FakeContext(tmp)
+        val c = TrackController(GpxRepository(ctx))
+        c.add(File(tmp, "ACT.gpx").apply { writeText(twoDays()) })
+        try {
+            c.start()
+            assertEquals(listOf("ACT.gpx"), c.entries.map { it.file.name })
+            c.request?.let { c.carryOut(it) } // a fresh start hands over the last session's track (none here)
+
+            c.follow("ACT.gpx#0")
+            c.carryOut(c.request!!)
+            assertNull(c.request)
+            assertEquals(Navigation.Selection("ACT.gpx#0", false, auto = false), Navigation.selection.value)
+            assertSame(c.activeTrack, Navigation.followed.first)
+            c.updateContinuing()
+            assertEquals(listOf("Day 2"), c.continuing)
+            // Day 2 ridden backwards ends where Day 1 ends
+            c.follow("ACT.gpx#1", reversed = true)
+            c.carryOut(c.request!!)
+            c.updateContinuing()
+            assertEquals(listOf("Day 1"), c.continuing)
+            // Hidden tracks don't continue anything
+            c.setVisible(listOf("ACT.gpx#0"), false)
+            c.offerShown()
+            c.updateContinuing()
+            assertEquals(emptyList(), c.continuing)
+
+            // A track no longer in the list: none
+            c.follow("gone.gpx#0")
+            c.carryOut(c.request!!)
+            assertEquals(Navigation.Selection(null, false, auto = false), Navigation.selection.value)
+            c.onSelection(Navigation.selection.value!!)
+            c.updateContinuing()
+            assertNull(c.continuing)
+        } finally {
+            Navigation.setShown(emptyList())
+            Navigation.select(null, null, false, emptyList())
+        }
     }
 
     @Test

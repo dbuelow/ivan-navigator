@@ -25,11 +25,15 @@ import app.ivan.map.MapLook
 import app.ivan.map.TracksLayer
 import app.ivan.settings.Settings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The imported GPX files, which tracks are hidden, and the followed (active) track with its map data. */
+/**
+ * The imported GPX files, which tracks are hidden, and the track ridden on (active) with its map data. Ivan picks the
+ * active track itself from the shown ones ([Navigation.selection]); [follow] sets it (Reverse, a replay).
+ */
 @Stable
 internal class TrackController(private val repo: GpxRepository) {
     var entries by mutableStateOf<List<GpxRepository.Entry>>(emptyList())
@@ -52,12 +56,76 @@ internal class TrackController(private val repo: GpxRepository) {
     }
     val activeTrack: Track? by derivedStateOf { activeIndex?.let { activeEntry?.gpx?.tracks?.get(it) } }
 
-    /** At the end of a stage: key and track of the next one in the same file (ACT days, TET sections). */
-    val nextStage: Pair<String, Track>? by derivedStateOf {
-        val e = activeEntry ?: return@derivedStateOf null
-        val i = activeIndex ?: return@derivedStateOf null
-        val n = if (activeReversed) i - 1 else i + 1
-        e.gpx.tracks.getOrNull(n)?.let { e.trackKey(n) to it }
+    /** Names of the shown tracks that continue at the end of the active one ("continues on …"); null while unknown. */
+    var continuing by mutableStateOf<List<String>?>(null)
+        internal set
+
+    /** "Now on: …" after Ivan picked another track by itself – shown on the map for a moment, then null. */
+    var notice by mutableStateOf<String?>(null)
+        internal set
+
+    /** A track set from outside ([follow]) – carried out by [TrackSync] in the background. */
+    internal var request by mutableStateOf<Request?>(null)
+        private set
+
+    internal class Request(val key: String?, val reversed: Boolean)
+
+    /** Display name of a track: "file · track" for files with several tracks. */
+    fun nameOf(key: String): String? {
+        val e = entries.firstOrNull { e -> e.gpx.tracks.indices.any { e.trackKey(it) == key } } ?: return null
+        val i = e.gpx.tracks.indices.first { e.trackKey(it) == key }
+        val t = e.gpx.tracks[i]
+        return if (e.gpx.tracks.size > 1) t.name else e.title
+    }
+
+    /** Track and waypoints of a key, if it is in the list. */
+    internal fun resolve(key: String?): Pair<Track, List<Waypoint>>? {
+        key ?: return null
+        val e = entries.firstOrNull { e -> e.gpx.tracks.indices.any { e.trackKey(it) == key } } ?: return null
+        return e.gpx.tracks[e.gpx.tracks.indices.first { e.trackKey(it) == key }] to e.gpx.waypoints
+    }
+
+    /** The shown tracks, for the navigation to pick from. */
+    internal fun shownTracks(): List<Navigation.Shown> = entries.flatMap { e ->
+        e.gpx.tracks.indices.filter { e.trackKey(it) !in hidden }.map { Navigation.Shown(e.trackKey(it), e.gpx.tracks[it], e.gpx.waypoints) }
+    }
+
+    /** The navigation's choice changed: show and remember it. */
+    internal fun onSelection(s: Navigation.Selection) {
+        if (s.auto && s.key != null && s.key != activeKey) notice = nameOf(s.key)?.let { "Now on: $it" }
+        if (s.key != activeKey) continuing = null
+        activeKey = s.key; repo.activeKey = s.key
+        activeReversed = s.reversed; repo.activeReversed = s.reversed
+    }
+
+    internal fun requestDone(r: Request) { if (request === r) request = null }
+
+    /** First load: the files, the shown tracks for the navigation, and – on a fresh start – the track of the last session. */
+    internal suspend fun start() {
+        reload()
+        offerShown()
+        // Ivan lets go of the last session's track by itself when it is far away
+        if (Navigation.selection.value == null) follow(activeKey, activeReversed)
+    }
+
+    /** Tells the navigation which tracks are shown (indexing big tracks takes a moment: in the background). */
+    internal suspend fun offerShown() {
+        val shown = shownTracks()
+        withContext(Dispatchers.Default) { Navigation.setShown(shown) }
+    }
+
+    /** Hands a track set from outside to the navigation; a track no longer in the list means none. */
+    internal suspend fun carryOut(r: Request) {
+        val found = resolve(r.key)
+        withContext(Dispatchers.Default) { Navigation.select(r.key.takeIf { found != null }, found?.first, r.reversed, found?.second.orEmpty()) }
+        requestDone(r)
+    }
+
+    /** The shown tracks that continue at the end of the active one. */
+    internal suspend fun updateContinuing() {
+        val key = activeKey ?: run { continuing = null; return }
+        val keys = withContext(Dispatchers.Default) { Navigation.continuing(key, activeReversed) }
+        continuing = keys.mapNotNull(::nameOf)
     }
 
     /** Re-read the GPX files from disk (unchanged ones are kept, see [GpxRepository.loadAll]). */
@@ -66,10 +134,13 @@ internal class TrackController(private val repo: GpxRepository) {
         entries = withContext(Dispatchers.IO) { repo.loadAll(known) }
     }
 
-    /** Follow a track (null = stop following). */
+    /** Ride on a track (null = none) – Reverse, a replay, the track of the last session; Ivan goes on picking by itself. */
     fun follow(key: String?, reversed: Boolean = false) {
+        // Shown at once; the navigation confirms it through [onSelection]
+        if (key != activeKey) continuing = null
         activeKey = key; repo.activeKey = key
         activeReversed = reversed; repo.activeReversed = reversed
+        request = Request(key, reversed)
     }
 
     /** A replay is about to follow a ride's track: the track followed now is kept (once per replay) for [restoreAfterReplay]. */
@@ -96,7 +167,7 @@ internal class TrackController(private val repo: GpxRepository) {
         repo.delete(entry)
         entries = entries - entry
         hidden = repo.hiddenKeys()
-        activeKey = repo.activeKey
+        if (activeKey?.startsWith("${entry.file.name}#") == true) follow(null)
     }
 
     /** Key of the track with this ride-log fingerprint, if it is in the list. */
@@ -161,7 +232,10 @@ internal fun mapContent(entries: List<GpxRepository.Entry>, hidden: Set<String>,
 /** Keeps map layers and the navigation engine in line with the tracks, and loads the active track's map data. [paused]: map covered. */
 @Composable
 internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, settings: Settings, nav: NavState?, paused: Boolean) {
-    LaunchedEffect(Unit) { tracks.reload() }
+    LaunchedEffect(Unit) {
+        tracks.start()
+        Navigation.selection.collect { s -> if (s != null) tracks.onSelection(s) }
+    }
 
     val entries = tracks.entries
     val hidden = tracks.hidden
@@ -174,10 +248,15 @@ internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, set
         val (items, waypoints) = mapContent(entries, hidden, activeKey)
         map.tracks.setTracks(items, activeKey, activeReversed, waypoints)
     }
-    // Navigation engine (runs in the service): set the followed track in the background
-    LaunchedEffect(activeTrack, activeReversed) {
-        withContext(Dispatchers.Default) { Navigation.setTrack(activeTrack, activeReversed, tracks.activeEntry?.gpx?.waypoints.orEmpty()) }
-    }
+    // The navigation (runs in the service) picks from the shown tracks; a track set from outside goes to it too
+    LaunchedEffect(entries, hidden) { tracks.offerShown() }
+    val request = tracks.request
+    LaunchedEffect(request) { request?.let { tracks.carryOut(it) } }
+    // "Continues on …" at the end of the active track
+    LaunchedEffect(activeKey, activeReversed, entries, hidden) { tracks.updateContinuing() }
+    // "Now on: …" for a moment
+    val notice = tracks.notice
+    LaunchedEffect(notice) { if (notice != null) { delay(NOTICE_MS); tracks.notice = null } }
     // Map/terrain data along the active track: fuel stations, surface, obstacles, elevation.
     // Once per track – it doesn't depend on the direction, so "Reverse" keeps it.
     LaunchedEffect(activeTrack) {
@@ -205,3 +284,6 @@ internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, set
         else map.tracks.clearOffTrackLine()
     }
 }
+
+/** How long "Now on: …" shows. */
+private const val NOTICE_MS = 6_000L

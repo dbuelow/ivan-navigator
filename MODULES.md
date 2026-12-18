@@ -28,12 +28,12 @@ fails if it reaches into the core. The core does not know any module except for 
 | Tile in Menu → Modules | `title`, `description` (short), `icon`, `status` | "On · recording" |
 | Own page in Menu → Modules (tap on the tile; while off Ivan shows `details` and "Switch on") | `Page()`, `hasPage`, `details` | start/stop + recordings list |
 | Marker in the status line | `statusChip` | red "● REC" (also pushes the corner cards down on narrow phones) |
-| Layer on the map (above tracks, below the followed track) | `mapOverlay` | red breadcrumb |
+| Layer on the map (above tracks, below the track ridden on) | `mapOverlay` | red breadcrumb |
 | Text of the GPS notification | `notificationText` | "Recording ride · 42.3 km" |
 | GPS stays on in the background | `keepsGpsRunning` | while recording |
 | Every GPS fix | `onFix()` | writes points |
 | Navigation result per fix | `onNavigation()` | ride log: match, off-track … |
-| Followed track changed (and once when switched on) | `onTrack()` | ride log: track line + track copy |
+| Track ridden on changed – Ivan picked another one or it was set (and once when switched on) | `onTrack()` | ride log: track line + track copy |
 | Drawing statistics (once a minute while visible) | `wantsFrameStats` + `onFrames()` | ride log |
 | Own manifest entries (receiver, permissions) – enabled only while on | `onEnable()`/`onDisable()` switch the component | start with the device: boot receiver |
 
@@ -44,7 +44,7 @@ declares its own FileProvider subclass and authority (e.g. `${applicationId}.rid
 ## Ride log and replay
 
 The ride log (debug module) writes `Android/data/app.ivan/files/ridelog/ride-log_<day>.jsonl` – format in
-`core/.../ridelog/RideLogFormat.kt` – plus a copy of every followed track in `ridelog/tracks/<fingerprint>.gpx`.
+`core/.../ridelog/RideLogFormat.kt` – plus a copy of every track ridden on in `ridelog/tracks/<fingerprint>.gpx`.
 GPS inputs are logged at full precision, so a replay feeds the navigation exactly the same fixes:
 
     adb pull /sdcard/Android/data/app.ivan/files/ridelog testdata/ridelogs
@@ -59,7 +59,7 @@ To *watch* a logged ride, the Ride log page has a Replay button per file (1×/5�
 fixes instead of GPS (marked simulated, not recorded or logged) and follows the logged tracks – found in the track list
 by fingerprint, or added from the log's copy. A bar on the map shows the ride's time of day; its slider jumps to any
 point (pauses shortened to 3 s; the track followed there is followed, the navigation starts afresh) and a button
-changes the speed. When it ends (or "Stop replay"), the track followed before returns. The core test `RideLogReplayTest` also prints a report for
+changes the speed. During a replay Ivan doesn't pick tracks by itself; when it ends (or "Stop replay"), the track ridden on before returns. The core test `RideLogReplayTest` also prints a report for
 logs in `testdata/ridelogs` (gitignored – they contain positions).
 
 Switched on the first time, the module brings a **Demo ride** (`modules/ridelog/src/main/assets/demo/`): a 77-minute

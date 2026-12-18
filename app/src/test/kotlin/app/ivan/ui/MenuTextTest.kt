@@ -25,6 +25,19 @@ class MenuTextTest {
     }
 
     @Test
+    fun `show buttons, what continues at the end and the way back read right`() {
+        assertEquals("Show", showLabel(multi = false, shown = 1, total = 1))
+        assertEquals("Show all", showLabel(multi = true, shown = 3, total = 3))
+        assertEquals("Show all", showLabel(multi = true, shown = 0, total = 3))
+        assertEquals("Show all 2/3", showLabel(multi = true, shown = 2, total = 3))
+        assertEquals("At the end, continues on D3.2 Hard, D3.2", continuingText(listOf("D3.2 Hard", "D3.2")))
+        assertEquals("No shown track continues at its end", continuingText(emptyList()))
+        assertEquals("85 m", distanceText(87.0))
+        assertEquals("995 m", distanceText(996.0))
+        assertEquals("1.2 km", distanceText(1_240.0))
+    }
+
+    @Test
     fun `the night switch cycles off, on, auto`() {
         assertEquals(NightMode.ON, nextNightMode(NightMode.OFF))
         assertEquals(NightMode.AUTO, nextNightMode(NightMode.ON))

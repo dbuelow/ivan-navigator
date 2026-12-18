@@ -85,7 +85,7 @@ object AutostartModule : IvanModule() {
         LaunchedEffect(Unit) { while (true) { allowed = Settings.canDrawOverlays(context); delay(1000) } }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Hint(
-                "After the device has started, Ivan opens by itself – with the track you followed last. " +
+                "After the device has started, Ivan opens by itself – with your shown tracks, ready to pick the one you ride onto. " +
                     "For navigation tablets wired to the bike: they start with the ignition.",
             )
             Card {

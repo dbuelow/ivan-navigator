@@ -32,6 +32,9 @@ data class TrackMatch(
     val nearestLon: Double,
 )
 
+/** Nearest point of a track: distance to it, distance along the track, and the track's bearing there (track direction). */
+data class TrackNear(val distM: Double, val alongM: Double, val bearingDeg: Double)
+
 /**
  * Matches GPS positions to a track – robust against crossings, out-and-back spurs (there and back
  * on the same way) and loops, which are common on TET/ACT.
@@ -150,14 +153,27 @@ class TrackMatcher(
      * items (fuel stations, obstacles, waypoints) at once: searches only the grid cells in range, no
      * full scan, and leaves the matching state untouched.
      */
-    fun projectNear(lat: Double, lon: Double, maxM: Double): Pair<Double, Double>? {
+    fun projectNear(lat: Double, lon: Double, maxM: Double): Pair<Double, Double>? =
+        nearestWithin(lat, lon, maxM)?.let { it.dist to it.along }
+
+    /**
+     * Nearest point of the track within [maxM] with the track's bearing there (in track direction) – for picking the
+     * track one rides on ([TrackSelector]). Like [projectNear] it leaves the matching state untouched.
+     */
+    fun nearest(lat: Double, lon: Double, maxM: Double): TrackNear? =
+        nearestWithin(lat, lon, maxM)?.let { TrackNear(it.dist, it.along, bearingOfSegment(it.seg)) }
+
+    private fun nearestWithin(lat: Double, lon: Double, maxM: Double): Candidate? {
+        val box = track.boundingBox
+        val padLat = maxM / M_PER_DEG
+        val padLon = maxM / (M_PER_DEG * cos(Math.toRadians(lat)).coerceAtLeast(0.01))
+        if (lat < box.minLat - padLat || lat > box.maxLat + padLat || lon < box.minLon - padLon || lon > box.maxLon + padLon) return null
         val cy = floor(lat / cellDeg).toLong(); val cx = floor(lon / cellDeg).toLong()
         val ry = (maxM / (cellDeg * M_PER_DEG)).toLong() + 1
         val rx = (maxM / (cellDeg * M_PER_DEG * cos(Math.toRadians(lat)).coerceAtLeast(0.01))).toLong() + 1
         val segs = HashSet<Int>()
         for (gx in cx - rx..cx + rx) for (gy in cy - ry..cy + ry) grid[key(gx, gy)]?.forEach { segs += it }
-        val c = bestCandidate(segs, Frame(lat, lon), null, null, maxDist = maxM) ?: return null
-        return c.dist to c.along
+        return bestCandidate(segs, Frame(lat, lon), null, null, maxDist = maxM)
     }
 
     /** Local planar frame (meters) centered on the GPS position. */

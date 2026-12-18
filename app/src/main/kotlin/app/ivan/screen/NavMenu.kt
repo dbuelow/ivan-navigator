@@ -101,6 +101,7 @@ internal fun NavMenu(
         hidden = tracks.hidden,
         activeKey = tracks.activeKey,
         activeReversed = tracks.activeReversed,
+        continuing = tracks.continuing,
         tracks = TrackActions(
             onImport = { pickGpx.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/zip", "application/octet-stream")) },
             onToggle = { keys, visible -> tracks.setVisible(keys, visible) },
@@ -111,8 +112,6 @@ internal fun NavMenu(
                 menu.close()
             },
             onDelete = { entry -> tracks.delete(entry) },
-            onFollow = { key -> onFollow(key, false); if (key != null) menu.close() },
-            onRestore = { key, reversed -> onFollow(key, reversed) },
             onReverse = { onFollow(tracks.activeKey, !tracks.activeReversed) },
             onSimulate = if (BuildConfig.DEBUG) { track ->
                 NavService.simulate(context, track)
@@ -125,7 +124,7 @@ internal fun NavMenu(
         },
         // Progress only once the navigation follows this track (right after a change it still has the old one)
         progress = nav?.takeIf { tracks.activeKey != null && Navigation.followed == (tracks.activeTrack to tracks.activeReversed) }
-            ?.let { n -> n.match?.let { TrackProgress(it.doneM, it.remainingM, n.nextFuel?.distanceM, n.nextFuel?.item?.name) } },
+            ?.let { n -> n.match?.let { TrackProgress(it.doneM, it.remainingM, n.nextFuel?.distanceM, n.nextFuel?.item?.name, it.distanceToTrackM.takeIf { _ -> it.offTrack }) } },
         maps = menuMaps,
         onAddMaps = addMaps,
         onRemoveMap = { entry -> storage.remove(entry); MapDownloads(context).forget(entry.name); reload() },

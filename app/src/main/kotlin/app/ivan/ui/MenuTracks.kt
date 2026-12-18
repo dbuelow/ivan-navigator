@@ -31,10 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,7 +120,7 @@ internal fun TracksPage(
     }
     LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items(shownEntries, key = { it.file.name }) { entry -> FileCard(entry, hidden, activeKey, query.trim(), actions) }
-        item { Hint(if (shownEntries.isEmpty()) "No track matches." else "Long-press a file to delete it.") }
+        item { Hint(if (shownEntries.isEmpty()) "No track matches." else "Shown tracks are the ones Ivan picks from: ride onto one and it follows it. Long-press a file to delete it.") }
     }
 }
 
@@ -158,8 +160,8 @@ private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
 
 /**
  * One GPX file: a card with a small picture of the route. A file with one track (most) is a single row; files with
- * several tracks (e.g. ACT days, TET sections) are collapsed, the eye shows/hides all of their tracks at once.
- * The followed track is highlighted. Long press: delete.
+ * several tracks (e.g. ACT days, TET sections) are collapsed, "Show all" shows/hides all of their tracks at once.
+ * Shown tracks are the ones Ivan picks from; the one ridden on is highlighted. Long press: delete.
  */
 @Composable
 private fun FileCard(entry: GpxRepository.Entry, hidden: Set<String>, activeKey: String?, query: String, actions: TrackActions) {
@@ -203,28 +205,27 @@ private fun FileCard(entry: GpxRepository.Entry, hidden: Set<String>, activeKey:
                     details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                // Collapsed: still show which section is being followed
+                // Collapsed: still show which section is ridden on
                 if (multi && !open && activeIndex != null) {
                     Text(
-                        "Following: ${tracks[activeIndex].name}", style = MaterialTheme.typography.bodySmall,
+                        "On track: ${tracks[activeIndex].name}", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
             val shown = keys.count { it !in hidden }
+            if (!multi) actions.onSimulate?.let { simulate ->
+                IconButton(onClick = { simulate(tracks[0]) }) { Icon(IvanIcons.Play, "Simulate ride (test)") }
+            }
             VisibilityButton(
                 when (shown) { 0 -> ToggleableState.Off; keys.size -> ToggleableState.On; else -> ToggleableState.Indeterminate },
+                showLabel(multi, shown, keys.size),
             ) { actions.onToggle(keys, shown < keys.size) }
             if (multi) {
                 val turn by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
                 IconButton(onClick = { expanded = !expanded }) {
                     Icon(IvanIcons.Chevron, if (open) "Collapse" else "Expand", Modifier.rotate(turn))
                 }
-            } else {
-                actions.onSimulate?.let { simulate ->
-                    IconButton(onClick = { simulate(tracks[0]) }) { Icon(IvanIcons.Play, "Simulate ride (test)") }
-                }
-                FollowButton(isActive = activeIndex == 0) { actions.onFollow(keys[0]) }
             }
         }
         AnimatedVisibility(confirmDelete) {
@@ -255,13 +256,13 @@ private fun FileCard(entry: GpxRepository.Entry, hidden: Set<String>, activeKey:
 @Composable
 private fun TrackRow(track: Track, key: String, hidden: Set<String>, isActive: Boolean, actions: TrackActions) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.035f))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(if (isActive) accentColors.soft else Color.White.copy(alpha = 0.035f))
             .padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        VisibilityButton(if (key in hidden) ToggleableState.Off else ToggleableState.On) { actions.onToggle(listOf(key), key in hidden) }
         Row(
-            Modifier.weight(1f).combinedClickable(onClick = { actions.onZoomTo(track.boundingBox) }).padding(vertical = 12.dp),
+            Modifier.weight(1f).combinedClickable(onClick = { actions.onZoomTo(track.boundingBox) }).padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -276,7 +277,8 @@ private fun TrackRow(track: Track, key: String, hidden: Set<String>, isActive: B
         actions.onSimulate?.let { simulate ->
             IconButton(onClick = { simulate(track) }) { Icon(IvanIcons.Play, "Simulate ride (test)") }
         }
-        FollowButton(isActive) { actions.onFollow(key) }
+        val shown = key !in hidden
+        VisibilityButton(if (shown) ToggleableState.On else ToggleableState.Off, "Show") { actions.onToggle(listOf(key), !shown) }
     }
 }
 
@@ -324,41 +326,36 @@ internal fun thumbLines(tracks: List<Track>): List<FloatArray> {
     }
 }
 
-/** Shown on the map (eye) or hidden (crossed-out eye); half-bright: only some tracks of the file are shown. */
-@Composable
-private fun VisibilityButton(state: ToggleableState, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(
-            if (state == ToggleableState.Off) IvanIcons.Hidden else IvanIcons.Visible,
-            if (state == ToggleableState.Off) "Show on the map" else "Hide on the map",
-            tint = when (state) {
-                ToggleableState.On -> MaterialTheme.colorScheme.primary
-                ToggleableState.Indeterminate -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                ToggleableState.Off -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
-    }
+/** "Show" for one track, "Show all" for a file with several – "Show all 3/10" while only some of them are shown. */
+internal fun showLabel(multi: Boolean, shown: Int, total: Int): String = when {
+    !multi -> "Show"
+    shown in 1 until total -> "Show all $shown/$total"
+    else -> "Show all"
 }
 
-/** "Follow" – or, for the followed track, the badge "Following". */
+/**
+ * Shown on the map and used for progress (eye, lit) or hidden (crossed-out eye); half-lit: only some tracks of the file
+ * are shown. A tap switches it.
+ */
 @Composable
-private fun FollowButton(isActive: Boolean, onFollow: () -> Unit) {
-    if (isActive) {
-        Row(
-            Modifier.padding(horizontal = 4.dp).background(MaterialTheme.colorScheme.primary, CircleShape).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(7.dp).background(MaterialTheme.colorScheme.onPrimary, CircleShape))
-            Text(
-                "Following", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp),
-            )
-        }
-    } else {
-        FilledTonalButton(
-            onClick = onFollow, contentPadding = PaddingValues(horizontal = 14.dp), modifier = Modifier.height(44.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
-            border = BorderStroke(1.dp, IvanColors.MapCardLine),
-        ) { Text("Follow") }
+private fun VisibilityButton(state: ToggleableState, label: String, onClick: () -> Unit) {
+    val on = state != ToggleableState.Off
+    val tint = when (state) {
+        ToggleableState.On -> MaterialTheme.colorScheme.primary
+        ToggleableState.Indeterminate -> MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+        ToggleableState.Off -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.height(44.dp).semantics { stateDescription = if (on) "shown" else "hidden" },
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (state == ToggleableState.On) accentColors.soft else Color.Transparent, contentColor = tint,
+        ),
+        border = BorderStroke(1.dp, if (on) tint.copy(alpha = 0.6f) else IvanColors.MapCardLine),
+    ) {
+        Icon(if (on) IvanIcons.Visible else IvanIcons.Hidden, null, Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

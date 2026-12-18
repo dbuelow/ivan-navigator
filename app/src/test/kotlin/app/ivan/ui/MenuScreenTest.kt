@@ -61,6 +61,8 @@ class MenuScreenTest : ScreenTest() {
     var hidden by mutableStateOf(emptySet<String>())
     var activeKey by mutableStateOf<String?>(null)
     var reversed by mutableStateOf(false)
+    var continuing by mutableStateOf<List<String>?>(null)
+    var progress by mutableStateOf<TrackProgress?>(null)
     var enabled by mutableStateOf(emptyList<IvanModule>())
     var openId by mutableStateOf<String?>(null)
     var summary by mutableStateOf<TrackSummary?>(null)
@@ -70,18 +72,16 @@ class MenuScreenTest : ScreenTest() {
     private fun menu() = compose.setContent {
         IvanDarkTheme {
             MenuSheet(
-                page, { page = it }, { dismissed = true }, entries, hidden, activeKey, reversed,
+                page, { page = it }, { dismissed = true }, entries, hidden, activeKey, reversed, continuing,
                 TrackActions(
                     onImport = { log += "import" },
                     onToggle = { keys, visible -> hidden = if (visible) hidden - keys.toSet() else hidden + keys },
                     onZoomTo = { log += "zoom" },
                     onDelete = { e -> entries = entries - e; log += "delete ${e.title}" },
-                    onFollow = { activeKey = it },
-                    onRestore = { k, r -> activeKey = k; reversed = r },
                     onReverse = { reversed = !reversed },
                     onSimulate = null,
                 ),
-                summary = summary, progress = null, maps = emptyList(), onAddMaps = {}, onRemoveMap = {}, settings = Settings(app),
+                summary = summary, progress = progress, maps = emptyList(), onAddMaps = {}, onRemoveMap = {}, settings = Settings(app),
                 onReload = {}, onPickDem = {},
                 downloads = DownloadUi(emptyList(), CatalogState(CoroutineScope(Dispatchers.Main), { emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {}),
                 modules = ModulesUi(listOf(recorder, clock, debugMod), enabled, TestHost(app), openId, { openId = it },
@@ -91,56 +91,65 @@ class MenuScreenTest : ScreenTest() {
     }
 
     @Test
-    fun `without a followed track the start page leads to the track list, where a stage is followed`() {
+    fun `not on a track the start page leads to the track list, which shows the track ridden on`() {
         menu()
-        compose.onNodeWithText("No track followed").assertExists()
-        compose.onNodeWithText("Choose one under Tracks").performClick()
+        compose.onNodeWithText("Not on a track").assertExists()
+        compose.onNodeWithText("Ivan picks a shown track up as soon as you ride onto it").performClick()
         assertEquals(MenuPage.TRACKS, page)
         compose.onNodeWithText("3 tracks", substring = true).assertExists()
-        compose.onNodeWithText("Long-press a file to delete it.").assertExists()
+        compose.onNodeWithText("Long-press a file to delete it.", substring = true).assertExists()
         compose.onNodeWithText("ACT Slovenia").performClick() // opens the file
         compose.onNodeWithText("Day 2").assertExists()
-        compose.onAllNodesWithText("Follow")[1].performClick()
-        assertEquals("ACT Slovenia.gpx#1", activeKey)
-        compose.onNodeWithText("ACT Slovenia").performClick() // closed: the file says which of its tracks is followed
-        compose.onNodeWithText("Following: Day 2").assertExists()
+        // Ivan picked Day 2: the closed file says so
+        activeKey = "ACT Slovenia.gpx#1"
+        compose.onNodeWithText("ACT Slovenia").performClick()
+        compose.onNodeWithText("On track: Day 2").assertExists()
 
         // Back to the start page: the stage with its file
         page = MenuPage.ROOT
-        compose.onNodeWithText("FOLLOWING").assertExists()
+        compose.onNodeWithText("ON TRACK").assertExists()
         compose.onNodeWithText("Day 2").assertExists()
         compose.onNodeWithText("ACT Slovenia · 10 km", substring = true).assertExists()
         compose.onNodeWithText("Waiting for the\nposition on the track").assertExists()
+        compose.onNodeWithText("Stop").assertDoesNotExist()
     }
 
     @Test
-    fun `stop can be undone for a few seconds, reverse flips the direction`() {
+    fun `the start page says what continues at the end, how far off the track one is, and reverses`() {
         activeKey = "TET Croatia.gpx#0"
         menu()
         compose.onNodeWithText("TET Croatia").assertExists()
         compose.onNodeWithText("10 km · 2 waypoints").assertExists()
         compose.onNodeWithText("Reverse").performClick()
-        compose.onNodeWithText("FOLLOWING · REVERSED").assertExists()
+        compose.onNodeWithText("ON TRACK · REVERSED").assertExists()
 
-        compose.onNodeWithText("Stop").performClick()
-        compose.onNodeWithText("Stopped following “TET Croatia”").assertExists()
-        compose.onNodeWithText("Undo").performClick()
-        assertEquals("TET Croatia.gpx#0", activeKey); assertTrue(reversed)
+        continuing = listOf("Day 1", "Day 2")
+        compose.onNodeWithText("At the end, continues on Day 1, Day 2").assertExists()
+        continuing = emptyList()
+        compose.onNodeWithText("No shown track continues at its end").assertExists()
 
-        compose.onNodeWithText("Stop").performClick()
-        compose.mainClock.advanceTimeBy(8_500)
-        compose.onNodeWithText("No track followed").assertExists()
+        progress = TrackProgress(1000.0, 9000.0, offTrackM = 87.0)
+        compose.onNodeWithText("OFF TRACK · 85 M BACK").assertExists()
+        progress = TrackProgress(1000.0, 9000.0)
+        compose.onNodeWithText("ON TRACK · REVERSED").assertExists()
+
         compose.onNodeWithContentDescription("Close menu").performClick()
         assertTrue(dismissed)
     }
 
     @Test
-    fun `tracks are hidden and shown per file, deleted after a long press, imported with the button`() {
+    fun `tracks are shown and hidden per file and per track, deleted after a long press, imported with the button`() {
         page = MenuPage.TRACKS
         menu()
-        compose.onAllNodesWithContentDescription("Hide on the map")[0].performClick()
+        compose.onAllNodesWithText("Show all")[0].performClick()
         assertEquals(setOf("ACT Slovenia.gpx#0", "ACT Slovenia.gpx#1", "ACT Slovenia.gpx#2"), hidden)
-        compose.onNodeWithContentDescription("Show on the map").performClick()
+        compose.onAllNodesWithText("Show all")[0].performClick()
+        assertTrue(hidden.isEmpty())
+        compose.onNodeWithText("ACT Slovenia").performClick() // opens the file
+        compose.onAllNodesWithText("Show")[1].performClick()
+        assertEquals(setOf("ACT Slovenia.gpx#1"), hidden)
+        compose.onNodeWithText("Show all 2/3").assertExists()
+        compose.onAllNodesWithText("Show")[1].performClick()
         assertTrue(hidden.isEmpty())
 
         compose.onNodeWithText("TET Croatia").performTouchInput { longClick() }

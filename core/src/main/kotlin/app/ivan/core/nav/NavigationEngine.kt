@@ -76,6 +76,8 @@ data class NavState(
     val nearEnd: Boolean = false,
     /** Time between fixes the receiver delivers (s): 1.0 for most phones, 0.1–0.2 for 5–10 Hz receivers. */
     val fixIntervalS: Double = 1.0,
+    /** Smoothed GPS heading (not the track's), null while standing – for picking the track one rides on. */
+    val gpsHeadingDeg: Double? = null,
 )
 
 /**
@@ -113,6 +115,8 @@ class NavigationEngine {
     private var autoZoom = AutoZoom()
 
     private var track: Track? = null
+    /** The track followed now (tests). */
+    internal val followedTrack: Track? get() = track
     private var reversed = false
     private var matcher: TrackMatcher? = null
     private var curves: CurveDetector? = null
@@ -275,7 +279,7 @@ class NavigationEngine {
             autoZoom = zoom, match = match, nextCurve = nextCurve, nextWaypoint = nextWaypoint,
             wrongDirection = wrongDirection, reversed = reversed,
             nextFuel = nextFuel, nextObstacle = nextObstacle, surface = surfaceNow, climb = climb, nearEnd = nearEnd,
-            fixIntervalS = interval,
+            fixIntervalS = interval, gpsHeadingDeg = gpsHeading,
         )
     }
 
