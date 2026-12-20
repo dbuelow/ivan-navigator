@@ -38,6 +38,9 @@ class RideLogReplay(private val tracks: Map<String, Track>) {
         /** Unreadable lines (cut off by a crash or an empty battery) – skipped. */
         var broken = 0
         val missingTracks = linkedSetOf<String>()
+        /** GPS altitudes held back by the altitude filter, and the range of the ones shown (not compared, for reading). */
+        var altitudesHeld = 0
+        var shownAltitudes: ClosedFloatingPointRange<Double>? = null
         val diffs = linkedMapOf<String, FieldDiff>()
         val differing get() = diffs.values.sumOf { it.count }
         val ok get() = differing == 0 && missingTracks.isEmpty()
@@ -79,11 +82,13 @@ class RideLogReplay(private val tracks: Map<String, Track>) {
                         lat = lat, lon = lon,
                         speedMps = rec.num("gpsSpd"), bearingDeg = rec.num("brg"), accuracyM = rec.num("acc"),
                         timeMillis = t, simulated = rec["sim"] == true,
-                        altitudeM = rec.num("alt"), receivedAtMs = rec.long("rx") ?: t,
+                        altitudeM = rec.num("alt"), receivedAtMs = rec.long("rx") ?: t, verticalAccuracyM = rec.num("vacc"),
                     ).sanitized()
                     if (fix == null) { report.broken++; continue } // cleaned like GPS: an impossible position is dropped
                     report.fixes++
                     val state = engine.update(fix)
+                    if (fix.altitudeM != null && state.altitudeM == null) report.altitudesHeld++
+                    state.altitudeM?.let { a -> report.shownAltitudes = report.shownAltitudes?.let { minOf(it.start, a)..maxOf(it.endInclusive, a) } ?: a..a }
                     if (!trackKnown) { report.withoutTrack++; continue }
                     if (warmUp < WARM_UP) { warmUp++; report.warmUp++; continue }
                     report.compared++
@@ -130,6 +135,7 @@ class RideLogReplay(private val tracks: Map<String, Track>) {
             val time = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
             appendLine("== $title")
             appendLine("fixes ${report.fixes} · compared ${report.compared} · warm-up ${report.warmUp} · without track ${report.withoutTrack}")
+            report.shownAltitudes?.let { appendLine("altitude shown %.0f…%.0f m · held back %d".format(Locale.US, it.start, it.endInclusive, report.altitudesHeld)) }
             if (report.broken > 0) appendLine("skipped ${report.broken} unreadable lines (cut off by a crash or an empty battery?)")
             for (m in report.missingTracks) appendLine("MISSING TRACK $m – put its GPX next to the log (tracks/) or into testdata/gpx")
             if (report.diffs.isEmpty()) { appendLine(if (report.compared > 0) "no differences" else "nothing compared"); return@buildString }

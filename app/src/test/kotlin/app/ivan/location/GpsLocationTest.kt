@@ -51,6 +51,19 @@ class GpsLocationTest {
     }
 
     @Test
+    fun `the vertical accuracy comes with the altitude it belongs to`() {
+        val gps = GpsLocation(app)
+        gps.start { fixes += it }
+        send(location(46.0, 14.0) { altitude = 600.0; mslAltitudeMeters = 552.0; mslAltitudeAccuracyMeters = 24f; verticalAccuracyMeters = 9f })
+        send(location(46.0, 14.0) { altitude = 600.0; mslAltitudeMeters = 552.0; verticalAccuracyMeters = 9f })
+        send(location(46.0, 14.0) { altitude = 600.0; verticalAccuracyMeters = 9f })
+        send(location(46.0, 14.0) { altitude = 600.0 })
+        send(location(46.0, 14.0) { verticalAccuracyMeters = 9f })
+        assertEquals(listOf(24.0, null, 9.0, null, null), fixes.map { it.verticalAccuracyM })
+        gps.stop()
+    }
+
+    @Test
     fun `missing values stay unknown, impossible ones are cleaned, unusable positions dropped`() {
         val gps = GpsLocation(app)
         gps.start { fixes += it }

@@ -23,7 +23,7 @@ object RideLogFormat {
         val f = s.fix
         return JsonLine().apply {
             str("type", "nav"); num("t", f.timeMillis); num("rx", f.receivedAtMs)
-            raw("lat", f.lat); raw("lon", f.lon); raw("alt", f.altitudeM); raw("acc", f.accuracyM)
+            raw("lat", f.lat); raw("lon", f.lon); raw("alt", f.altitudeM); raw("vacc", f.verticalAccuracyM); raw("acc", f.accuracyM)
             raw("gpsSpd", f.speedMps); raw("brg", f.bearingDeg); bool("sim", f.simulated)
             results(s)
             s.surface?.let { str("surface", it.name.lowercase()) }

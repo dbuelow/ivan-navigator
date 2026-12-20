@@ -199,7 +199,7 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
             if (s !== leg) {
                 leg = s
                 animation.newLeg(s.display, s.predicted, LocationHub.publishedAtNanos, LocationHub.arrivalIntervalMs)
-                if (useCompass) compass.setLocation(s.fix.lat, s.fix.lon, s.fix.altitudeM)
+                if (useCompass) compass.setLocation(s.fix.lat, s.fix.lon, s.altitudeM)
                 // Auto-zoom (option) is paused after a manual zoom and resumes only while riding (not when standing and looking around)
                 if (camera.zoomPausedUntil != 0L && SystemClock.elapsedRealtime() >= camera.zoomPausedUntil && s.speedMps > 1.4) camera.zoomPausedUntil = 0L
             }

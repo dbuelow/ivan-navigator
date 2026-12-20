@@ -66,12 +66,46 @@ class NavMathTest {
 
     @Test
     fun `auto zoom follows speed with hysteresis`() {
-        val z = AutoZoom(hysteresisKmh = 5.0)
-        assertEquals(17, z.update(10.0))
-        assertEquals(17, z.update(27.0)) // just above 25 → no switch yet
-        assertEquals(16, z.update(31.0))
-        assertEquals(16, z.update(22.0)) // just below 25 → stays
-        assertEquals(17, z.update(19.0))
-        assertEquals(14, z.update(120.0))
+        val z = AutoZoom(hysteresisKmh = 5.0, zoomInAfterMs = 0, zoomOutAfterMs = 0)
+        assertEquals(17, z.update(10.0, 0))
+        assertEquals(17, z.update(27.0, 1)) // just above 25 → no switch yet
+        assertEquals(16, z.update(31.0, 2))
+        assertEquals(16, z.update(22.0, 3)) // just below 25 → stays
+        assertEquals(17, z.update(19.0, 4))
+        assertEquals(14, z.update(120.0, 5))
+    }
+
+    @Test
+    fun `auto zoom goes out after a short and in after a long time`() {
+        val z = AutoZoom() // out after 2 s, in after 15 s
+        assertEquals(17, z.update(60.0, 0))
+        assertEquals(17, z.update(60.0, 1_900))
+        assertEquals(15, z.update(60.0, 2_000)) // 2 s faster: out, straight to the band of the speed
+        // Braking for a corner: 12 s slower, then fast again – stays out
+        for (t in 3_000L..15_000L step 1_000) assertEquals(15, z.update(30.0, t))
+        assertEquals(15, z.update(60.0, 16_000))
+        // A slow stretch: in after 15 s
+        assertEquals(15, z.update(30.0, 20_000))
+        assertEquals(15, z.update(30.0, 34_900))
+        assertEquals(16, z.update(30.0, 35_000))
+        // A burst under 2 s does not zoom out; the clock starts again each time
+        assertEquals(16, z.update(80.0, 40_000))
+        assertEquals(16, z.update(40.0, 41_000))
+        assertEquals(16, z.update(80.0, 41_500))
+        assertEquals(16, z.update(80.0, 43_000))
+        assertEquals(14, z.update(80.0, 43_500))
+    }
+
+    @Test
+    fun `auto zoom restarts its wait when the direction or the clock changes`() {
+        val z = AutoZoom(zoomInAfterMs = 5_000, zoomOutAfterMs = 5_000)
+        assertEquals(17, z.update(60.0, 0))
+        assertEquals(15, z.update(60.0, 5_000))
+        assertEquals(15, z.update(10.0, 6_000)) // in: waiting since 6 s
+        assertEquals(15, z.update(100.0, 8_000)) // out now: waiting since 8 s
+        assertEquals(15, z.update(100.0, 12_000))
+        assertEquals(15, z.update(100.0, 1_000)) // clock went back (replay): waits again
+        assertEquals(15, z.update(100.0, 5_999))
+        assertEquals(14, z.update(100.0, 6_000))
     }
 }

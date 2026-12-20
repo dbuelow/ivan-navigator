@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 
 /** Impossible values from the location source (mock-location apps, faulty drivers, edited ride logs). */
 class GpsInputTest {
-    private val good = GpsFix(46.0, 14.0, 10.0, 90.0, 5.0, 1000L, altitudeM = 300.0)
+    private val good = GpsFix(46.0, 14.0, 10.0, 90.0, 5.0, 1000L, altitudeM = 300.0, verticalAccuracyM = 20.0)
 
     @Test
     fun `a sound fix stays as it is`() {
@@ -20,11 +20,12 @@ class GpsInputTest {
     @Test
     fun `impossible values become unknown`() {
         for (bad in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
-            val f = assertNotNull(good.copy(speedMps = bad, bearingDeg = bad, accuracyM = bad, altitudeM = bad).sanitized())
+            val f = assertNotNull(good.copy(speedMps = bad, bearingDeg = bad, accuracyM = bad, altitudeM = bad, verticalAccuracyM = bad).sanitized())
             assertEquals(GpsFix(46.0, 14.0, null, null, null, 1000L), f)
         }
-        val neg = assertNotNull(good.copy(speedMps = -1.0, accuracyM = -3.0).sanitized())
-        assertNull(neg.speedMps); assertNull(neg.accuracyM)
+        val neg = assertNotNull(good.copy(speedMps = -1.0, accuracyM = -3.0, verticalAccuracyM = -2.0).sanitized())
+        assertNull(neg.speedMps); assertNull(neg.accuracyM); assertNull(neg.verticalAccuracyM)
+        assertNull(assertNotNull(good.copy(verticalAccuracyM = -2.0).sanitized()).verticalAccuracyM)
         assertEquals(10.0, assertNotNull(good.copy(bearingDeg = 370.0).sanitized()).bearingDeg!!, 1e-9)
         assertEquals(270.0, assertNotNull(good.copy(bearingDeg = -90.0).sanitized()).bearingDeg!!, 1e-9)
     }
@@ -56,10 +57,10 @@ class GpsInputTest {
 
     @Test
     fun `auto zoom and heading filter ignore non-finite input`() {
-        val z = AutoZoom()
-        z.update(100.0)
-        assertEquals(14, z.update(Double.NaN))
-        assertEquals(14, z.update(Double.POSITIVE_INFINITY))
+        val z = AutoZoom(zoomOutAfterMs = 0)
+        z.update(100.0, 0)
+        assertEquals(14, z.update(Double.NaN, 1))
+        assertEquals(14, z.update(Double.POSITIVE_INFINITY, 2))
         val h = HeadingFilter()
         h.update(90.0, 10.0)
         assertEquals(90.0, h.update(Double.NaN, 10.0)!!, 1e-9)

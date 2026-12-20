@@ -282,7 +282,7 @@ private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chip
                 else -> Spacer(Modifier.weight(1f))
             }
             if (showStatus) StatusLine(
-                gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.fix?.altitudeM else null,
+                gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.altitudeM else null,
                 Modifier.widthIn(max = statusMax), chips = chips, chipsOnly = !settings.showStatusLine, oneLine = true,
             )
         }

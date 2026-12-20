@@ -19,7 +19,7 @@ class RideLogStepsTest {
             """
             {"type":"session","t":1000,"up":5}
             {"type":"track","t":1000,"fp":"abc","rev":true}
-            {"type":"nav","t":2000,"rx":500,"lat":46.1,"lon":14.2,"gpsSpd":10.5,"brg":90,"acc":4,"alt":300}
+            {"type":"nav","t":2000,"rx":500,"lat":46.1,"lon":14.2,"gpsSpd":10.5,"brg":90,"acc":4,"alt":300,"vacc":24}
             {"type":"nav","t":3000,"rx":1500,"lat":46.2,"lon":14.3,"sim":true}
             {"type":"nav","t":3500,"lat":46.3
             {"type":"frames","t":4000,"n":10}
@@ -35,7 +35,7 @@ class RideLogStepsTest {
         assertEquals("abc", follow.fingerprint); assertTrue(follow.reversed)
         assertEquals(File(tmp, "tracks/abc.gpx"), follow.gpx)
         val f1 = assertIs<ReplayStep.Fix>(steps[1]); val f2 = assertIs<ReplayStep.Fix>(steps[2])
-        assertEquals(0, f1.waitMs); assertEquals(10.5, f1.fix.speedMps); assertEquals(300.0, f1.fix.altitudeM)
+        assertEquals(0, f1.waitMs); assertEquals(10.5, f1.fix.speedMps); assertEquals(300.0, f1.fix.altitudeM); assertEquals(24.0, f1.fix.verticalAccuracyM)
         assertEquals(1000, f2.waitMs); assertTrue(f2.fix.simulated); assertNull(f2.fix.speedMps)
         assertEquals(0, (steps[3] as ReplayStep.Fix).waitMs, "a new session starts a new clock")
         assertEquals(0, (steps[4] as ReplayStep.Fix).waitMs, "the clock never runs backwards")

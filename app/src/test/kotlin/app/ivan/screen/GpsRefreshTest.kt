@@ -60,6 +60,8 @@ class GpsRefreshTest {
     fun `by default it reads the GPS service's state - satellites heard while searching`() {
         val status = GpsStatus(RuntimeEnvironment.getApplication())
         val real = GpsRefresh(status)
+        // A fix published by an earlier test in this JVM must be old: no GPS reception, still searching
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(11_000)) // GPS_TIMEOUT_MS + 1 s
         app.ivan.location.LocationHub.gpsStarted()
         app.ivan.location.LocationHub.publishSatellites(SatelliteReport(found = 7, ready = 2, bestCn0 = 31.0))
         try {

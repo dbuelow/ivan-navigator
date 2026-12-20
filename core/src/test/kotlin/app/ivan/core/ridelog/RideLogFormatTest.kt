@@ -24,11 +24,11 @@ class RideLogFormatTest {
     fun `a nav line holds the GPS inputs at full precision and the rounded results`() {
         val e = NavigationEngine().apply { setTrack(track, false, emptyList()) }
         val p = track.poseAt(1_000.0)
-        val fix = GpsFix(p.lat, p.lon, 12.345678, 1.5, 4.25, 1_800_000_000_123L, simulated = true, altitudeM = 512.75, receivedAtMs = 98_765L)
+        val fix = GpsFix(p.lat, p.lon, 12.345678, 1.5, 4.25, 1_800_000_000_123L, simulated = true, altitudeM = 512.75, receivedAtMs = 98_765L, verticalAccuracyM = 24.5)
         val s = e.update(fix)
         val m = JsonLine.parse(RideLogFormat.nav(s))
         assertEquals("nav", m["type"]); assertEquals(1_800_000_000_123L, m["t"]); assertEquals(98_765L, m["rx"])
-        assertEquals(p.lat, m["lat"]); assertEquals(p.lon, m["lon"]); assertEquals(512.75, m["alt"]); assertEquals(4.25, m["acc"])
+        assertEquals(p.lat, m["lat"]); assertEquals(p.lon, m["lon"]); assertEquals(512.75, m["alt"]); assertEquals(24.5, m["vacc"]); assertEquals(4.25, m["acc"])
         assertEquals(12.345678, m["gpsSpd"]); assertEquals(1.5, m["brg"]); assertEquals(true, m["sim"])
         assertEquals(12.35, m["spd"]); assertEquals(s.snapped, m["snap"]); assertEquals(s.autoZoom.toLong(), m["zoom"])
         val match = s.match!!
@@ -46,7 +46,7 @@ class RideLogFormatTest {
     fun `without a track or GPS values those fields are left out`() {
         val s = NavigationEngine().update(GpsFix(46.0, 14.0, null, null, null, 5L))
         val m = JsonLine.parse(RideLogFormat.nav(s))
-        for (k in listOf("alt", "acc", "gpsSpd", "brg", "dTrack", "along", "left", "off", "curveIn")) assertFalse(k in m, k)
+        for (k in listOf("alt", "vacc", "acc", "gpsSpd", "brg", "dTrack", "along", "left", "off", "curveIn")) assertFalse(k in m, k)
         assertEquals(0.0, m["spd"]); assertEquals(false, m["sim"])
         val r = JsonLine().apply { results(s) }.finish()
         assertTrue(r.startsWith("{\"spd\":\"".dropLast(1)), r)

@@ -120,8 +120,9 @@ object Navigation {
 
     @Synchronized
     fun onFix(fix: GpsFix) {
-        Modules.onFix(fix)
         val state = engine.update(fix)
+        // Modules (recording) get the plausible altitude only (an implausible one is dropped by the engine)
+        Modules.onFix(if (state.altitudeM == fix.altitudeM) fix else fix.copy(altitudeM = state.altitudeM))
         LocationHub.publish(state)
         Modules.onNavigation(state)
         // A replayed ride follows the tracks followed then (its log says which)

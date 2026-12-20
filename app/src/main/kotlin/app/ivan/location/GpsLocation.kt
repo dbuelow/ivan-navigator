@@ -77,6 +77,13 @@ class GpsLocation(context: Context) {
         else -> null
     }
 
+    /** Vertical accuracy of [seaLevelAltitude], where the device reports one. */
+    private fun Location.seaLevelAltitudeAccuracy(): Double? = when {
+        Build.VERSION.SDK_INT >= 34 && hasMslAltitude() -> if (hasMslAltitudeAccuracy()) mslAltitudeAccuracyMeters.toDouble() else null
+        hasAltitude() && hasVerticalAccuracy() -> verticalAccuracyMeters.toDouble()
+        else -> null
+    }
+
     private companion object {
         /** Shortest time between fixes asked for (10 Hz). */
         const val MIN_INTERVAL_MS = 100L
@@ -91,5 +98,6 @@ class GpsLocation(context: Context) {
         timeMillis = time,
         altitudeM = seaLevelAltitude(),
         receivedAtMs = SystemClock.elapsedRealtime(),
+        verticalAccuracyM = seaLevelAltitudeAccuracy(),
     )
 }

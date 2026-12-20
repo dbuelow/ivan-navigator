@@ -294,7 +294,7 @@ private fun MapArea(
 @Composable
 private fun StatusLineHost(gps: GpsStatus, nav: NavState?, chips: List<StatusChip>, chipsOnly: Boolean, modifier: Modifier) {
     StatusLine(
-        gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.fix?.altitudeM else null,
+        gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.altitudeM else null,
         modifier, chips = chips, chipsOnly = chipsOnly,
     )
 }
