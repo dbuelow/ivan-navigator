@@ -6,6 +6,7 @@ import app.ivan.core.distanceMeters
 import app.ivan.core.gpx.GpxRecording
 import app.ivan.core.gpx.RecordingFilter
 import app.ivan.core.nav.GpsFix
+import app.ivan.core.nav.GpsStart
 import app.ivan.module.PositionFiles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +57,7 @@ object TrackRecorder {
     private var writer: Writer? = null
     private var filter = RecordingFilter()
     private val lock = Any()
+    private val gpsStart = GpsStart()
 
     fun dir(context: Context): File = PositionFiles.dir(context, DIR)
 
@@ -149,9 +151,14 @@ object TrackRecorder {
         if (points < 2) { s.file.delete(); null } else s.file
     }
 
-    /** Every fix of the GPS service. Simulated rides only with [recordSimulated]. */
+    /**
+     * Every fix of the GPS service (also while not recording: it tells when the GPS started). Simulated rides only
+     * with [recordSimulated]. Not in the first seconds after a GPS start ([GpsStart.settling]): the receiver can be
+     * kilometres off then (ride 2026-12-18, R5).
+     */
     fun onFix(fix: GpsFix) {
-        if (!_recording.value || (fix.simulated && !recordSimulated)) return
+        val settling = synchronized(gpsStart) { gpsStart.update(fix.receivedAtMs); gpsStart.settling }
+        if (!_recording.value || (fix.simulated && !recordSimulated) || settling) return
         synchronized(lock) {
             val w = writer ?: return // not started or still being continued
             val newSegment = filter.startsSegment

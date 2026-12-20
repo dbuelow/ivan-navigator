@@ -64,6 +64,13 @@ class RecordingTest {
 
     private fun fix(i: Int, accuracy: Double = 5.0) = GpsFix(46.0 + i * 0.0002, 14.0, 10.0, 0.0, accuracy, 1_000_000L + i * 2000L, altitudeM = 300.0 + i)
 
+    /** The GPS started 20 s before [fix] number [i] – the fixes of its first 20 s are not recorded (R5). */
+    private fun gpsRunning(i: Int = 0) {
+        val t = 1_000_000L + i * 2000L
+        TrackRecorder.onFix(fix(i).copy(timeMillis = 0, receivedAtMs = 0)) // whatever ran before: a new start follows
+        for (s in t - 20_000 until t step 1000) TrackRecorder.onFix(fix(i).copy(timeMillis = s, receivedAtMs = s))
+    }
+
     private fun waitResumed() {
         val t0 = System.currentTimeMillis()
         while (TrackRecorder.stats.value?.resuming == true && System.currentTimeMillis() - t0 < 5000) Thread.sleep(10)
@@ -76,6 +83,7 @@ class RecordingTest {
         assertFalse(TrackRecorder.recording.value)
         TrackRecorder.start()
         assertTrue(TrackRecorder.recording.value)
+        gpsRunning()
         for (i in 0 until 5) TrackRecorder.onFix(fix(i))
         TrackRecorder.onFix(fix(5, accuracy = 80.0))
         TrackRecorder.onFix(fix(6).copy(simulated = true))
@@ -93,6 +101,30 @@ class RecordingTest {
         assertEquals(88.9, TrackRecorder.lengthM(ctx, file), 1.0) // from the cache
         TrackRecorder.delete(ctx, file)
         assertTrue(TrackRecorder.list(ctx).isEmpty())
+    }
+
+    @Test
+    fun `the first 20 s after a GPS start are not recorded - the receiver can be far off then (ride 2026-12-18, R5)`() {
+        TrackRecorder.init(Ctx(tmp))
+        TrackRecorder.start()
+        // 16 s 2 km off with a good claimed accuracy, a minute without fixes, then the right place
+        val off = 0.018
+        TrackRecorder.onFix(fix(0).copy(timeMillis = 0, receivedAtMs = 0))
+        for (s in 0 until 16) TrackRecorder.onFix(fix(s).copy(lat = 46.0 + off + s * 1e-5, timeMillis = 100_000L + s * 1000, receivedAtMs = 100_000L + s * 1000))
+        assertEquals(0, TrackRecorder.stats.value!!.points)
+        // Back after 60 s: a new start again – recorded from 20 s on
+        val t = 176_000L
+        for (s in 0 until 30) TrackRecorder.onFix(fix(s).copy(timeMillis = t + s * 1000, receivedAtMs = t + s * 1000))
+        val gpx = assertNotNull(TrackRecorder.stop()).readText()
+        val lats = Regex("""lat="([0-9.]+)"""").findAll(gpx).map { it.groupValues[1].toDouble() }.toList()
+        assertTrue(lats.isNotEmpty() && lats.all { it < 46.0 + off / 2 }, "none of the wrong positions")
+        assertEquals(10, lats.size, "20 s settling, then 10 fixes 1 s apart")
+
+        // The GPS kept running while not recording: a recording started then records at once
+        TrackRecorder.start()
+        TrackRecorder.onFix(fix(29).copy(timeMillis = t + 30_000, receivedAtMs = t + 30_000))
+        assertEquals(1, TrackRecorder.stats.value!!.points)
+        TrackRecorder.stop()
     }
 
     @Test
@@ -167,6 +199,7 @@ class RecordingTest {
         waitResumed()
         assertEquals(3, TrackRecorder.stats.value!!.points)
         assertEquals(5L, TrackRecorder.stats.value!!.startedAtMs)
+        gpsRunning(10)
         for (i in 10 until 13) TrackRecorder.onFix(fix(i))
         val done = assertNotNull(TrackRecorder.stop())
         val segments = done.bufferedReader().useLines { GpxRecording.readSegments(it) }
@@ -206,6 +239,7 @@ class RecordingTest {
         assertEquals(1_700_000_000_000L, File(dir, "Ride_a.gpx").lastModified(), "the list is sorted by it")
         assertFalse(old.exists(), "old folder emptied and removed")
         assertFalse(done.exists())
+        gpsRunning(20)
         TrackRecorder.onFix(fix(20))
         val stopped = assertNotNull(TrackRecorder.stop())
         assertEquals(File(dir, "Ride_b.gpx"), stopped)
@@ -297,12 +331,14 @@ class RecordingTest {
         val running = TrackRecorder.stats.value!!.file
         TrackRecorder.start()
         assertEquals(running, TrackRecorder.stats.value!!.file)
+        gpsRunning()
         for (i in 0 until 3) TrackRecorder.onFix(fix(i))
         val first = assertNotNull(TrackRecorder.stop())
 
         TrackRecorder.recordSimulated = true
         try {
             TrackRecorder.start()
+            gpsRunning()
             for (i in 0 until 3) TrackRecorder.onFix(fix(i).copy(simulated = true))
             val second = assertNotNull(TrackRecorder.stop(), "debug build: a simulated ride is recorded")
             if (first.name.removeSuffix(".gpx") == second.name.removeSuffix(" (2).gpx")) assertTrue(second.name.endsWith(" (2).gpx"))

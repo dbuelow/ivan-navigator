@@ -34,9 +34,16 @@ class RecordingPageTest : ScreenTest() {
 
     private fun page() = compose.setContent { IvanDarkTheme { RecordingModule.Page(host) } }
 
+    /** The GPS started 20 s before the first [fix] – the fixes of its first 20 s are not recorded. */
+    private fun gpsRunning() {
+        RecordingModule.onFix(fix(0).copy(timeMillis = 0, receivedAtMs = 0))
+        for (s in 980_000L until 1_000_000L step 1000) RecordingModule.onFix(fix(0).copy(timeMillis = s, receivedAtMs = s))
+    }
+
     /** Records [n] fixes from the page: Start, ride, Stop. */
     private fun record(n: Int) {
         compose.onNodeWithText("Start").performClick()
+        gpsRunning()
         repeat(n) { RecordingModule.onFix(fix(it)) }
         compose.onNodeWithText("Stop").performClick()
         compose.waitForIdle()
@@ -63,6 +70,7 @@ class RecordingPageTest : ScreenTest() {
         repeat(5) { RecordingModule.onFix(fix(it)) }
         assertEquals(0, TrackRecorder.stats.value!!.points)
         host.replaying.value = false
+        gpsRunning()
         repeat(30) { RecordingModule.onFix(fix(it)) }
         compose.waitUntil(3000) { RecordingModule.notificationText.value?.startsWith("Recording ride · ") == true }
         compose.onNodeWithText(" Recording").assertExists()
