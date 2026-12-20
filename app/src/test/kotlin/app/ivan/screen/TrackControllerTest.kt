@@ -120,6 +120,36 @@ class TrackControllerTest {
     }
 
     @Test
+    fun `a recreated screen keeps the track ridden on - the shown tracks go to the navigation only once the files are read`() = runTest {
+        val ctx = FakeContext(tmp)
+        val c = TrackController(GpxRepository(ctx))
+        c.add(File(tmp, "ACT.gpx").apply { writeText(twoDays()) })
+        try {
+            c.offerShown()
+            c.follow("ACT.gpx#0")
+            c.carryOut(c.request!!)
+            val riding = Navigation.Selection("ACT.gpx#0", false, auto = false)
+            assertEquals(riding, Navigation.selection.value)
+
+            // Map reload, font size, dark mode: a new screen whose files are not read yet (review 20, A1)
+            val again = TrackController(GpxRepository(ctx))
+            again.offerShown()
+            assertEquals(riding, Navigation.selection.value, "not let go of because nothing was read yet")
+            again.start()
+            assertNull(again.request, "the navigation still rides on it: nothing to set")
+            again.offerShown()
+            assertEquals(riding, Navigation.selection.value)
+            assertSame(again.activeTrack, Navigation.followed.first, "the track read again is followed")
+            again.onSelection(Navigation.selection.value!!)
+            assertNull(again.notice, "no \"Now on\" for the same track")
+            assertEquals("ACT.gpx#0", again.activeKey)
+        } finally {
+            Navigation.setShown(emptyList())
+            Navigation.select(null, null, false, emptyList())
+        }
+    }
+
+    @Test
     fun `a fresh start follows the last session's track only if it is still shown, and GPS stays on while tracks are shown`() = runTest {
         val ctx = FakeContext(tmp)
         val c = TrackController(GpxRepository(ctx))

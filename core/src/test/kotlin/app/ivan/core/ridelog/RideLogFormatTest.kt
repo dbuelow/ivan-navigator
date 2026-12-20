@@ -66,6 +66,9 @@ class RideLogFormatTest {
         val fp = RideLogFormat.fingerprint(Track("a", pts))
         assertEquals(fp, RideLogFormat.fingerprint(Track("other name", pts)), "the name does not count")
         assertTrue(fp.matches(Regex("[0-9a-f]{8}-${pts.size}")), fp)
+        assertTrue(RideLogFormat.isFingerprint(fp))
+        for (bad in listOf("", "abc", "../../x", "0123abcd-12/../../x", "0123ABCD-12", "0123abcd-", "0123abcd-1a", "0123abcd-12\n"))
+            kotlin.test.assertFalse(RideLogFormat.isFingerprint(bad), bad)
         val moved = pts.toMutableList().apply { this[3] = TrackPoint(this[3].lat, this[3].lon + 1e-9) }
         assertNotEquals(fp, RideLogFormat.fingerprint(Track("a", moved)))
         val swapped = pts.toMutableList().apply { this[3] = TrackPoint(this[3].lon, this[3].lat) }

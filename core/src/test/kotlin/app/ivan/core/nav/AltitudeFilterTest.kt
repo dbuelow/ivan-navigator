@@ -37,8 +37,10 @@ class AltitudeFilterTest {
         assertEquals(14.0, f.ride(0, 30_000, 14.0))
         assertEquals(14.0, f.update(fix(39_700, 14.0))) // 9.9 s: same start
         assertNull(f.update(fix(49_800, 14.0))) // 10.1 s: settling again
-        assertEquals(14.0, f.ride(49_800, 70_000, 14.0))
-        assertNull(f.update(fix(60_000, 14.0))) // clock went back: a new start too
+        assertEquals(14.0, f.ride(49_800, 100_000, 14.0))
+        // The clock went back – still 30 s after the last start, but a new start too
+        assertNull(f.update(fix(80_000, 14.0)))
+        assertEquals(14.0, f.ride(80_200, 100_200, 14.0))
     }
 
     @Test
@@ -62,14 +64,18 @@ class AltitudeFilterTest {
         val later = 60 * 60_000L
         f.ride(later, later + 20_000, 1500.0, eastM = 20_000.0)
         assertEquals(1500.0, f.update(fix(later + 20_000, 1500.0, eastM = 20_000.0)))
+        // Up there the next fixes compare with 1500 m, not with sea level
+        assertEquals(1510.0, f.update(fix(later + 20_200, 1510.0, eastM = 20_000.0)))
     }
 
     @Test
     fun `a steady new height for a minute wins over a wrong earlier one`() {
         val f = AltitudeFilter()
         assertEquals(4040.0, f.ride(0, 20_200, 4040.0)) // wrong from the start: nothing to compare with
-        assertNull(f.ride(20_200, 80_200, 10.0))
-        assertEquals(10.0, f.update(fix(80_200, 10.0)))
+        // A real height, steady within a few metres (the spread counts, not the height itself)
+        var t = 20_200L
+        while (t < 80_200) { assertNull(f.update(fix(t, 300.0 + (t / 1000) % 3))); t += 200 }
+        assertEquals(301.0, f.update(fix(80_200, 301.0)))
     }
 
     @Test

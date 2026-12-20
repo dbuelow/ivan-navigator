@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -162,7 +163,7 @@ internal fun Dock(
     }
 }
 
-private class DockButtons(
+internal class DockButtons(
     val menu: () -> Unit, val turn: () -> Unit, val center: () -> Unit, val zoomOut: () -> Unit, val zoomIn: () -> Unit,
     val trackUp: Boolean,
     /** Map rotation for the north needle – read in the draw phase only, so a turning map doesn't recompose. */
@@ -195,7 +196,7 @@ private fun TimeLeft(timeLeft: () -> Float, modifier: Modifier) {
 
 /** Portrait: bar at the bottom edge, labelled buttons, zoom level between − and +. */
 @Composable
-private fun Bar(b: DockButtons, compact: Boolean) {
+internal fun Bar(b: DockButtons, compact: Boolean) {
     val h = dockButtonHeight(compact)
     DockSurface(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 14.dp).widthIn(max = 560.dp).fillMaxWidth()) {
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)) {
@@ -281,10 +282,14 @@ private fun DockTile(description: String, container: Color, onClick: () -> Unit,
     )
 }
 
+/** Smaller where 12 sp doesn't fit (a narrow phone with a large font: "Track u…" otherwise). */
 @Composable
 private fun Label(text: String, color: Color, weight: FontWeight = FontWeight.SemiBold) {
     Spacer(Modifier.height(3.dp))
-    Text(text, color = color, fontSize = 12.sp, fontWeight = weight, maxLines = 1, softWrap = false)
+    Text(
+        text, color = color, fontWeight = weight, maxLines = 1, softWrap = false,
+        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+    )
 }
 
 @Composable

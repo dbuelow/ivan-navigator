@@ -8,10 +8,12 @@ import app.ivan.core.nav.MapNode
 import app.ivan.core.nav.MapWay
 import app.ivan.core.nav.TrackSurface
 import app.ivan.core.nav.simplifyIndices
+import app.ivan.core.ridelog.RideLogFormat
 import org.mapsforge.core.model.Tile
 import org.mapsforge.core.util.MercatorProjection
 import org.mapsforge.map.layer.hills.DemFolder
 import org.mapsforge.map.datastore.MapDataStore
+import org.mapsforge.map.reader.MapFile
 import org.mapsforge.map.elevation.ElevationAPI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -25,6 +27,39 @@ class TrackData(
     val track: Track, val fuel: List<FuelStation>, val surface: TrackSurface?, val elevation: ElevationProfile?,
     val mapShare: Double = 1.0,
 )
+
+/**
+ * The data of the last track loaded, kept for the process: a map reload or a recreated screen (font size, dark mode)
+ * reads the track again as a new object, and loading it again would take seconds. Same track content
+ * ([RideLogFormat.fingerprint]) and same [sources] (maps and terrain, see [sourcesKey]): same result.
+ */
+object TrackDataCache {
+    private var key: String? = null
+    private var data: TrackData? = null
+
+    /** The kept data for [track], given as data of this track object; null if not kept. */
+    @Synchronized
+    fun get(track: Track, sources: String): TrackData? {
+        val d = data?.takeIf { key == keyOf(track, sources) } ?: return null
+        return if (d.track === track) d else TrackData(track, d.fuel, d.surface, d.elevation, d.mapShare)
+    }
+
+    @Synchronized
+    fun put(data: TrackData, sources: String) { key = keyOf(data.track, sources); this.data = data }
+
+    @Synchronized
+    fun clear() { key = null; data = null }
+
+    private fun keyOf(track: Track, sources: String) = "${RideLogFormat.fingerprint(track)}|$sources"
+
+    /**
+     * What the data along a track is read from: the opened maps (by their header – size, date, area; a store
+     * without one never matches another) and the terrain folder.
+     */
+    fun sourcesKey(stores: List<MapDataStore>, terrain: String): String = stores.joinToString(";", postfix = "|$terrain") { s ->
+        (s as? MapFile)?.mapFileInfo?.let { "${it.fileSize}/${it.mapDate}/${it.boundingBox}" } ?: "store@${System.identityHashCode(s)}"
+    }
+}
 
 /**
  * Reads what the offline map knows about the surroundings of a track: fuel stations, the ways the

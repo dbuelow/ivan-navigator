@@ -61,6 +61,11 @@ object RideLogFormat {
         return String.format(Locale.ROOT, "%08x-%d", crc.value, track.points.size)
     }
 
+    private val FINGERPRINT = Regex("[0-9a-f]{8}-[0-9]{1,10}")
+
+    /** [s] has the form of a [fingerprint] – only then it may name a file (a log can be edited: no "../"). */
+    fun isFingerprint(s: String): Boolean = FINGERPRINT.matches(s)
+
     /** The track as GPX with exact coordinates – parsing it gives a track with the same [fingerprint]. */
     fun gpx(track: Track): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")

@@ -17,6 +17,7 @@ import app.ivan.core.gpx.Waypoint
 import app.ivan.core.nav.NavState
 import app.ivan.core.ridelog.RideLogFormat
 import app.ivan.data.TrackData
+import app.ivan.data.TrackDataCache
 import app.ivan.data.TrackDataLoader
 import app.ivan.gpx.GpxRepository
 import app.ivan.location.Navigation
@@ -46,6 +47,9 @@ internal class TrackController(private val repo: GpxRepository) {
     /** Map/terrain data along the active track (fuel, surface, obstacles, elevation); null while it is analysed. */
     var trackData by mutableStateOf<TrackData?>(null)
         internal set
+    /** The files have been read once – before that, [entries] is empty only because nothing was read yet. */
+    var loaded by mutableStateOf(false)
+        private set
 
     val activeEntry: GpxRepository.Entry? by derivedStateOf {
         entries.firstOrNull { e -> e.gpx.tracks.indices.any { e.trackKey(it) == activeKey } }
@@ -115,8 +119,12 @@ internal class TrackController(private val repo: GpxRepository) {
     /** At least one track is shown – Ivan may pick it, so GPS keeps running in the background. */
     val anyShown: Boolean by derivedStateOf { entries.any { e -> e.gpx.tracks.indices.any { e.trackKey(it) !in hidden } } }
 
-    /** Tells the navigation which tracks are shown (indexing big tracks takes a moment: in the background). */
+    /**
+     * Tells the navigation which tracks are shown (indexing big tracks takes a moment: in the background). Not before
+     * the files are read: a recreated screen (map reload, font size, dark mode) would let go of the track ridden on.
+     */
     internal suspend fun offerShown() {
+        if (!loaded) return
         val shown = shownTracks()
         withContext(Dispatchers.Default) { Navigation.setShown(shown) }
     }
@@ -139,6 +147,7 @@ internal class TrackController(private val repo: GpxRepository) {
     suspend fun reload() {
         val known = entries
         entries = withContext(Dispatchers.IO) { repo.loadAll(known) }
+        loaded = true
     }
 
     /** Ride on a track (null = none) – Reverse, a replay, the track of the last session; Ivan goes on picking by itself. */
@@ -236,9 +245,12 @@ internal fun mapContent(entries: List<GpxRepository.Entry>, hidden: Set<String>,
     return items to waypoints
 }
 
-/** Keeps map layers and the navigation engine in line with the tracks, and loads the active track's map data. [paused]: map covered. */
+/**
+ * Keeps map layers and the navigation engine in line with the tracks, and loads the active track's map data.
+ * [sources]: what that data is read from ([TrackDataCache.sourcesKey]); [paused]: map covered.
+ */
 @Composable
-internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, settings: Settings, nav: NavState?, paused: Boolean) {
+internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, sources: String, settings: Settings, nav: NavState?, paused: Boolean) {
     LaunchedEffect(Unit) {
         tracks.start()
         Navigation.selection.collect { s -> if (s != null) tracks.onSelection(s) }
@@ -256,20 +268,21 @@ internal fun TrackSync(tracks: TrackController, map: IvanMap, look: MapLook, set
         map.tracks.setTracks(items, activeKey, activeReversed, waypoints)
     }
     // The navigation (runs in the service) picks from the shown tracks; a track set from outside goes to it too
-    LaunchedEffect(entries, hidden) { tracks.offerShown() }
+    LaunchedEffect(entries, hidden, tracks.loaded) { tracks.offerShown() }
     val request = tracks.request
     LaunchedEffect(request) { request?.let { tracks.carryOut(it) } }
     // "Continues on …" at the end of the active track
     LaunchedEffect(activeKey, activeReversed, entries, hidden) { tracks.updateContinuing() }
     // Map/terrain data along the active track: fuel stations, surface, obstacles, elevation.
     // Once per track – it doesn't depend on the direction, so "Reverse" keeps it.
+    // Kept for the process (TrackDataCache): a map reload or a recreated screen doesn't analyse the same track again.
     LaunchedEffect(activeTrack) {
         if (tracks.trackData?.track !== activeTrack) tracks.trackData = null
         val t = activeTrack ?: return@LaunchedEffect
         if (tracks.trackData != null) return@LaunchedEffect
-        val data = withContext(Dispatchers.IO) {
+        val data = withContext(Dispatchers.Default) { TrackDataCache.get(t, sources) } ?: withContext(Dispatchers.IO) {
             TrackDataLoader.load(t, map.dataStore, look.dem, ensureActive = { ensureActive() })
-        }
+        }.also { TrackDataCache.put(it, sources) }
         withContext(Dispatchers.Default) { Navigation.setTrackData(t, data.fuel, data.surface, data.elevation) }
         tracks.trackData = data
     }

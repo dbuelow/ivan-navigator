@@ -2,6 +2,7 @@ package app.ivan.ridelog
 
 import app.ivan.core.nav.GpsFix
 import app.ivan.core.ridelog.JsonLine
+import app.ivan.core.ridelog.RideLogFormat
 import app.ivan.module.ReplayStep
 import java.io.File
 
@@ -19,7 +20,9 @@ internal object RideLogSteps {
                 when (r["type"]) {
                     "track" -> {
                         val fp = r["fp"] as? String
-                        out += ReplayStep.Follow(fp, fp?.let { File(tracksDir, "$it.gpx") }, r["rev"] == true)
+                        // The copy of the track is named by its fingerprint; anything else names no file
+                        val copy = fp?.takeIf(RideLogFormat::isFingerprint)?.let { File(tracksDir, "$it.gpx") }
+                        out += ReplayStep.Follow(fp, copy, r["rev"] == true)
                     }
                     "session" -> lastRx = null // other process/boot: the receive clock may have jumped
                     "nav" -> {

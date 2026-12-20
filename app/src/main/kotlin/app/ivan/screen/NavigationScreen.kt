@@ -31,6 +31,7 @@ import app.ivan.map.IvanMap
 import app.ivan.map.MapLook
 import app.ivan.map.MapStorage
 import app.ivan.map.Terrain
+import app.ivan.data.TrackDataCache
 import app.ivan.map.ThemeLoader
 import app.ivan.module.StatusChip
 import app.ivan.modules.Modules
@@ -110,7 +111,10 @@ private fun NavigationScreen(maps: MapStorage.OpenMaps, storage: MapStorage, add
     // The menu covers the whole map: no map work behind it (the navigation itself keeps running in the service)
     val mapCovered = menu.isOpen
     MapCameraEffects(camera, map, settings, paused = mapCovered)
-    TrackSync(tracks, map, look, settings, nav, paused = mapCovered)
+    val sources = remember(maps) {
+        TrackDataCache.sourcesKey(maps.stores, settings.demFolder?.toString() ?: Terrain.downloaded(context).values.sortedBy { it.name }.joinToString(",") { "${it.name}:${it.length()}" })
+    }
+    TrackSync(tracks, map, look, sources, settings, nav, paused = mapCovered)
     val moduleChips = moduleSync(map, tracks, ::follow)
     val gps = rememberGpsStatus(map, camera, tracksNeedGps = tracks.activeKey != null || tracks.anyShown)
     NightModeSync(map, settings, gps)

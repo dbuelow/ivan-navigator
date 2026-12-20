@@ -11,7 +11,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.mapsforge.map.reader.MapFile
+import java.io.File
 
 class TrackDataLoaderTest {
     // 2 km north from (46, 14)
@@ -89,5 +93,41 @@ class TrackDataLoaderTest {
         assertTrue(half in 0.4..0.8, "$half")
         val oneTile = straightTrack(n = 2, stepM = 10.0)
         assertEquals(1.0, TrackDataLoader.mapShare(oneTile) { _, _ -> true })
+    }
+
+    @Test
+    fun `the data of the last track is kept for the same track content and sources (review 20, B1)`() {
+        TrackDataCache.clear()
+        val store = FakeStore(BoundingBox(45.9, 13.9, 46.2, 14.1), pois = { listOf(poi(46.005, 14.001, "amenity" to "fuel")) })
+        val sources = TrackDataCache.sourcesKey(listOf(store), "dem")
+        assertNull(TrackDataCache.get(track, sources))
+        val data = TrackDataLoader.load(track, store, null)
+        TrackDataCache.put(data, sources)
+        assertSame(data, TrackDataCache.get(track, sources))
+
+        // The file read again after a recreated screen: an equal track, another object – its data, given for it
+        val again = app.ivan.core.gpx.Track(track.name, track.points.toList())
+        val kept = assertNotNull(TrackDataCache.get(again, sources))
+        assertSame(again, kept.track)
+        assertSame(data.fuel, kept.fuel); assertSame(data.surface, kept.surface); assertSame(data.elevation, kept.elevation)
+        assertEquals(data.mapShare, kept.mapShare)
+
+        // Other sources or another track: read again
+        assertNull(TrackDataCache.get(track, TrackDataCache.sourcesKey(listOf(store), "other dem")))
+        assertNull(TrackDataCache.get(track, TrackDataCache.sourcesKey(listOf(FakeStore(BoundingBox(45.9, 13.9, 46.2, 14.1))), "dem")), "a store without a header never matches another")
+        assertNull(TrackDataCache.get(straightTrack(n = 22), sources))
+        TrackDataCache.clear()
+        assertNull(TrackDataCache.get(track, sources))
+    }
+
+    @Test
+    fun `a map file is known by its header, not by the object`() {
+        val file = File(System.getProperty("ivan.testdata") ?: "testdata", "maps").listFiles { f -> f.name.endsWith(".map") }?.minByOrNull { it.length() }
+        assumeTrue(file != null, "no map in testdata/maps")
+        val a = MapFile(file, null); val b = MapFile(file, null)
+        try {
+            assertEquals(TrackDataCache.sourcesKey(listOf(a), ""), TrackDataCache.sourcesKey(listOf(b), ""))
+            assertTrue(TrackDataCache.sourcesKey(listOf(a), "").startsWith("${file!!.length()}/"))
+        } finally { a.close(); b.close() }
     }
 }
