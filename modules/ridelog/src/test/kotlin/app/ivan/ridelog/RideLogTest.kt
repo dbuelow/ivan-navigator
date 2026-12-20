@@ -63,6 +63,18 @@ class RideLogTest {
     }
 
     @Test
+    fun `a track copy that cannot be written does not stop the log`() {
+        val ctx = Ctx(tmp)
+        File(RideLog.dir(ctx), "tracks").writeText("a file where the folder should be")
+        RideLog.start(ctx)
+        RideLog.onTrack(track, false)
+        val now = System.currentTimeMillis()
+        RideLog.onNavigation(nav(now))
+        RideLog.awaitWritten()
+        assertEquals(listOf("session", "track", "nav"), types(File(RideLog.dir(ctx), "ride-log_${day.format(Date(now))}.jsonl")))
+    }
+
+    @Test
     fun `a new day's file and a file deleted meanwhile start with session and track again`() {
         val ctx = Ctx(tmp)
         RideLog.start(ctx)

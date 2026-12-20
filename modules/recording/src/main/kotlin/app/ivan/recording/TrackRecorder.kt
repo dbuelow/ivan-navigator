@@ -6,6 +6,7 @@ import app.ivan.core.distanceMeters
 import app.ivan.core.gpx.GpxRecording
 import app.ivan.core.gpx.RecordingFilter
 import app.ivan.core.nav.GpsFix
+import app.ivan.module.PositionFiles
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +19,8 @@ import kotlin.concurrent.thread
 import androidx.core.content.edit
 
 /**
- * Records the ridden track as GPX into `files/recordings/`. Runs with every fix of the GPS service,
+ * Records the ridden track as GPX into the `recordings` folder ([PositionFiles]: reachable over USB from Android 11
+ * on, closed to other apps). Runs with every fix of the GPS service,
  * so it continues with the screen off and in the background. Every point is written and flushed at
  * once; a recording interrupted by a crash or an empty battery continues in the same file (new
  * segment) at the next start, until the rider stops it.
@@ -33,6 +35,7 @@ object TrackRecorder {
     private const val KEY_FILE = "file"
     private const val KEY_STARTED = "startedAt"
     private const val LENGTHS = "recording_lengths"
+    private const val DIR = "recordings"
 
     /** [resuming]: an interrupted recording is being read back – distance not known yet. */
     data class Stats(val file: File, val startedAtMs: Long, val distanceM: Double, val points: Int, val resuming: Boolean = false)
@@ -54,20 +57,36 @@ object TrackRecorder {
     private var filter = RecordingFilter()
     private val lock = Any()
 
-    fun dir(context: Context) = File(context.filesDir, "recordings").apply { mkdirs() }
+    fun dir(context: Context): File = PositionFiles.dir(context, DIR)
 
-    /** Module switched on (also at every app start): continue a recording that was not stopped (crash, battery, Quit). */
+    /**
+     * Module switched on (also at every app start): recordings of earlier versions (internal storage) move to [dir],
+     * and a recording that was not stopped (crash, battery, Quit) continues. Both in the background.
+     */
     fun init(context: Context) {
         appContext = context.applicationContext
         if (_recording.value) return
-        val name = prefs().getString(KEY_FILE, null) ?: return
+        val move = PositionFiles.leftover(appContext, DIR) != null
+        val name = prefs().getString(KEY_FILE, null)
+        if (name == null) {
+            if (move) thread(name = "recording-move") { synchronized(lock) { PositionFiles.moveIn(appContext, DIR) } }
+            return
+        }
         val file = File(dir(appContext), name)
-        if (!file.exists()) { prefs().edit { clear() }; return }
-        val started = prefs().getLong(KEY_STARTED, file.lastModified())
+        if (!move && !file.exists()) { prefs().edit { clear() }; return }
+        val started = prefs().getLong(KEY_STARTED, System.currentTimeMillis())
         // Shown as running right away; reading a long recording back takes a moment – in the background
         _stats.value = Stats(file, started, 0.0, 0, resuming = true)
         _recording.value = true
         thread(name = "recording-resume") {
+            // Moved first, under the lock: a stop meanwhile waits and then finishes the file in its new place
+            if (move) synchronized(lock) { PositionFiles.moveIn(appContext, DIR) }
+            if (!file.exists()) {
+                synchronized(lock) {
+                    if (_stats.value?.file == file) { prefs().edit { clear() }; _stats.value = null; _recording.value = false }
+                }
+                return@thread
+            }
             val segments = runCatching {
                 GpxRecording.repairTail(file)
                 file.bufferedReader().useLines { GpxRecording.readSegments(it) }
@@ -108,6 +127,8 @@ object TrackRecorder {
     /** Finishes the file (valid GPX). Returns it, or null if nothing was recorded (then it is deleted). */
     fun stop(): File? = synchronized(lock) {
         val s = _stats.value ?: return null
+        // Stopped right after the start, before the recording was moved from the old place
+        if (s.resuming && !s.file.exists()) PositionFiles.moveIn(appContext, DIR)
         runCatching {
             val w = writer
             if (w != null) {

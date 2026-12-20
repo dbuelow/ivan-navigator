@@ -21,9 +21,9 @@ tasks.register("coverage") {
 val minimums = mapOf(
     ":core" to (0.994 to 0.954),
     ":app" to (0.748 to 0.569),
-    ":module-api" to (0.942 to 0.662),
-    ":modules:recording" to (0.926 to 0.764),
-    ":modules:ridelog" to (0.985 to 0.826),
+    ":module-api" to (0.946 to 0.706),
+    ":modules:recording" to (0.930 to 0.772),
+    ":modules:ridelog" to (0.990 to 0.861),
     ":modules:autostart" to (0.876 to 0.545),
 )
 

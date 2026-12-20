@@ -57,6 +57,23 @@ class RideLogStepsTest {
     }
 
     @Test
+    fun `a fix line without position or time is skipped, one without receive time uses its time`() {
+        val log = File(tmp, "ride-log_2026-12-11.jsonl")
+        log.writeText(
+            """
+            {"type":"nav","t":1000,"lon":14.2}
+            {"type":"nav","t":1000,"lat":46.1}
+            {"type":"nav","lat":46.1,"lon":14.2}
+            {"type":"nav","t":2000,"lat":46.1,"lon":14.2}
+            {"type":"nav","t":3500,"lat":46.1,"lon":14.2}
+            """.trimIndent(),
+        )
+        val fixes = RideLogSteps.read(log).map { assertIs<ReplayStep.Fix>(it) }
+        assertEquals(listOf(0L, 1500L), fixes.map { it.waitMs })
+        assertEquals(2000L, fixes[0].fix.receivedAtMs)
+    }
+
+    @Test
     fun `impossible values of an edited log are cleaned like GPS, impossible positions dropped`() {
         val log = File(tmp, "ride-log_2026-12-09.jsonl")
         log.writeText(

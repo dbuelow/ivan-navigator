@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.ivan.module.PositionFiles
 import app.ivan.module.ModuleHost
 import app.ivan.module.rememberSaveAs
 import app.ivan.module.shareFile
@@ -154,8 +155,14 @@ internal fun RecordingPage(host: ModuleHost) {
                 RecordingRow(r, actions)
             }
         }
+        Hint(storageHint(PositionFiles.isInternal(context), context.packageName))
     }
 }
+
+/** Where the recordings are and who can reach them. */
+internal fun storageHint(internal: Boolean, packageName: String): String =
+    if (internal) "Kept in Ivan's internal storage – not reachable over USB or by other apps; save or share a recording to get it."
+    else "Folder: Android/data/$packageName/files/recordings – reachable over USB, not by other apps."
 
 private class RowActions(
     val share: (File) -> Unit,

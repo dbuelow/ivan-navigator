@@ -34,7 +34,13 @@ class RideLogPageTest : ScreenTest() {
 
     @After fun off() { RideLogModule.onDisable() }
 
-    private fun page() = compose.setContent { IvanDarkTheme { RideLogModule.Page(host) } }
+    /** The page, once its list is read (in the background – asserting before that was flaky). */
+    private fun page() {
+        compose.setContent { IvanDarkTheme { RideLogModule.Page(host) } }
+        compose.waitUntil(5000) {
+            listOf("Logged rides", "Nothing logged yet").any { compose.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
 
     /** A log with a session, a track line and [fixes] GPS fixes. */
     private fun log(day: String, fixes: Int): File = File(app.getExternalFilesDir(null), "ridelog/ride-log_$day.jsonl").apply {

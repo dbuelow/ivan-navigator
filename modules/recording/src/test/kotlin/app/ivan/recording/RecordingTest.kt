@@ -8,6 +8,9 @@ import app.ivan.core.gpx.GpxParser
 import app.ivan.core.gpx.GpxRecording
 import app.ivan.core.nav.GpsFix
 import app.ivan.module.MapFrame
+import app.ivan.module.PositionFiles
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.Test
@@ -49,11 +52,15 @@ private class Ctx(val root: File) : ContextWrapper(null) {
     val prefs = HashMap<String, Prefs>()
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = prefs.getOrPut(name) { Prefs() }
     override fun getFilesDir() = File(root, "files").apply { mkdirs() }
+    override fun getExternalFilesDir(type: String?) = File(root, "external").apply { mkdirs() }
     override fun getApplicationContext(): Context = this
 }
 
 class RecordingTest {
     @TempDir lateinit var tmp: File
+
+    @BeforeEach fun sdk() { PositionFiles.sdkInt = 36 }
+    @AfterEach fun reset() { TrackRecorder.stop(); PositionFiles.sdkInt = 36 }
 
     private fun fix(i: Int, accuracy: Double = 5.0) = GpsFix(46.0 + i * 0.0002, 14.0, 10.0, 0.0, accuracy, 1_000_000L + i * 2000L, altitudeM = 300.0 + i)
 
@@ -94,7 +101,7 @@ class RecordingTest {
         TrackRecorder.start()
         TrackRecorder.onFix(fix(0))
         assertNull(TrackRecorder.stop())
-        assertTrue(File(tmp, "files/recordings").list()!!.isEmpty())
+        assertTrue(TrackRecorder.dir(Ctx(tmp)).list()!!.isEmpty())
     }
 
     @Test
@@ -165,6 +172,73 @@ class RecordingTest {
         val segments = done.bufferedReader().useLines { GpxRecording.readSegments(it) }
         assertEquals(listOf(3, 3), segments.map { it.size })
         assertEquals(6, done.inputStream().use { GpxParser.parse(it, "x") }.tracks.flatMap { it.points }.size, "valid GPX")
+    }
+
+    @Test
+    fun `recordings are kept where USB reaches them from Android 11 on, internal on Android 10`() {
+        val ctx = Ctx(tmp)
+        assertEquals(File(tmp, "external/recordings"), TrackRecorder.dir(ctx))
+        PositionFiles.sdkInt = 29
+        assertEquals(File(tmp, "files/recordings"), TrackRecorder.dir(ctx))
+        assertTrue(storageHint(internal = true, "app.ivan").startsWith("Kept in Ivan's internal storage"))
+        assertEquals("Folder: Android/data/app.ivan/files/recordings – reachable over USB, not by other apps.", storageHint(internal = false, "app.ivan"))
+    }
+
+    private fun unfinished(f: File) = f.apply {
+        parentFile.mkdirs()
+        writeText(GpxRecording.header("Ride") + (0 until 3).joinToString("") { GpxRecording.point(46.0 + it * 0.0002, 14.0, null, 1000L * it) })
+    }
+
+    @Test
+    fun `recordings of earlier versions move from internal storage, the running one continues there`() {
+        val ctx = Ctx(tmp)
+        val old = File(tmp, "files/recordings")
+        val done = File(old, "Ride_a.gpx").apply { parentFile.mkdirs(); writeText(GpxRecording.header("A") + GpxRecording.FOOTER); setLastModified(1_700_000_000_000L) }
+        val running = unfinished(File(old, "Ride_b.gpx"))
+        ctx.getSharedPreferences("recording", 0).edit().putString("file", running.name).putLong("startedAt", 5L).apply()
+        TrackRecorder.init(ctx)
+        assertTrue(TrackRecorder.recording.value, "shown as running at once")
+        waitResumed()
+        val dir = TrackRecorder.dir(ctx)
+        assertEquals(File(dir, "Ride_b.gpx"), TrackRecorder.stats.value!!.file)
+        assertEquals(3, TrackRecorder.stats.value!!.points)
+        assertEquals(listOf(File(dir, "Ride_a.gpx")), TrackRecorder.list(ctx))
+        assertEquals(1_700_000_000_000L, File(dir, "Ride_a.gpx").lastModified(), "the list is sorted by it")
+        assertFalse(old.exists(), "old folder emptied and removed")
+        assertFalse(done.exists())
+        TrackRecorder.onFix(fix(20))
+        val stopped = assertNotNull(TrackRecorder.stop())
+        assertEquals(File(dir, "Ride_b.gpx"), stopped)
+        assertTrue(GpxRecording.isFinished(stopped.readText()))
+    }
+
+    @Test
+    fun `stopped at once after the start, the recording still ends finished in its new place`() {
+        val ctx = Ctx(tmp)
+        val running = unfinished(File(tmp, "files/recordings/Ride_c.gpx"))
+        ctx.getSharedPreferences("recording", 0).edit().putString("file", running.name).putLong("startedAt", 5L).apply()
+        TrackRecorder.init(ctx)
+        val stopped = assertNotNull(TrackRecorder.stop())
+        assertEquals(File(TrackRecorder.dir(ctx), "Ride_c.gpx"), stopped)
+        Thread.sleep(300) // the background move/read finds it stopped
+        assertTrue(GpxRecording.isFinished(stopped.readText()), stopped.readText().takeLast(60))
+        assertFalse(TrackRecorder.recording.value)
+    }
+
+    @Test
+    fun `a running recording that is in neither place is let go`() {
+        val ctx = Ctx(tmp)
+        File(tmp, "files/recordings/Ride_other.gpx").apply { parentFile.mkdirs(); writeText(GpxRecording.header("O") + GpxRecording.FOOTER) }
+        ctx.getSharedPreferences("recording", 0).edit().putString("file", "Ride_gone.gpx").putLong("startedAt", 5L).apply()
+        TrackRecorder.init(ctx)
+        val t0 = System.currentTimeMillis()
+        while (TrackRecorder.recording.value && System.currentTimeMillis() - t0 < 5000) Thread.sleep(10)
+        assertFalse(TrackRecorder.recording.value)
+        assertNull(ctx.getSharedPreferences("recording", 0).getString("file", null))
+        assertEquals(listOf("Ride_other.gpx"), TrackRecorder.list(ctx).map { it.name })
+        // Nothing running and nothing left over: no move
+        TrackRecorder.init(ctx)
+        assertFalse(TrackRecorder.recording.value)
     }
 
     @Test

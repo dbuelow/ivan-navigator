@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <files-path name="recordings" path="recordings/" />
+    <external-files-path name="recordings" path="recordings/" />
+    <!-- Android 10, or no external storage -->
+    <files-path name="recordings_internal" path="recordings/" />
 </paths>

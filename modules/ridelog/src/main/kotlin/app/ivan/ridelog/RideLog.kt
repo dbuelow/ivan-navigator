@@ -13,6 +13,7 @@ import app.ivan.core.gpx.Track
 import app.ivan.core.nav.NavState
 import app.ivan.core.ridelog.JsonLine
 import app.ivan.core.ridelog.RideLogFormat
+import app.ivan.module.PositionFiles
 import app.ivan.module.FrameStats
 import java.io.File
 import java.io.Writer
@@ -52,21 +53,14 @@ internal object RideLog {
     private var track: Track? = null
     private var trackReversed = false
 
-    /**
-     * Log folder. From Android 11 on: app-specific external storage – reachable over USB, closed to other apps (falls
-     * back to internal storage if there is none). On Android 10 apps in legacy storage mode can read other apps'
-     * external folders, and the logs hold positions, so there they stay in internal storage (Review 18 B1).
-     */
-    fun dir(context: Context): File = File(base(context), "ridelog").apply { mkdirs() }
+    /** Log folder – where files with positions are kept ([PositionFiles]). */
+    fun dir(context: Context): File = PositionFiles.dir(context, "ridelog")
 
     /** True when the logs are in internal storage – not reachable over USB, only by saving or sharing them. */
-    fun isInternal(context: Context): Boolean = base(context) == context.filesDir
+    fun isInternal(context: Context): Boolean = PositionFiles.isInternal(context)
 
     /** Android version the folder is chosen for – tests set it. */
-    internal var sdkInt: Int = Build.VERSION.SDK_INT
-
-    private fun base(context: Context): File =
-        if (sdkInt >= Build.VERSION_CODES.R) context.getExternalFilesDir(null) ?: context.filesDir else context.filesDir
+    internal var sdkInt: Int by PositionFiles::sdkInt
 
     fun start(context: Context) {
         appContext = context.applicationContext
@@ -206,17 +200,7 @@ internal object RideLog {
      * Logs in the other place move to [dir]: written by earlier versions to internal storage (Android 11+), or to
      * external storage on Android 10 (before Review 18) – with their track copies.
      */
-    private fun migrate() {
-        val new = dir(appContext)
-        val other = listOfNotNull(appContext.filesDir, appContext.getExternalFilesDir(null))
-            .map { File(it, "ridelog") }.firstOrNull { it != new && it.isDirectory } ?: return
-        other.walkBottomUp().forEach { f ->
-            runCatching {
-                if (f.isFile) { val to = File(new, f.relativeTo(other).path); if (!to.exists()) f.copyTo(to); f.delete() }
-                else f.delete()
-            }
-        }
-    }
+    private fun migrate() = PositionFiles.moveIn(appContext, "ridelog")
 
     /** Waits until everything handed to the log thread is written (tests). */
     internal fun awaitWritten() { io.submit {}.get() }
