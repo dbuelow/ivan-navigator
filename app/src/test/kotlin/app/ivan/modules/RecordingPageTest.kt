@@ -1,6 +1,7 @@
 package app.ivan.modules
 
 import android.content.Intent
+import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -22,7 +23,10 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The ride recording module: start/stop on its page, the finished recordings and what can be done with them. */
+/**
+ * The ride recording module: start/stop under its row in Menu → Modules, the finished recordings (its list page) and
+ * what can be done with them.
+ */
 class RecordingPageTest : ScreenTest() {
     private val app = RuntimeEnvironment.getApplication()
     private val host = TestHost(app)
@@ -32,7 +36,12 @@ class RecordingPageTest : ScreenTest() {
     private fun fix(i: Int, simulated: Boolean = false) =
         GpsFix(46.0 + i * 0.0002, 14.0, 10.0, 0.0, 5.0, 1_000_000L + i * 2000L, simulated = simulated, altitudeM = 300.0 + i)
 
-    private fun page() = compose.setContent { IvanDarkTheme { RecordingModule.Page(host) } }
+    private var opened = 0
+
+    /** Its row's content in Menu → Modules above its list page. */
+    private fun page() = compose.setContent {
+        IvanDarkTheme { Column { RecordingModule.Inline(host) { opened++ }; RecordingModule.Detail(host) } }
+    }
 
     /** The GPS started 20 s before the first [fix] – the fixes of its first 20 s are not recorded. */
     private fun gpsRunning() {
@@ -50,18 +59,19 @@ class RecordingPageTest : ScreenTest() {
     }
 
     @Test
-    fun `a ride is started and stopped on the page, shown as running everywhere meanwhile`() {
+    fun `a ride is started and stopped under its row, shown as running everywhere meanwhile`() {
         RecordingModule.onEnable(host)
         assertEquals(listOf("redraw"), host.calls, "the map draws the breadcrumb layer")
         page()
         compose.onNodeWithText("Not recording").assertExists()
         compose.onNodeWithText("No recordings yet", substring = true).assertExists()
+        compose.onNodeWithText("None yet").assertExists()
+        assertEquals("Recordings", RecordingModule.detailTitle)
         assertNull(RecordingModule.disableWarning())
 
         compose.onNodeWithText("Start").performClick()
         assertEquals(listOf("redraw", "startGps", "redraw"), host.calls)
         assertEquals("● REC", RecordingModule.statusChip.value?.text)
-        assertEquals("recording", RecordingModule.status.value)
         assertTrue(RecordingModule.keepsGpsRunning.value)
         assertNotNull(RecordingModule.disableWarning(), "switching off asks first")
 
@@ -83,6 +93,9 @@ class RecordingPageTest : ScreenTest() {
         compose.waitUntil(3000) { compose.onAllNodesWithText("RECORDINGS", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("RECORDINGS · 1 · 0.6 KM").assertExists()
         compose.onNodeWithText("Ride ", substring = true).assertExists()
+        compose.onNodeWithText("1 · 0.6 km").assertExists()
+        compose.onNodeWithText("Recordings").performClick()
+        assertEquals(1, opened)
     }
 
     @Test

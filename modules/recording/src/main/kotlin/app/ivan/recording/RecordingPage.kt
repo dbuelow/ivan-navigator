@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,7 @@ import app.ivan.ui.Divider
 import app.ivan.ui.Hint
 import app.ivan.ui.IvanColors
 import app.ivan.ui.IvanIcons
+import app.ivan.ui.LinkRow
 import app.ivan.ui.SectionTitle
 import app.ivan.ui.km
 import kotlinx.coroutines.Dispatchers
@@ -62,71 +64,93 @@ private class RecordingFile(val file: File, val lengthM: Double, val modifiedMs:
         .replace(Regex("""^Ride_(\d{4}-\d{2}-\d{2})_(\d{2})(\d{2})"""), "Ride $1 $2:$3").replace('_', ' ')
 }
 
-/**
- * Start/stop – on the menu start page and on the module page. [idleTitle]: on the module page the page
- * header already says "Ride recording".
- */
+/** Start/stop on the menu start page – a card of its own. */
 @Composable
-internal fun RecordingCard(host: ModuleHost, idleTitle: String = "Ride recording") {
+internal fun RecordingCard(host: ModuleHost) {
+    Card { RecordingControl(host, idleTitle = "Ride recording") }
+}
+
+/** Start/stop: idle with [idleTitle], recording with distance and duration. */
+@Composable
+private fun RecordingControl(host: ModuleHost, idleTitle: String) {
     val context = LocalContext.current
     val c by TrackRecorder.stats.collectAsState()
     // Clock for the duration (only while recording)
     val nowMs by produceState(System.currentTimeMillis(), c != null) {
         while (c != null) { value = System.currentTimeMillis(); delay(1000) }
     }
-    Card {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                val s = c
-                if (s == null) {
-                    Text(idleTitle, style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Records the ridden track as GPX – also with the screen off",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(IvanIcons.Record, null, tint = RecordRed, modifier = Modifier.size(14.dp))
-                        Text(" Recording", style = MaterialTheme.typography.titleMedium, color = RecordRed, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        if (s.resuming) "continuing …" else "${km(s.distanceM)} · ${duration(nowMs - s.startedAtMs)}",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (c == null) {
-                Button(
-                    onClick = { TrackRecorder.start(); host.startGps(); host.redrawMap() },
-                    colors = ButtonDefaults.buttonColors(containerColor = RecordRed, contentColor = IvanColors.Night),
-                ) {
-                    Icon(IvanIcons.Record, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Start")
-                }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            val s = c
+            if (s == null) {
+                Text(idleTitle, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Records the ridden track as GPX – also with the screen off",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
-                Button(onClick = {
-                    val f = TrackRecorder.stop()
-                    host.redrawMap()
-                    Toast.makeText(context, if (f != null) "Recording saved" else "Nothing recorded yet – discarded", Toast.LENGTH_SHORT).show()
-                }) {
-                    Icon(IvanIcons.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Stop")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(IvanIcons.Record, null, tint = RecordRed, modifier = Modifier.size(14.dp))
+                    Text(" Recording", style = MaterialTheme.typography.titleMedium, color = RecordRed, fontWeight = FontWeight.Bold)
                 }
+                Text(
+                    if (s.resuming) "continuing …" else "${km(s.distanceM)} · ${duration(nowMs - s.startedAtMs)}",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        val big = Modifier.heightIn(min = 56.dp)
+        if (c == null) {
+            Button(
+                onClick = { TrackRecorder.start(); host.startGps(); host.redrawMap() }, modifier = big,
+                colors = ButtonDefaults.buttonColors(containerColor = RecordRed, contentColor = IvanColors.Night),
+            ) {
+                Icon(IvanIcons.Record, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Start")
+            }
+        } else {
+            Button(onClick = {
+                val f = TrackRecorder.stop()
+                host.redrawMap()
+                Toast.makeText(context, if (f != null) "Recording saved" else "Nothing recorded yet – discarded", Toast.LENGTH_SHORT).show()
+            }, modifier = big) {
+                Icon(IvanIcons.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Stop")
             }
         }
     }
 }
 
-/** Module page: start/stop and the finished recordings. */
+/** The finished recordings (newest first) with their lengths; [version] reads them again. */
 @Composable
-internal fun RecordingPage(host: ModuleHost) {
+private fun rememberRecordings(version: Int): List<RecordingFile>? {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val recording by TrackRecorder.recording.collectAsState()
-    var version by remember { mutableIntStateOf(0) }
     val files by produceState<List<RecordingFile>?>(null, version, recording) {
         value = withContext(Dispatchers.IO) {
             TrackRecorder.list(context).map { f -> RecordingFile(f, runCatching { TrackRecorder.lengthM(context, f) }.getOrDefault(0.0), f.lastModified()) }
         }
     }
+    return files
+}
+
+/** "3 · 142.0 km", or that there is none yet. */
+private fun recordingsSummary(list: List<RecordingFile>): String =
+    if (list.isEmpty()) "None yet" else "${list.size} · ${km(list.sumOf { it.lengthM })}"
+
+/** Under the module's row while it is on: start/stop and the way to the recordings. */
+@Composable
+internal fun RecordingInline(host: ModuleHost, openDetail: () -> Unit) {
+    RecordingControl(host, idleTitle = "Not recording")
+    Divider()
+    LinkRow("Recordings", rememberRecordings(0)?.let(::recordingsSummary), openDetail)
+}
+
+/** The module's list page: the finished recordings. */
+@Composable
+internal fun RecordingPage(host: ModuleHost) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var version by remember { mutableIntStateOf(0) }
+    val files = rememberRecordings(version)
     val saveAs = rememberSaveAs("application/gpx+xml")
     val actions = RowActions(
         share = { f -> shareFile(context, f, "${context.packageName}.files", "application/gpx+xml", "Share recording") },
@@ -142,7 +166,6 @@ internal fun RecordingPage(host: ModuleHost) {
     )
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        RecordingCard(host, idleTitle = "Not recording")
         val list = files ?: return@Column
         if (list.isEmpty()) {
             Hint("No recordings yet. A recording continues in the background and after a restart until you stop it.")
@@ -186,11 +209,11 @@ private fun RecordingRow(r: RecordingFile, actions: RowActions) {
                 TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
                 DangerButton("Delete") { actions.delete(r.file) }
             } else {
-                TextButton(onClick = { actions.addAsTrack(r.file) }) { Text("Add as track") }
+                TextButton(onClick = { actions.addAsTrack(r.file) }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Add as track") }
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = { actions.share(r.file) }) { Icon(IvanIcons.Share, "Share") }
-                IconButton(onClick = { actions.save(r.file) }) { Icon(IvanIcons.Save, "Save as …") }
-                IconButton(onClick = { confirmDelete = true }) {
+                IconButton(onClick = { actions.share(r.file) }, modifier = Modifier.size(56.dp)) { Icon(IvanIcons.Share, "Share") }
+                IconButton(onClick = { actions.save(r.file) }, modifier = Modifier.size(56.dp)) { Icon(IvanIcons.Save, "Save as …") }
+                IconButton(onClick = { confirmDelete = true }, modifier = Modifier.size(56.dp)) {
                     Icon(IvanIcons.Delete, "Delete recording", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }

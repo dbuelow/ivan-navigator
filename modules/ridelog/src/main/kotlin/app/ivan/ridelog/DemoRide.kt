@@ -16,6 +16,8 @@ internal object DemoRide {
     /** Fingerprint of the demo track ([app.ivan.core.ridelog.RideLogFormat.fingerprint]) – the name of its copy. */
     const val FINGERPRINT = "3b4d5214-1257"
     const val ASSETS = "demo"
+    /** The module's preferences (only the installed demo is stored). */
+    const val PREFS = "ridelog"
     /** Fingerprint of the demo installed last (also kept when the user deleted it). */
     private const val KEY = "demo"
 

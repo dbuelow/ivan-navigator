@@ -2,6 +2,7 @@ package app.ivan.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,14 +17,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,14 +53,17 @@ val TileShape = RoundedCornerShape(24.dp)
 @Composable
 fun tileBorder(): BorderStroke = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
 
-/** Round back button, the page title, an optional action (e.g. an "Import" button) on the right. */
+/**
+ * Round back button, the page title, an optional action (e.g. an "Import" button) on the right. Without [onBack] (a
+ * section shown beside the menu's section list) there is no back button.
+ */
 @Composable
-fun PageHeader(title: String, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundButton(IvanIcons.Back, "Back", onBack)
+fun PageHeader(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) RoundButton(IvanIcons.Back, "Back", onBack)
         Text(
             title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(start = 14.dp, end = 8.dp),
+            modifier = Modifier.weight(1f).padding(start = if (onBack != null) 14.dp else 6.dp, end = 8.dp),
         )
         action?.invoke()
     }
@@ -117,33 +126,6 @@ fun IconSquare(icon: ImageVector, size: Dp = 42.dp) {
     ) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(size * 0.55f)) }
 }
 
-/** A switch as a tile: icon and switch at the top, name and one line below; switched on = tinted. */
-@Composable
-fun ToggleTile(
-    icon: ImageVector, title: String, description: String, checked: Boolean, modifier: Modifier = Modifier,
-    enabled: Boolean = true, onChange: (Boolean) -> Unit,
-) {
-    val on = checked && enabled
-    Surface(
-        checked = checked, onCheckedChange = onChange, enabled = enabled, modifier = modifier.heightIn(min = 128.dp),
-        shape = TileShape, color = if (on) accentColors.soft else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (on) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else tileBorder(),
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                IconSquare(icon)
-                Spacer(Modifier.weight(1f))
-                Switch(checked = checked, onCheckedChange = null, enabled = enabled)
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
-            Text(
-                description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-    }
-}
-
 /** Small upper-case label above a group. */
 @Composable
 fun SectionTitle(text: String) {
@@ -165,18 +147,76 @@ fun Hint(text: String) {
 @Composable
 fun Divider() = HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
+/**
+ * One on/off setting: the whole row (at least 72 dp high) is the switch, the switch sits at its end and takes effect at
+ * once. [description]: one line on what it does.
+ */
 @Composable
-fun ToggleRow(title: String, description: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun SettingRow(
+    title: String, description: String?, checked: Boolean, icon: ImageVector? = null, enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
+    val faded = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     Row(
-        Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let {
+            Icon(it, null, Modifier.size(24.dp), tint = if (enabled) MaterialTheme.colorScheme.primary else faded)
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = if (enabled) MaterialTheme.colorScheme.onSurface else faded)
+            description?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+    }
+}
+
+/** A row that opens a page (e.g. a module's list): title, one line, chevron; the whole row (64 dp) is the target. */
+@Composable
+fun LinkRow(title: String, subtitle: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Icon(IvanIcons.Chevron, null, Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** One choice of a few (map size, replay speed …): segmented buttons 52 dp high under a title, a note below. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> Segments(title: String?, options: List<T>, selected: T, label: (T) -> String, note: String? = null, onSelect: (T) -> Unit) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
+        title?.let { Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp)) }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { i, o ->
+                SegmentedButton(
+                    selected = o == selected,
+                    onClick = { if (o != selected) onSelect(o) },
+                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                    colors = SegmentedButtonDefaults.colors(
+                        activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary,
+                        activeBorderColor = MaterialTheme.colorScheme.primary,
+                        inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    icon = {},
+                    label = { Text(label(o), maxLines = 1, softWrap = false) },
+                    modifier = Modifier.heightIn(min = 52.dp),
+                )
+            }
+        }
+        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
 

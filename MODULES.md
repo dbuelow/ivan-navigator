@@ -9,7 +9,7 @@ code and shows nothing.
 ```
 :core               pure Kotlin logic (GPX, matching, geoid) – no Android
 :module-api         what a feature module may use: IvanModule, ModuleHost, MapOverlay/MapFrame,
-                    StatusChip, shared menu building blocks (app.ivan.ui: Card, Tile, TileGrid, ToggleTile, ToggleRow, IvanIcons, theme with the Inter font, km)
+                    StatusChip, shared menu building blocks (app.ivan.ui: Card, Tile, TileGrid, SettingRow, LinkRow, Segments, PageHeader, IvanIcons, theme with the Inter font, km)
 :app                the core app; Modules.kt lists the built-in modules and switches them
 :modules:recording  ride recording (first module)
 :modules:ridelog    ride log for field tests (debug module)
@@ -25,8 +25,9 @@ fails if it reaches into the core. The core does not know any module except for 
 | Place | API | Example (recording) |
 |---|---|---|
 | Card on the menu start page | `MenuCard()` | start/stop |
-| Tile in Menu → Modules | `title`, `description` (short), `icon`, `status` | "On · recording" |
-| Own page in Menu → Modules (tap on the tile; while off Ivan shows `details` and "Switch on") | `Page()`, `hasPage`, `details` | start/stop + recordings list |
+| Row in Menu → Modules – the whole row is its switch; on, the feature works at once | `title`, `description` (one line), `icon` | "Ride recording" |
+| Under its row while on: what it needs then, short | `Inline(host, openDetail)` | start/stop + "Recordings · 3 · 142 km ›" |
+| Own list page, opened from `Inline` | `detailTitle`, `Detail()` | the recordings |
 | Marker in the status line | `statusChip` | red "● REC" (also pushes the corner cards down on narrow phones) |
 | Layer on the map (above tracks, below the track ridden on) | `mapOverlay` | red breadcrumb |
 | Text of the GPS notification | `notificationText` | "Recording ride · 42.3 km" |
@@ -37,7 +38,8 @@ fails if it reaches into the core. The core does not know any module except for 
 | Drawing statistics (once a minute while visible) | `wantsFrameStats` + `onFrames()` | ride log |
 | Own manifest entries (receiver, permissions) – enabled only while on | `onEnable()`/`onDisable()` switch the component | start with the device: boot receiver |
 
-Modules with `debug = true` (testing, field tests) are listed in their own "Debug" section of Menu → Modules.
+Modules with `debug = true` (testing, field tests) are listed in the "Developer" section of Menu → Modules, collapsed
+until the rider opens it (also in release builds, for field tests).
 Shared helpers for module files: `shareFile()` and `rememberSaveAs()` (module-api); each module that shares files
 declares its own FileProvider subclass and authority (e.g. `${applicationId}.ridelog`).
 
@@ -55,7 +57,8 @@ Subfolders count (the pull above creates `testdata/ridelogs/ridelog/`); each fol
 It reports, per result field (off-track, wrong direction, snapping, curves, distances …), where the current
 code now decides differently than on the road.
 
-To *watch* a logged ride, the Ride log page has a Replay button per file (1×/5×/20×): `ModuleHost.replay()` plays the
+Switched on, the ride log records right away (while GPS runs); "Logs & replay" under its row opens the list. To *watch*
+a logged ride, that list has a Replay button per file (1×/5×/20×): `ModuleHost.replay()` plays the
 fixes instead of GPS (marked simulated, not recorded or logged) and follows the logged tracks – found in the track list
 by fingerprint, or added from the log's copy. A bar on the map shows the ride's time of day; its slider jumps to any
 point (pauses shortened to 3 s; the track followed there is followed, the navigation starts afresh) and a button
@@ -68,7 +71,7 @@ wrong turn – to try Replay without a ride of one's own. It needs the Netherlan
 menu says so. Deleted, it stays deleted. The route is made from OpenStreetMap data (© OpenStreetMap contributors,
 ODbL) along ways open to motorcycles, not checked on site. A newer demo in an update replaces one that is still there.
 
-Modules never change the core's pages (Tracks, Maps, Map style, Cockpit). New places are added to
+Modules never change the core's pages (Ride, Tracks, Maps & terrain, Display). New places are added to
 the API only when a concrete module needs one.
 
 ## Lifecycle

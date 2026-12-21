@@ -20,11 +20,11 @@ tasks.register("coverage") {
 /** Minimum (lines, branches) per module, as measured (Review 20, 2026-12-20) – raise, never lower. */
 val minimums = mapOf(
     ":core" to (0.994 to 0.954),
-    ":app" to (0.748 to 0.569),
-    ":module-api" to (0.946 to 0.706),
-    ":modules:recording" to (0.930 to 0.772),
-    ":modules:ridelog" to (0.990 to 0.861),
-    ":modules:autostart" to (0.876 to 0.545),
+    ":app" to (0.749 to 0.574),
+    ":module-api" to (0.948 to 0.711),
+    ":modules:recording" to (0.932 to 0.772),
+    ":modules:ridelog" to (0.996 to 0.873),
+    ":modules:autostart" to (0.990 to 0.818),
 )
 
 val generated = listOf("**/R.class", "**/R$*.class", "**/BuildConfig.class", "**/ComposableSingletons*", "**/*\$inlined$*")

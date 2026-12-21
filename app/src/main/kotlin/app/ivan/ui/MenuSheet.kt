@@ -14,14 +14,20 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
@@ -44,9 +50,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -66,11 +69,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
 import app.ivan.module.IvanModule
 import app.ivan.module.ModuleHost
 import app.ivan.BuildConfig
@@ -86,10 +84,14 @@ import app.ivan.settings.Settings
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Pages of the ☰ menu. An enum is saveable, so a map reload (activity recreate) keeps the page open. */
-enum class MenuPage { ROOT, TRACKS, MAPS, DOWNLOAD, MAP_STYLE, COCKPIT, MODULES, MODULE, ABOUT }
+/**
+ * Pages of the ☰ menu: the start page ([ROOT], "Ride"), the sections, and the pages below them ([DOWNLOAD] below
+ * Maps, [MODULE] – a module's own list page – below Modules). An enum is saveable, so a map reload (activity
+ * recreate) keeps the page open.
+ */
+enum class MenuPage { ROOT, TRACKS, MAPS, DOWNLOAD, DISPLAY, MODULES, MODULE, ABOUT }
 
-/** The module list and the open module page ([openId]). */
+/** The module list, the open module page ([openId]) and whether the Developer section is expanded. */
 class ModulesUi(
     val all: List<IvanModule>,
     val enabled: List<IvanModule>,
@@ -97,6 +99,7 @@ class ModulesUi(
     val openId: String?,
     val onOpen: (String) -> Unit,
     val onToggle: (IvanModule, Boolean) -> Unit,
+    val developer: MutableState<Boolean>,
 )
 
 /**
@@ -124,11 +127,12 @@ class TrackActions(
 )
 
 /**
- * The ☰ menu: a start page with the track ridden on, its figures, quick switches and five entries as tiles, each
- * opening a sub-page (tracks, maps & terrain, map style, cockpit, modules; "About" behind the title).
- * "Ivan Night" look: tiles of different sizes, large numbers, large touch targets (gloves).
- * It fills the whole screen in both orientations; landscape (bike mount) shows the start page in two columns.
- * ✕ on the start page or Back closes it; Back on a sub-page goes up one page.
+ * The ☰ menu: a start page ("Ride": the track ridden on, its figures, four shortcuts, the modules' cards) and four
+ * sections – Tracks, Maps & terrain, Display, Modules; "About" behind ⓘ. "Ivan Night" look: large numbers, large
+ * touch targets (gloves: rows 72–76 dp, the whole row is the target).
+ * It fills the whole screen. From 840 dp wide (the bike tablet in landscape) it is list-detail: the sections on the
+ * left, the open one on the right – no back navigation between sections. Narrower, the sections are rows on the start
+ * page and open full screen with ←. ✕ or Back on the start page closes it; Back elsewhere goes up one page.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -157,8 +161,15 @@ fun MenuSheet(
     val context = LocalContext.current
     val hasCompass = remember { context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null }
 
-    val pages: @Composable (wide: Boolean) -> Unit = { wide ->
-        val back = { onPage(MenuPage.ROOT) }
+    val window = LocalWindowInfo.current.containerSize
+    val widthDp = with(LocalDensity.current) { window.width.toDp() }
+    val twoPane = widthDp >= TWO_PANE_FROM
+    // A phone in landscape: the start page in two columns
+    val wide = window.width > window.height && widthDp >= 600.dp
+
+    val pages: @Composable () -> Unit = {
+        // Beside the section list, a section has no back button
+        val back: (() -> Unit)? = if (twoPane) null else ({ onPage(MenuPage.ROOT) })
         AnimatedContent(
             targetState = page,
             transitionSpec = {
@@ -171,14 +182,14 @@ fun MenuSheet(
             Column(Modifier.fillMaxWidth()) {
                 when (p) {
                     MenuPage.ROOT -> RootPage(
-                        entries, activeKey, activeReversed, continuing, tracks, summary, progress, maps, settings, hasCompass, modules, onPage, wide,
+                        entries, activeKey, activeReversed, continuing, tracks, summary, progress, maps, settings, hasCompass, modules, onPage,
+                        layout = when { twoPane -> RootLayout.PANE; wide -> RootLayout.TWO_COLUMNS; else -> RootLayout.COLUMN },
                         onClose = onDismiss,
                     )
                     MenuPage.TRACKS -> TracksPage(entries, hidden, activeKey, tracks, back)
                     MenuPage.MAPS -> MapsPage(maps, onAddMaps, onRemoveMap, settings, onReload, onPickDem, downloads, { onPage(MenuPage.DOWNLOAD) }, back)
                     MenuPage.DOWNLOAD -> DownloadPage(downloads) { onPage(MenuPage.MAPS) }
-                    MenuPage.MAP_STYLE -> MapStylePage(settings, onReload, back)
-                    MenuPage.COCKPIT -> CockpitPage(settings, hasCompass, back)
+                    MenuPage.DISPLAY -> DisplayPage(settings, hasCompass, onReload, back)
                     MenuPage.MODULES -> ModulesPage(modules, back) { modules.onOpen(it); onPage(MenuPage.MODULE) }
                     MenuPage.MODULE -> ModulePage(modules) { onPage(MenuPage.MODULES) }
                     MenuPage.ABOUT -> AboutPage(back)
@@ -189,10 +200,22 @@ fun MenuSheet(
 
     // Colors: the "Ivan Night" theme around it (NavigationScreen: accent color, high contrast)
     BackHandler { if (page == MenuPage.ROOT) onDismiss() else onPage(menuParent(page)) }
-    val window = LocalWindowInfo.current.containerSize
-    val widthDp = with(LocalDensity.current) { window.width.toDp() }
-    FullScreenMenu { pages(window.width > window.height && widthDp >= 600.dp) }
+    FullScreenMenu {
+        if (twoPane) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                SectionList(
+                    entries, activeKey, progress, maps, settings, modules, selected = menuSection(page), onPage, onClose = onDismiss,
+                    modifier = Modifier.width(SECTION_LIST_WIDTH),
+                )
+                Column(Modifier.weight(1f)) { pages() }
+            }
+        } else pages()
+    }
 }
+
+/** From this window width the menu shows the section list beside the open section (Material 3: two panes ≥ 840 dp). */
+internal val TWO_PANE_FROM = 840.dp
+private val SECTION_LIST_WIDTH = 280.dp
 
 /** The menu over the whole screen (no map beside or behind it), content width capped on large tablets. */
 @Composable
@@ -241,7 +264,7 @@ private fun MapsPage(
     onPickDem: () -> Unit,
     downloads: DownloadUi,
     onDownloadPage: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
 ) {
     PageHeader("Maps & terrain", onBack) {
         Button(onClick = onAddMaps) {
@@ -346,74 +369,79 @@ private fun MapRow(map: MapStorage.MapEntry, onRemove: (MapStorage.MapEntry) -> 
     }
 }
 
-// ---------------------------------------------------------------- map style
+// ---------------------------------------------------------------- display
 
+/**
+ * How the map and the riding screen look – one page: "Map" (size, labels, night, accent, contrast, surface colors,
+ * POI) and "While riding" (riding view, auto-zoom, compass, what is shown on the map). Two columns when wide.
+ */
 @Composable
-private fun MapStylePage(s: Settings, onReload: () -> Unit, onBack: () -> Unit) {
-    PageHeader("Map style", onBack)
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun DisplayPage(s: Settings, hasCompass: Boolean, onReload: () -> Unit, onBack: (() -> Unit)?) {
+    PageHeader("Display", onBack)
+    val map = @Composable {
+        SectionTitle("Map")
         Card {
             Segments("Map size", listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f), s.mapScale, ::percent) { s.mapScale = it; onReload() }
             Segments("Label size", listOf(0.85f, 1.0f, 1.2f, 1.4f), s.labelScale, ::percent) { s.labelScale = it; onReload() }
             Segments("Night mode", NightMode.entries, s.nightMode, ::nightLabel, note = "Auto switches at sunset and sunrise") { s.nightMode = it }
             Segments("Accent color", IvanAccent.available, s.accent, { it.label }, note = "Menu, buttons and the cards on the map") { s.accent = it }
-            Spacer(Modifier.size(6.dp))
         }
-        val toggles = listOf<@Composable (Modifier) -> Unit>(
-            { m -> ToggleTile(IvanIcons.Contrast, "High contrast", "Stronger colors for bright sunlight", s.highContrast, m) { s.highContrast = it } },
-            { m -> ToggleTile(IvanIcons.Layers, "Track by surface", "Paved · gravel · unpaved · trail", s.colorBySurface, m) { s.colorBySurface = it } },
-            { m ->
-                ToggleTile(IvanIcons.Hidden, "Hide POI symbols", "Fuel, parking, food … – roads, barriers and names stay", s.hidePois, m) {
-                    s.hidePois = it; onReload()
-                }
-            },
-        )
-        TileGrid(toggles) { t, m -> t(m) }
+        Card {
+            SettingRow("High contrast", "Stronger colors for bright sunlight", s.highContrast, IvanIcons.Contrast) { s.highContrast = it }
+            Divider()
+            SettingRow("Track by surface", "Paved · gravel · unpaved · trail", s.colorBySurface, IvanIcons.Layers) { s.colorBySurface = it }
+            Divider()
+            SettingRow("Hide POI symbols", "Fuel, parking, food … – roads, barriers and names stay", s.hidePois, IvanIcons.Hidden) {
+                s.hidePois = it; onReload()
+            }
+        }
     }
-}
-
-// ---------------------------------------------------------------- cockpit
-
-@Composable
-private fun CockpitPage(s: Settings, hasCompass: Boolean, onBack: () -> Unit) {
-    PageHeader("Cockpit", onBack)
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val riding = @Composable {
+        SectionTitle("While riding")
         Card {
             Segments(
                 "Riding view", listOf(false, true), s.splitView, { if (it) "Split · guide + map" else "Full map" },
-                note = if (s.splitView) "While riding on a track: the guide on the left in landscape, above the map in portrait – " +
-                    "curve, off-track arrow, gates, fuel, waypoints, speed and status line move from the map into it"
+                note = if (s.splitView) "On a track: the guide beside the map in landscape, above it in portrait – curve, off-track " +
+                    "arrow, gates, fuel, waypoints, speed and status line move into it"
                 else "The map fills the screen; the cards sit on the map",
             ) { s.splitView = it }
-            Spacer(Modifier.size(6.dp))
         }
-        SectionTitle("While riding")
-        val riding = listOf<@Composable (Modifier) -> Unit>(
-            { m -> ToggleTile(IvanIcons.AutoZoom, "Auto-zoom", "Close when slow, wider when fast", s.autoZoom, m) { s.autoZoom = it } },
-            { m ->
-                ToggleTile(
-                    IvanIcons.Compass, "Compass when standing",
-                    if (hasCompass) "Track-up also while stopped" else "This device has no compass",
-                    s.compassWhenStanding && hasCompass, m, enabled = hasCompass,
-                ) { s.compassWhenStanding = it }
-            },
-        )
-        TileGrid(riding) { t, m -> t(m) }
+        Card {
+            SettingRow("Auto-zoom", "Close when slow, wider when fast", s.autoZoom, IvanIcons.AutoZoom) { s.autoZoom = it }
+            Divider()
+            SettingRow(
+                "Compass when standing", if (hasCompass) "Track-up also while stopped" else "This device has no compass",
+                s.compassWhenStanding && hasCompass, IvanIcons.Compass, enabled = hasCompass,
+            ) { s.compassWhenStanding = it }
+        }
         SectionTitle("On the map")
-        val shown = listOf<@Composable (Modifier) -> Unit>(
-            { m -> ToggleTile(IvanIcons.Speed, "Speed", "Large, top left", s.showSpeed, m) { s.showSpeed = it } },
-            { m -> ToggleTile(IvanIcons.Clock, "Status line", "Clock, battery, altitude", s.showStatusLine, m) { s.showStatusLine = it } },
-            { m -> ToggleTile(IvanIcons.Chart, "Elevation", "Profile ahead, bottom left", s.elevationCard, m) { s.elevationCard = it } },
-            { m -> ToggleTile(IvanIcons.Map, "Overview map", "Whole track, bottom left", s.overviewMap, m) { s.overviewMap = it } },
-        )
-        TileGrid(shown) { t, m -> t(m) }
+        Card {
+            SettingRow("Speed", "Large, top left", s.showSpeed, IvanIcons.Speed) { s.showSpeed = it }
+            Divider()
+            SettingRow("Status line", "Clock, battery, altitude", s.showStatusLine, IvanIcons.Clock) { s.showStatusLine = it }
+            Divider()
+            SettingRow("Elevation", "Profile ahead, bottom left", s.elevationCard, IvanIcons.Chart) { s.elevationCard = it }
+            Divider()
+            SettingRow("Overview map", "Whole track, bottom left", s.overviewMap, IvanIcons.Map) { s.overviewMap = it }
+        }
+    }
+    val gap = Arrangement.spacedBy(10.dp)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= 760.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = gap) { map() }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = gap) { riding() }
+            }
+        } else {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) { map(); riding() }
+        }
     }
 }
 
 // ---------------------------------------------------------------- about
 
 @Composable
-private fun AboutPage(onBack: () -> Unit) {
+private fun AboutPage(onBack: (() -> Unit)?) {
     PageHeader("About", onBack)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card {
@@ -469,47 +497,51 @@ private fun AboutText(text: String) =
 // ---------------------------------------------------------------- modules
 
 /**
- * Menu → Modules: one tile per module. A tap on the tile opens its page (also while off), the switch on the tile
- * switches it right there. Debug modules in their own section.
+ * Menu → Modules: one block per module. Its row is its switch – on, the feature works at once; what it needs while on
+ * (start/stop, a permission, the way to its list) shows right below the row. Debug modules sit in the "Developer"
+ * section, collapsed until opened.
  */
 @Composable
-private fun ModulesPage(ui: ModulesUi, onBack: () -> Unit, onOpen: (String) -> Unit) {
+private fun ModulesPage(ui: ModulesUi, onBack: (() -> Unit)?, onDetail: (String) -> Unit) {
     val toggle = rememberModuleToggle(ui)
     PageHeader("Modules", onBack)
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = moduleColumns(maxWidth.value)
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Hint("Extra features beyond navigation. A module that is off does nothing and shows nothing.")
-            val (debug, features) = ui.all.partition { it.debug }
-            ModuleGrid(features, columns, ui, toggle, onOpen)
-            if (debug.isNotEmpty()) {
-                // Title and hint as one text: one line on the X72 (the page fits without scrolling), wraps on phones
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)) { append("DEBUG") }
-                        append("  for testing and field tests – not needed for riding")
-                    },
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 6.dp, top = 10.dp, bottom = 2.dp),
-                )
-                ModuleGrid(debug, columns, ui, toggle, onOpen)
-            }
+    val (debug, features) = ui.all.partition { it.debug }
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Hint("Extra features beyond navigation. Off, a module does nothing and shows nothing.")
+        for (m in features) key(m.id) { ModuleBlock(m, m in ui.enabled, ui.host, toggle, onDetail) }
+        if (debug.isNotEmpty()) {
+            var open by ui.developer
+            DeveloperHeader(open, debug.count { it in ui.enabled }) { open = !open }
+            if (open) for (m in debug) key(m.id) { ModuleBlock(m, m in ui.enabled, ui.host, toggle, onDetail) }
         }
     }
 }
 
+/** "Developer" with what it is for and how many of its modules are on; a tap opens or closes the section. */
 @Composable
-private fun ModuleGrid(
-    modules: List<IvanModule>, columns: Int, ui: ModulesUi, toggle: (IvanModule, Boolean) -> Unit, onOpen: (String) -> Unit,
-) = TileGrid(modules, columns) { m, mod ->
-    ModuleTile(m, m in ui.enabled, row = columns == 1, mod, onOpen = { if (m.hasPage) onOpen(m.id) else toggle(m, m !in ui.enabled) }) {
-        toggle(m, it)
+private fun DeveloperHeader(open: Boolean, on: Int, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 64.dp).clip(RoundedCornerShape(16.dp))
+            .clickable(onClickLabel = if (open) "Collapse" else "Expand", onClick = onToggle)
+            .semantics { stateDescription = if (open) "expanded" else "collapsed" }
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Developer", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                developerSubtitle(on), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            IvanIcons.Chevron, null, Modifier.size(28.dp).rotate(if (open) -90f else 90f),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 /**
- * Switching a module on or off from a tile or its page; asks first if switching off ends something
- * ([IvanModule.disableWarning]).
+ * Switching a module on or off; asks first if switching off ends something ([IvanModule.disableWarning]).
  */
 @Composable
 private fun rememberModuleToggle(ui: ModulesUi): (IvanModule, Boolean) -> Unit {
@@ -530,126 +562,56 @@ private fun rememberModuleToggle(ui: ModulesUi): (IvanModule, Boolean) -> Unit {
 }
 
 /**
- * One module: icon, switch, name, what it does, its state. [row]: one full-width row (narrow screens) instead of a
- * tile. The switch is its own touch target; the rest of the tile opens the page.
+ * One module: its row (icon, name, what it does, switch – the whole row is the switch) and, while on, its own
+ * controls below ([IvanModule.Inline]).
  */
 @Composable
-private fun ModuleTile(m: IvanModule, on: Boolean, row: Boolean, modifier: Modifier, onOpen: () -> Unit, onSwitch: (Boolean) -> Unit) {
-    val status by m.status.collectAsState()
-    val switch = @Composable {
-        Box(
-            Modifier.size(width = 64.dp, height = 48.dp)
-                .toggleable(value = on, role = Role.Switch, onValueChange = onSwitch)
-                .semantics { contentDescription = m.title },
-            contentAlignment = Alignment.Center,
-        ) { Switch(checked = on, onCheckedChange = null) }
-    }
-    val state = @Composable {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                moduleStatus(on, status), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            if (m.hasPage) Icon(IvanIcons.Chevron, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-    Tile(modifier, on = on, onClick = onOpen) {
-        if (row) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+private fun ModuleBlock(m: IvanModule, on: Boolean, host: ModuleHost, toggle: (IvanModule, Boolean) -> Unit, onDetail: (String) -> Unit) {
+    Surface(
+        shape = TileShape, color = if (on) accentColors.soft else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (on) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else tileBorder(),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 76.dp)
+                    .toggleable(value = on, role = Role.Switch, onValueChange = { toggle(m, it) })
+                    .padding(start = 14.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconSquare(m.icon)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     Text(m.title, style = MaterialTheme.typography.titleMedium)
                     Text(
                         m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
-                    state()
                 }
-                switch()
+                Switch(checked = on, onCheckedChange = null)
             }
-        } else {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                IconSquare(m.icon)
-                Spacer(Modifier.weight(1f))
-                switch()
+            if (on) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                m.Inline(host) { onDetail(m.id) }
             }
-            Text(m.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-            Text(
-                m.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
-            )
-            Spacer(Modifier.weight(1f))
-            state()
         }
     }
 }
 
-/** A module's page: its switch in the header; while off, what it does and "Switch on" instead of its content. */
+/** A module's own page (its list) – only while it is on. */
 @Composable
 private fun ModulePage(ui: ModulesUi, onBack: () -> Unit) {
     val m = ui.all.firstOrNull { it.id == ui.openId }
-    if (m == null) { PageHeader("Modules", onBack); Hint("This module is not available."); return }
-    val toggle = rememberModuleToggle(ui)
-    val on = m in ui.enabled
-    PageHeader(m.title, onBack) {
-        Box(
-            Modifier.size(width = 72.dp, height = 52.dp)
-                .toggleable(value = on, role = Role.Switch, onValueChange = { toggle(m, it) })
-                .semantics { contentDescription = m.title },
-            contentAlignment = Alignment.CenterEnd,
-        ) { Switch(checked = on, onCheckedChange = null) }
+    val title = m?.detailTitle
+    if (m == null || title == null || m !in ui.enabled) {
+        PageHeader(m?.title ?: "Modules", onBack)
+        Hint(if (m == null) "This module is not available." else "This module is off.")
+        return
     }
-    if (on) { m.Page(ui.host); return }
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconSquare(m.icon, 64.dp)
-            Text(
-                "Module is off", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp),
-            )
-        }
-        Text(m.details, style = MaterialTheme.typography.bodyLarge)
-        Button(onClick = { toggle(m, true) }, modifier = Modifier.height(56.dp)) {
-            Text("Switch on", style = MaterialTheme.typography.titleMedium)
-        }
-        Text(
-            "Off, it does nothing and shows nothing.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    PageHeader(title, onBack)
+    m.Detail(ui.host)
 }
 
 // ---------------------------------------------------------------- building blocks
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun <T> Segments(title: String, options: List<T>, selected: T, label: (T) -> String, note: String? = null, onSelect: (T) -> Unit) {
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            options.forEachIndexed { i, o ->
-                SegmentedButton(
-                    selected = o == selected,
-                    onClick = { if (o != selected) onSelect(o) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = MaterialTheme.colorScheme.primary, activeContentColor = MaterialTheme.colorScheme.onPrimary,
-                        activeBorderColor = MaterialTheme.colorScheme.primary,
-                        inactiveContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                    ),
-                    icon = {},
-                    label = { Text(label(o), maxLines = 1, softWrap = false) },
-                )
-            }
-        }
-        note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp)) }
-    }
-}
 
 internal fun percent(f: Float) = "${(f * 100).roundToInt()} %"
 
@@ -660,13 +622,3 @@ internal fun nightLabel(m: NightMode) = when (m) {
 }
 
 internal fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
-
-internal fun cockpitSummary(s: Settings): String = listOfNotNull(
-    "split view".takeIf { s.splitView },
-    "auto-zoom".takeIf { s.autoZoom },
-    "compass".takeIf { s.compassWhenStanding },
-    "speed".takeIf { s.showSpeed },
-    "status line".takeIf { s.showStatusLine },
-    "elevation".takeIf { s.elevationCard },
-    "overview".takeIf { s.overviewMap },
-).joinToString(" · ").replaceFirstChar(Char::uppercase).ifEmpty { "Map only – nothing extra shown" }

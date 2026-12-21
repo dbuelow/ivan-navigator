@@ -27,13 +27,13 @@ val RecordRed = Color(0xFFFF6B5E)
 
 /**
  * Module "Ride recording": records the ridden track as GPX (also with the screen off), shows it as a
- * red line on the map, lists finished recordings for sharing, saving or adding as a track.
+ * red line on the map, lists finished recordings for sharing, saving or adding as a track. Start and stop
+ * on the menu start page and under its row in Menu → Modules.
  */
 object RecordingModule : IvanModule() {
     override val id = "recording"
     override val title = "Ride recording"
-    override val description = "Records the ridden track as GPX"
-    override val details = "Records the ridden track as GPX – share, save or follow it later"
+    override val description = "Records the ridden track as GPX – share, save or follow it later"
     override val icon = IvanIcons.Record
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -66,10 +66,6 @@ object RecordingModule : IvanModule() {
         .map { s -> s?.let { if (it.resuming) "Recording ride" else "Recording ride · " + String.format(Locale.US, "%.1f km", it.distanceM / 1000) } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    override val status: StateFlow<String?> = TrackRecorder.recording
-        .map { if (it) "recording" else null }
-        .stateIn(scope, SharingStarted.Eagerly, null)
-
     override val keepsGpsRunning: StateFlow<Boolean> = TrackRecorder.recording
 
     override val mapOverlay: MapOverlay = BreadcrumbOverlay()
@@ -78,7 +74,12 @@ object RecordingModule : IvanModule() {
     override fun MenuCard(host: ModuleHost) = RecordingCard(host)
 
     @Composable
-    override fun Page(host: ModuleHost) = RecordingPage(host)
+    override fun Inline(host: ModuleHost, openDetail: () -> Unit) = RecordingInline(host, openDetail)
+
+    override val detailTitle = "Recordings"
+
+    @Composable
+    override fun Detail(host: ModuleHost) = RecordingPage(host)
 }
 
 /** The recorded ride as a thin red line with a white edge. */

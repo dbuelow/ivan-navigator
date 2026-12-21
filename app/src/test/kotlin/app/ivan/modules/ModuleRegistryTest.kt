@@ -44,7 +44,7 @@ private class FakeModule(override val id: String, val failing: Boolean = false) 
     override fun onFix(fix: GpsFix) = call("fix")
     override fun onTrack(track: Track?, reversed: Boolean) = call("track ${track?.name} $reversed")
     override fun onFrames(stats: FrameStats) = call("frames")
-    @Composable override fun Page(host: ModuleHost) {}
+    @Composable override fun Detail(host: ModuleHost) {}
 }
 
 private class FakeHost : ModuleHost {
@@ -133,14 +133,6 @@ class ModuleRegistryTest {
         a.text.value = "from a"
         assertEquals("from a", r.notificationText.first(), "the first module with a text wins")
     }
-
-    @Test
-    fun `module defaults - details fall back to the description, it has a page, no extra status`() {
-        val m = FakeModule("x")
-        assertEquals(m.description, m.details)
-        assertTrue(m.hasPage)
-        assertNull(m.status.value)
-    }
 }
 
 class ModuleDefaultsTest {
@@ -150,14 +142,14 @@ class ModuleDefaultsTest {
     }
 
     @Test
-    fun `a module that overrides nothing does nothing, shows nothing and has a page`() {
+    fun `a module that overrides nothing does nothing, shows nothing and has no page`() {
         val host = FakeHost()
         with(Bare) {
             onSwitchedOn(host); onEnable(host); onFix(GpsFix(46.0, 14.0, 1.0, 0.0, 3.0, 0)); onTrack(null, false)
             onFrames(FrameStats(1, 1, 0, 0, 1, 1, 1)); onDisable()
-            assertEquals("Does nothing", details); assertFalse(debug); assertNull(disableWarning()); assertFalse(wantsFrameStats)
+            assertFalse(debug); assertNull(disableWarning()); assertFalse(wantsFrameStats)
             assertNull(mapOverlay); assertNull(statusChip.value); assertNull(notificationText.value); assertFalse(keepsGpsRunning.value)
-            assertNull(status.value); assertTrue(hasPage)
+            assertNull(detailTitle)
         }
     }
 }

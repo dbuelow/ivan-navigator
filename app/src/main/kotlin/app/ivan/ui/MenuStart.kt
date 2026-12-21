@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +49,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,7 +98,17 @@ internal fun mapCoverageHint(mapShare: Double): Pair<String, String>? = when {
         "Beyond them the map is empty – no fuel stations, surface or obstacles there."
 }
 
-/** The start page: title, the track ridden on, its key figures, quick switches and the menu entries as tiles. */
+/** How the start page is laid out. */
+internal enum class RootLayout {
+    /** One column: title, track, figures, shortcuts, the sections as rows (portrait). */
+    COLUMN,
+    /** What is going on (left) beside the shortcuts and sections (right) – a phone in landscape. */
+    TWO_COLUMNS,
+    /** Beside the section list (≥ 840 dp): track, shortcuts, module cards and figures only. */
+    PANE,
+}
+
+/** The start page ("Ride"): the track ridden on, its key figures, the shortcuts, the modules' cards – and the sections. */
 @Composable
 internal fun RootPage(
     entries: List<GpxRepository.Entry>,
@@ -109,62 +123,143 @@ internal fun RootPage(
     hasCompass: Boolean,
     modules: ModulesUi,
     onPage: (MenuPage) -> Unit,
-    wide: Boolean,
+    layout: RootLayout,
     onClose: () -> Unit,
 ) {
-    val active = remember(entries, activeKey) {
-        entries.firstNotNullOfOrNull { e -> e.gpx.tracks.indices.firstOrNull { e.trackKey(it) == activeKey }?.let { e to it } }
-    }
-    // What is going on: title, the track ridden on, its figures, module cards
-    val status: @Composable () -> Unit = {
-        Header(onAbout = { onPage(MenuPage.ABOUT) }, onClose = onClose)
+    val active = remember(entries, activeKey) { activeTrack(entries, activeKey) }
+    val track: @Composable () -> Unit = {
         when {
             active != null -> {
                 val (entry, index) = active
-                HeroCard(entry, index, activeReversed, progress, continuing, compact = wide, onReverse = tracks.onReverse)
+                HeroCard(entry, index, activeReversed, progress, continuing, compact = layout != RootLayout.COLUMN, onReverse = tracks.onReverse)
             }
             else -> NoTrackCard(entries.isEmpty()) { onPage(MenuPage.TRACKS) }
         }
         if (active != null) summary?.let { mapCoverageHint(it.mapShare) }?.let { (title, text) ->
             NoMapCard(title, text) { onPage(MenuPage.DOWNLOAD) }
         }
-        for (m in modules.enabled) m.MenuCard(modules.host)
-        if (active != null) FigureTiles(summary, progress)
     }
-    // Where to go: quick switches and the menu entries
-    val places: @Composable () -> Unit = {
-        QuickSwitches(settings, hasCompass, narrow = wide)
-        val trackCount = entries.sumOf { it.gpx.tracks.size }
-        val tiles = listOf(
-            NavTile(IvanIcons.Route, "Tracks", tracksSubtitle(entries.size, trackCount), MenuPage.TRACKS),
-            NavTile(IvanIcons.Map, if (wide) "Maps" else "Maps & terrain", mapsSubtitle(maps.size, settings.demFolder != null), MenuPage.MAPS),
-            NavTile(IvanIcons.Style, "Map style", mapStyleSubtitle(settings.mapScale, settings.nightMode), MenuPage.MAP_STYLE),
-            NavTile(IvanIcons.Cockpit, "Cockpit", cockpitSummary(settings), MenuPage.COCKPIT),
-        )
-        TileGrid(tiles) { t, m -> NavTileView(t, m) { onPage(t.page) } }
-        ModulesTile(modules) { onPage(MenuPage.MODULES) }
-    }
+    val cards: @Composable () -> Unit = { for (m in modules.enabled) key(m.id) { m.MenuCard(modules.host) } }
     val gap = Arrangement.spacedBy(10.dp)
-    if (wide) {
-        // Landscape: what is going on (left) next to where to go (right)
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = gap) { status() }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp), verticalArrangement = gap) { places() }
+    when (layout) {
+        RootLayout.PANE -> BoxWithConstraints {
+            val figureColumns = if (maxWidth >= 600.dp) 4 else 2
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) {
+                track()
+                QuickSwitches(settings, hasCompass, narrow = false)
+                cards()
+                if (active != null) FigureTiles(summary, progress, figureColumns)
+            }
         }
-    } else {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) { status(); places() }
+        RootLayout.TWO_COLUMNS -> Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = gap) {
+                Header(onAbout = { onPage(MenuPage.ABOUT) }, onClose = onClose)
+                track(); cards()
+                if (active != null) FigureTiles(summary, progress)
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 4.dp), verticalArrangement = gap) {
+                QuickSwitches(settings, hasCompass, narrow = true)
+                Sections(entries, activeKey, progress, maps, settings, modules, selected = null, ride = false, onPage)
+            }
+        }
+        RootLayout.COLUMN -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = gap) {
+            Header(onAbout = { onPage(MenuPage.ABOUT) }, onClose = onClose)
+            track(); cards()
+            if (active != null) FigureTiles(summary, progress)
+            QuickSwitches(settings, hasCompass, narrow = false)
+            Sections(entries, activeKey, progress, maps, settings, modules, selected = null, ride = false, onPage)
+        }
+    }
+}
+
+/** The track ridden on and its index in its file; null = none. */
+private fun activeTrack(entries: List<GpxRepository.Entry>, activeKey: String?) =
+    entries.firstNotNullOfOrNull { e -> e.gpx.tracks.indices.firstOrNull { e.trackKey(it) == activeKey }?.let { e to it } }
+
+/** Beside the open section (≥ 840 dp): title with ⓘ and ✕, then the sections – the open one highlighted. */
+@Composable
+internal fun SectionList(
+    entries: List<GpxRepository.Entry>,
+    activeKey: String?,
+    progress: TrackProgress?,
+    maps: List<MapStorage.MapEntry>,
+    settings: Settings,
+    modules: ModulesUi,
+    selected: MenuPage?,
+    onPage: (MenuPage) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier.fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Header(onAbout = { onPage(MenuPage.ABOUT) }, onClose = onClose, short = true)
+        Sections(entries, activeKey, progress, maps, settings, modules, selected, ride = true, onPage)
+    }
+}
+
+/** The sections as rows: Ride ([ride], only beside the pages), Tracks, Maps & terrain, Display, Modules. */
+@Composable
+private fun Sections(
+    entries: List<GpxRepository.Entry>,
+    activeKey: String?,
+    progress: TrackProgress?,
+    maps: List<MapStorage.MapEntry>,
+    settings: Settings,
+    modules: ModulesUi,
+    selected: MenuPage?,
+    ride: Boolean,
+    onPage: (MenuPage) -> Unit,
+) {
+    // In the list beside the pages the open one is highlighted; on the start page each row opens its page (chevron)
+    val chevron = !ride
+    val row = @Composable { page: MenuPage, icon: ImageVector, title: String, subtitle: String, trailing: @Composable () -> Unit ->
+        SectionRow(icon, title, subtitle, selected == page, chevron, trailing) { onPage(page) }
+    }
+    if (ride) row(MenuPage.ROOT, IvanIcons.Cockpit, "Ride", rideSubtitle(activeTrack(entries, activeKey) != null, progress)) {}
+    row(MenuPage.TRACKS, IvanIcons.Route, "Tracks", tracksSubtitle(entries.size, entries.sumOf { it.gpx.tracks.size })) {}
+    row(MenuPage.MAPS, IvanIcons.Map, "Maps & terrain", mapsSubtitle(maps.size, settings.demFolder != null)) {}
+    row(MenuPage.DISPLAY, IvanIcons.Style, "Display", displaySubtitle(settings.mapScale, settings.nightMode, settings.splitView)) {}
+    row(MenuPage.MODULES, IvanIcons.Module, "Modules", modulesSubtitle(modules.enabled.size, modules.all.size)) {
+        for (m in modules.enabled) key(m.id) { ModuleChip(m) }
+    }
+}
+
+/** One section: icon, name, one line of what is in it, markers ([trailing]); 76 dp, the whole row is the target. */
+@Composable
+private fun SectionRow(
+    icon: ImageVector, title: String, subtitle: String, selected: Boolean, chevron: Boolean, trailing: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 76.dp).semantics { this.selected = selected },
+        shape = RoundedCornerShape(20.dp),
+        color = if (selected) accentColors.soft else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (selected) androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else tileBorder(),
+    ) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconSquare(icon, 44.dp)
+            Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            trailing()
+            if (chevron) Icon(IvanIcons.Chevron, null, Modifier.padding(start = 6.dp).size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 /** "Ivan – the navigator" with the ⓘ button (the whole line opens "About") and ✕ to close the menu. */
 @Composable
-private fun Header(onAbout: () -> Unit, onClose: () -> Unit) {
+private fun Header(onAbout: () -> Unit, onClose: () -> Unit, short: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onAbout).padding(start = 2.dp, top = 2.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("Ivan", style = MaterialTheme.typography.headlineMedium)
-        Text(
+        if (short) Spacer(Modifier.weight(1f)) else Text(
             "– the navigator", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = 8.dp, top = 4.dp),
@@ -343,7 +438,7 @@ private fun NoTrackCard(noTracks: Boolean, onTracks: () -> Unit) {
 
 /** Surface, climb, fuel and obstacles of the followed track as tiles (what the map knows). */
 @Composable
-private fun FigureTiles(summary: TrackSummary?, progress: TrackProgress?) {
+private fun FigureTiles(summary: TrackSummary?, progress: TrackProgress?, columns: Int = 2) {
     if (summary == null) {
         Hint("Analysing the track …")
         return
@@ -359,7 +454,7 @@ private fun FigureTiles(summary: TrackSummary?, progress: TrackProgress?) {
             summary.obstacles?.let { o -> add { m -> ObstacleTile(o, m) } }
         }
     }
-    TileGrid(tiles) { t, m -> t(m.heightIn(min = 104.dp)) }
+    TileGrid(tiles, columns) { t, m -> t(m.heightIn(min = 104.dp)) }
 }
 
 @Composable
@@ -490,9 +585,12 @@ private fun ObstacleTile(counts: Map<ObstacleKind, Int>, modifier: Modifier) {
     }
 }
 
-// ---------------------------------------------------------------- quick switches and entries
+// ---------------------------------------------------------------- shortcuts
 
-/** The options changed while riding, one tap each: night map, auto-zoom, compass when standing, high contrast. */
+/**
+ * Shortcuts to the options changed while riding, one tap each: night map, auto-zoom, compass when standing, high
+ * contrast (all also on the Display page).
+ */
 @Composable
 private fun QuickSwitches(s: Settings, hasCompass: Boolean, narrow: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -523,40 +621,6 @@ private fun QuickSwitch(icon: ImageVector, label: String, on: Boolean, modifier:
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(icon, null, Modifier.size(24.dp), tint = fg)
             Text(label, style = MaterialTheme.typography.labelMedium, color = fg, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 6.dp))
-        }
-    }
-}
-
-private class NavTile(val icon: ImageVector, val title: String, val subtitle: String, val page: MenuPage)
-
-@Composable
-private fun NavTileView(t: NavTile, modifier: Modifier, onClick: () -> Unit) {
-    Tile(modifier.heightIn(min = 116.dp), onClick = onClick) {
-        Row(Modifier.fillMaxWidth()) {
-            IconSquare(t.icon)
-            Spacer(Modifier.weight(1f))
-            Icon(IvanIcons.Open, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(t.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 12.dp))
-        Text(t.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** "Modules" across the full width; switched-on modules show their marker (e.g. "● REC"). */
-@Composable
-private fun ModulesTile(modules: ModulesUi, onClick: () -> Unit) {
-    Tile(Modifier.fillMaxWidth(), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconSquare(IvanIcons.Module)
-            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                Text("Modules", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (modules.enabled.isEmpty()) "Extra features – all off" else "${modules.enabled.size} of ${modules.all.size} on",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-                )
-            }
-            for (m in modules.enabled) key(m.id) { ModuleChip(m) }
-            Icon(IvanIcons.Open, null, Modifier.padding(start = 6.dp).size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

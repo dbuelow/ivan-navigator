@@ -2,10 +2,6 @@ package app.ivan.ui
 
 import app.ivan.core.nav.ObstacleKind
 import app.ivan.settings.NightMode
-import app.ivan.settings.Settings
-import app.ivan.testing.FakeContext
-import org.junit.jupiter.api.io.TempDir
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,13 +9,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MenuTextTest {
-    @TempDir lateinit var tmp: File
 
     @Test
     fun `back goes up one page - download to maps, module to modules, all others to the start page`() {
         assertEquals(MenuPage.MAPS, menuParent(MenuPage.DOWNLOAD))
         assertEquals(MenuPage.MODULES, menuParent(MenuPage.MODULE))
-        for (p in listOf(MenuPage.TRACKS, MenuPage.MAPS, MenuPage.MAP_STYLE, MenuPage.COCKPIT, MenuPage.MODULES, MenuPage.ABOUT, MenuPage.ROOT)) {
+        for (p in listOf(MenuPage.TRACKS, MenuPage.MAPS, MenuPage.DISPLAY, MenuPage.MODULES, MenuPage.ABOUT, MenuPage.ROOT)) {
             assertEquals(MenuPage.ROOT, menuParent(p), "$p")
         }
     }
@@ -64,20 +59,29 @@ class MenuTextTest {
         assertEquals("2 files · 11 tracks", tracksSubtitle(2, 11))
         assertEquals("1 map", mapsSubtitle(1, ownTerrain = false))
         assertEquals("2 maps · terrain", mapsSubtitle(2, ownTerrain = true))
-        assertEquals("100 % · night off", mapStyleSubtitle(1.0f, NightMode.OFF))
-        assertEquals("125 % · night auto", mapStyleSubtitle(1.25f, NightMode.AUTO))
+        assertEquals("100 % · night off", displaySubtitle(1.0f, NightMode.OFF, split = false))
+        assertEquals("125 % · night auto · split view", displaySubtitle(1.25f, NightMode.AUTO, split = true))
+        assertEquals("Extra features – all off", modulesSubtitle(0, 3))
+        assertEquals("2 of 3 on", modulesSubtitle(2, 3))
+        assertEquals("For field tests – not needed for riding", developerSubtitle(0))
+        assertEquals("For field tests – not needed for riding · 1 on", developerSubtitle(1))
     }
 
     @Test
-    fun `cockpit summary lists what is shown, or says the map is alone`() {
-        val s = Settings(FakeContext(tmp))
-        assertEquals("Map only – nothing extra shown", cockpitSummary(s))
-        s.showSpeed = true; s.overviewMap = true
-        assertEquals("Speed · overview", cockpitSummary(s))
-        s.autoZoom = true; s.compassWhenStanding = true; s.showStatusLine = true; s.elevationCard = true
-        assertEquals("Auto-zoom · compass · speed · status line · elevation · overview", cockpitSummary(s))
-        s.splitView = true
-        assertEquals("Split view · auto-zoom · compass · speed · status line · elevation · overview", cockpitSummary(s))
+    fun `ride section says where one is on the track`() {
+        assertEquals("Not on a track", rideSubtitle(onTrack = false, TrackProgress(1.0, 1.0)))
+        assertEquals("Waiting for GPS", rideSubtitle(onTrack = true, null))
+        assertEquals("On track · 42 %", rideSubtitle(onTrack = true, TrackProgress(4200.0, 5800.0)))
+        assertEquals("On track · 0 %", rideSubtitle(onTrack = true, TrackProgress(0.0, 0.0)))
+        assertEquals("Off track · 85 m back", rideSubtitle(onTrack = true, TrackProgress(1000.0, 9000.0, offTrackM = 87.0)))
+    }
+
+    @Test
+    fun `the section list highlights the section a page belongs to, none for About`() {
+        assertEquals(MenuPage.MAPS, menuSection(MenuPage.DOWNLOAD))
+        assertEquals(MenuPage.MODULES, menuSection(MenuPage.MODULE))
+        assertNull(menuSection(MenuPage.ABOUT))
+        for (p in listOf(MenuPage.ROOT, MenuPage.TRACKS, MenuPage.MAPS, MenuPage.DISPLAY, MenuPage.MODULES)) assertEquals(p, menuSection(p))
     }
 
     @Test
@@ -99,22 +103,6 @@ class MenuTextTest {
         assertTrue(m("", TrackFilter.HIDDEN, setOf("f#1"))); assertTrue(m("", TrackFilter.SHOWN, setOf("f#1")))
         assertFalse(m("", TrackFilter.SHOWN, keys.toSet()))
         assertFalse(m("Croatia", TrackFilter.HIDDEN, keys.toSet()))
-    }
-
-    @Test
-    fun `module tiles - three side by side in landscape, two on medium widths, rows on a phone in portrait`() {
-        assertEquals(3, moduleColumns(920f))  // X72 landscape (960 dp minus margins)
-        assertEquals(3, moduleColumns(840f))
-        assertEquals(2, moduleColumns(839f)); assertEquals(2, moduleColumns(766f))  // phone landscape
-        assertEquals(2, moduleColumns(500f))  // X72 portrait
-        assertEquals(1, moduleColumns(479f)); assertEquals(1, moduleColumns(320f))  // phone portrait
-    }
-
-    @Test
-    fun `module tile state - off, on, on with the module's status`() {
-        assertEquals("Off", moduleStatus(false, "recording"))
-        assertEquals("On", moduleStatus(true, null)); assertEquals("On", moduleStatus(true, " "))
-        assertEquals("On · recording", moduleStatus(true, " recording "))
     }
 
     @Test

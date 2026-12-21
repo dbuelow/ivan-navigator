@@ -73,7 +73,7 @@ internal object RideLog {
     /** Installs the [DemoRide] once (log thread: after a folder move of [start]). */
     fun installDemo(context: Context) {
         val app = context.applicationContext
-        io.execute { DemoRide.installOnce(app.getSharedPreferences(RecordSetting.PREFS, Context.MODE_PRIVATE), dir(app)) { app.assets.open(it) } }
+        io.execute { DemoRide.installOnce(app.getSharedPreferences(DemoRide.PREFS, Context.MODE_PRIVATE), dir(app)) { app.assets.open(it) } }
     }
 
     /** Deletes a log; the demo ride with its track copy (nothing else replays it). */

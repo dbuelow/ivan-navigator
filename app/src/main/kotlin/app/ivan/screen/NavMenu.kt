@@ -37,11 +37,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Whether the ☰ menu is open, its page and the open module page. Saveable: options that reload the map
+ * Whether the ☰ menu is open, its page, the open module page and the Developer section. Saveable: options that reload the map
  * (add/remove map, map size …) recreate the activity – the menu stays open where it was.
  */
 @Stable
-internal class MenuState(open: MutableState<Boolean>, page: MutableState<MenuPage>, module: MutableState<String?>) {
+internal class MenuState(
+    open: MutableState<Boolean>, page: MutableState<MenuPage>, module: MutableState<String?>,
+    /** Menu → Modules: the Developer section is expanded (collapsed at every app start). */
+    val developer: MutableState<Boolean>,
+) {
     var isOpen by open
         private set
     var page by page
@@ -56,7 +60,8 @@ internal fun rememberMenuState(): MenuState {
     val open = rememberSaveable { mutableStateOf(false) }
     val page = rememberSaveable { mutableStateOf(MenuPage.ROOT) }
     val module = rememberSaveable { mutableStateOf<String?>(null) }
-    return remember { MenuState(open, page, module) }
+    val developer = rememberSaveable { mutableStateOf(false) }
+    return remember { MenuState(open, page, module, developer) }
 }
 
 /** The ☰ menu wired to tracks, maps, downloads, settings and modules. */
@@ -140,6 +145,7 @@ internal fun NavMenu(
             openId = menu.openModule,
             onOpen = { menu.openModule = it },
             onToggle = { m, on -> Modules.setEnabled(m, on) },
+            developer = menu.developer,
         ),
     )
 }

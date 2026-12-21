@@ -24,7 +24,7 @@ No account, no cloud, no ads, no tracking, no sounds.
   that continue there, arrow back to the track when off it, wrong-direction warning, next curve, gates, barriers and
   fords, the next fuel station, climb ahead, reverse direction. GPX and ZIP import, also via "share with Ivan".
 - **Built for riding** – track-up or north-up, auto-zoom by speed, night map, high contrast, dark "Ivan Night" look,
-  portrait and landscape (bike mount), split view (the guide beside or above the map, switched on in the Cockpit),
+  portrait and landscape (bike mount), split view (the guide beside or above the map, switched on in Menu → Display),
   screen stays on, GPS keeps running in the background, 1–10 Hz receivers.
 - **Optional modules**, all off by default: ride recording (GPX export), start with the device (hardwired navigation
   tablets), ride log (debug). See [MODULES.md](MODULES.md).
@@ -75,7 +75,7 @@ Ivan is tested on real rides, but every rider, bike and region is different – 
 bug reports and ideas as [issues](../../issues), improvements as pull requests (for larger changes please open an
 issue first: Ivan stays a lean offline track navigator).
 
-Especially helpful are **GPX tracks** you ride and **ride logs** (Menu → Modules → Ride log, see
+Especially helpful are **GPX tracks** you ride and **ride logs** (Menu → Modules → Developer → Ride log, see
 [MODULES.md](MODULES.md)): they let me replay your ride and check track matching, warnings and performance on other
 devices and in other terrain. These files contain your positions, so please don't attach them to a public issue –
 open an issue saying what you have, and we agree on a private way to send it. Your data is treated confidentially:

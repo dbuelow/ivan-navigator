@@ -14,6 +14,8 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -50,17 +52,21 @@ class MenuScreenTest : ScreenTest() {
     private val act = entry("ACT Slovenia", listOf("Day 1", "Day 2", "Day 3"))
     private val tet = entry("TET Croatia", listOf("TET Croatia"), waypoints = 2)
 
-    /** A module with a page or a plain switch. */
-    private class Mod(override val id: String, override val title: String, private val page: Boolean, val warning: String? = null, override val debug: Boolean = false) : IvanModule() {
+    /** A module with controls under its row and, if [list], a list page. */
+    private class Mod(override val id: String, override val title: String, private val list: Boolean, val warning: String? = null, override val debug: Boolean = false) : IvanModule() {
         override val description = "$title does things"
         override val icon: ImageVector get() = IvanIcons.Power
-        override val hasPage get() = page
         override fun disableWarning() = warning
-        @Composable override fun Page(host: app.ivan.module.ModuleHost) { androidx.compose.material3.Text("$title page content") }
+        override val detailTitle get() = if (list) "$title list" else null
+        @Composable override fun Inline(host: app.ivan.module.ModuleHost, openDetail: () -> Unit) {
+            androidx.compose.material3.Text("$title controls")
+            if (list) LinkRow("$title list", null, openDetail)
+        }
+        @Composable override fun Detail(host: app.ivan.module.ModuleHost) { androidx.compose.material3.Text("$title list content") }
     }
-    private val recorder = Mod("rec", "Recorder", page = true, warning = "A recording is running.")
-    private val clock = Mod("clock", "Clock", page = false)
-    private val debugMod = Mod("dbg", "Debugger", page = true, debug = true)
+    private val recorder = Mod("rec", "Recorder", list = true, warning = "A recording is running.")
+    private val clock = Mod("clock", "Clock", list = false)
+    private val debugMod = Mod("dbg", "Debugger", list = true, debug = true)
 
     var page by mutableStateOf(MenuPage.ROOT)
     var entries by mutableStateOf(listOf(act, tet))
@@ -71,6 +77,7 @@ class MenuScreenTest : ScreenTest() {
     var progress by mutableStateOf<TrackProgress?>(null)
     var enabled by mutableStateOf(emptyList<IvanModule>())
     var openId by mutableStateOf<String?>(null)
+    private val developer = mutableStateOf(false)
     var summary by mutableStateOf<TrackSummary?>(null)
     val log = mutableListOf<String>()
     var dismissed = false
@@ -91,7 +98,7 @@ class MenuScreenTest : ScreenTest() {
                 onReload = {}, onPickDem = {},
                 downloads = DownloadUi(emptyList(), CatalogState(CoroutineScope(Dispatchers.Main), { emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {}),
                 modules = ModulesUi(listOf(recorder, clock, debugMod), enabled, TestHost(app), openId, { openId = it },
-                    { m, on -> enabled = if (on) enabled + m else enabled - m }),
+                    { m, on -> enabled = if (on) enabled + m else enabled - m }, developer),
             )
         }
     }
@@ -247,47 +254,112 @@ class MenuScreenTest : ScreenTest() {
         compose.onNodeWithText("No track matches.").assertExists()
     }
 
+    private fun row(title: String) = compose.onNode(hasText(title) and isToggleable())
+
     @Test
-    fun `a module with a page opens it, a plain one switches on its tile, switching off can ask first`() {
+    fun `a module's row is its switch, its controls and list link show below it while on, switching off can ask first`() {
         page = MenuPage.MODULES
         menu()
-        compose.onNodeWithText("DEBUG", substring = true).assertExists()
-        compose.onNodeWithText("Clock").performClick() // no page: the tile is the switch
+        compose.onNodeWithText("Clock").performClick()
         assertEquals(listOf<IvanModule>(clock), enabled)
-        compose.onNodeWithContentDescription("Clock").assertIsOn()
+        row("Clock").assertIsOn()
+        compose.onNodeWithText("Clock controls").assertExists()
+        compose.onNodeWithText("Recorder controls").assertDoesNotExist()
 
         compose.onNodeWithText("Recorder").performClick()
+        compose.onNodeWithText("Recorder controls").assertExists()
+        compose.onNodeWithText("Recorder list").performClick()
         assertEquals(MenuPage.MODULE, page); assertEquals("rec", openId)
-        compose.onNodeWithText("Module is off").assertExists()
-        compose.onNodeWithText("Switch on").performClick()
-        compose.onNodeWithText("Recorder page content").assertExists()
+        compose.onNodeWithText("Recorder list content").assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(MenuPage.MODULES, page)
 
-        compose.onNodeWithContentDescription("Recorder").performClick()
+        compose.onNodeWithText("Recorder").performClick()
         compose.onNodeWithText("Switch off “Recorder”?").assertExists()
         compose.onNodeWithText("Cancel").performClick()
         assertTrue(recorder in enabled)
-        compose.onNodeWithContentDescription("Recorder").performClick()
+        compose.onNodeWithText("Recorder").performClick()
         compose.onNodeWithText("Switch off").performClick()
         assertTrue(recorder !in enabled)
-        compose.onNodeWithContentDescription("Back").performClick()
-        assertEquals(MenuPage.MODULES, page)
-        compose.onNodeWithContentDescription("Recorder").assertIsOff()
+        row("Recorder").assertIsOff()
+        compose.onNodeWithText("Recorder controls").assertDoesNotExist()
+
+        // Its list page while it is off (e.g. switched off elsewhere)
+        page = MenuPage.MODULE
+        compose.onNodeWithText("This module is off.").assertExists()
+        openId = "gone"
+        compose.onNodeWithText("This module is not available.").assertExists()
     }
 
     @Test
-    fun `the settings pages and About open from the start page`() {
+    fun `debug modules sit in the Developer section, collapsed until opened`() {
+        page = MenuPage.MODULES
         menu()
-        compose.onNodeWithText("Cockpit").performScrollTo().performClick()
-        assertEquals(MenuPage.COCKPIT, page)
+        compose.onNodeWithText("Developer").assertExists()
+        compose.onNodeWithText("For field tests – not needed for riding").assertExists()
+        compose.onNodeWithText("Debugger").assertDoesNotExist()
+        compose.onNodeWithText("Developer").performClick()
+        compose.onNodeWithText("Debugger").performScrollTo().performClick()
+        assertEquals(listOf<IvanModule>(debugMod), enabled)
+        compose.onNodeWithText("For field tests – not needed for riding · 1 on").assertExists()
+        compose.onNodeWithText("Developer").performClick()
+        compose.onNodeWithText("Debugger").assertDoesNotExist()
+        // The state is kept outside the page (the menu's state): open again after leaving the page
+        developer.value = true
+        compose.onNodeWithText("Debugger").assertExists()
+    }
+
+    @Test
+    fun `the sections and About open from the start page, Display holds the map and riding options`() {
+        menu()
+        compose.onNodeWithText("Display").performScrollTo().performClick()
+        assertEquals(MenuPage.DISPLAY, page)
+        val before = Settings(app).highContrast
+        compose.onNodeWithText("High contrast").performScrollTo().performClick()
+        assertEquals(!before, Settings(app).highContrast)
+        compose.onNodeWithText("Map size").assertExists()
+        compose.onNodeWithText("Overview map").performScrollTo().assertExists()
+        compose.onNodeWithText("Compass when standing").performScrollTo().assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.onNodeWithText("Map style").performScrollTo().performClick()
-        assertEquals(MenuPage.MAP_STYLE, page)
-        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(MenuPage.ROOT, page)
         compose.onNodeWithText("Maps & terrain").performScrollTo().performClick()
         assertEquals(MenuPage.MAPS, page)
         compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Modules").performScrollTo().performClick()
+        assertEquals(MenuPage.MODULES, page)
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Tracks").performScrollTo().performClick()
+        assertEquals(MenuPage.TRACKS, page)
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("About Ivan").performClick()
         assertEquals(MenuPage.ABOUT, page)
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w960dp-h540dp-xhdpi")
+    fun `on a wide screen the sections sit beside the open one, without back buttons`() {
+        enabled = listOf(recorder)
+        menu()
+        compose.onNode(hasText("Ride") and isSelected()).assertExists()
+        assertEquals(2, compose.onAllNodesWithText("Not on a track").fetchSemanticsNodes().size) // the section and the card
+        compose.onNodeWithText("1 of 3 on").assertExists()
+        compose.onNodeWithText("Tracks").performClick()
+        assertEquals(MenuPage.TRACKS, page)
+        compose.onNode(hasText("Tracks") and isSelected()).assertExists()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.onNodeWithText("Display").performClick()
+        compose.onNode(hasText("Display") and isSelected()).assertExists()
+        compose.onNodeWithText("Modules").performClick()
+        compose.onNodeWithText("Recorder list").performClick()
+        assertEquals(MenuPage.MODULE, page)
+        // A page below a section keeps its back button; the section stays highlighted
+        compose.onNode(hasText("Modules") and isSelected()).assertExists()
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(MenuPage.MODULES, page)
+        compose.onNodeWithText("Ride").performClick()
+        assertEquals(MenuPage.ROOT, page)
+        compose.onNodeWithContentDescription("Close menu").performClick()
+        assertTrue(dismissed)
     }
 
     private fun summary(share: Double) = TrackSummary(null, null, null, null, null, fuelCount = 0, obstacles = emptyMap(), mapShare = share)

@@ -83,7 +83,7 @@ internal fun TracksPage(
     hidden: Set<String>,
     activeKey: String?,
     actions: TrackActions,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
 ) {
     PageHeader("Tracks", onBack) {
         Button(onClick = actions.onImport, modifier = Modifier.height(48.dp)) {

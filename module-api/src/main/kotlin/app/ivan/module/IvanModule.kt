@@ -18,19 +18,18 @@ import java.io.File
  * Switched off, none of its code runs: no GPS fixes, nothing on the map, nothing in the menu.
  *
  * A module can only appear in fixed places – a card on the menu start page, a marker in the status
- * line, a layer on the map, the text of the GPS notification – and its own page in Menu → Modules.
+ * line, a layer on the map, the text of the GPS notification – and in Menu → Modules: its row there (the row
+ * is its switch), what it shows under the row while on ([Inline]) and an optional list page ([Detail]).
  * It never changes the core's pages. Everything it may use from Ivan is in this package and [ModuleHost].
  */
 abstract class IvanModule {
     /** Stable key (stored setting) – never change it. */
     abstract val id: String
     abstract val title: String
-    /** What it does, short – on its tile in Menu → Modules (two lines at most). */
+    /** What it does, short – one line under its title in Menu → Modules. */
     abstract val description: String
-    /** Longer text on the module's page while it is off (what it does, what it records); default [description]. */
-    open val details: String get() = description
     abstract val icon: ImageVector
-    /** Debug module (testing, field tests): listed in its own section, not needed for riding. */
+    /** Debug module (testing, field tests): listed in the "Developer" section (collapsed), not needed for riding. */
     open val debug: Boolean get() = false
 
     /** Switched on by the user (not at an app start) – called right before [onEnable]. Main thread. */
@@ -75,22 +74,23 @@ abstract class IvanModule {
     /** True while GPS must keep running with Ivan in the background (otherwise it pauses without a track). */
     open val keepsGpsRunning: StateFlow<Boolean> get() = ModuleDefaults.off
 
-    /** Short state on its tile while it is on (e.g. "recording"); null = just "On". */
-    open val status: StateFlow<String?> get() = ModuleDefaults.noText
-
     /** Optional card on the menu start page – for actions needed while riding (large, few). */
     @Composable
     open fun MenuCard(host: ModuleHost) {}
 
     /**
-     * True: it has its own page ([Page]) – a tap on its tile opens it (also while off: then Ivan shows [details]
-     * and "Switch on"). False: the tile only switches it.
+     * Shown under its row in Menu → Modules while it is on: what it needs then (start/stop, a permission, a link to
+     * [Detail]) – short, the feature already works once it is on. [openDetail] opens [Detail].
      */
-    open val hasPage: Boolean get() = true
-
-    /** The module's page in Menu → Modules while it is on (below the page header with its title and switch). */
     @Composable
-    open fun Page(host: ModuleHost) {}
+    open fun Inline(host: ModuleHost, openDetail: () -> Unit) {}
+
+    /** Title of its own page ([Detail], e.g. "Recordings"); null = it has none. */
+    open val detailTitle: String? get() = null
+
+    /** Its own page while it is on, opened from [Inline] – for lists (below the page header with [detailTitle]). */
+    @Composable
+    open fun Detail(host: ModuleHost) {}
 }
 
 /** What Ivan offers a module. */

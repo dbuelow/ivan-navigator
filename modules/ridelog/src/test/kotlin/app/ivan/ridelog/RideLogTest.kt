@@ -93,6 +93,31 @@ class RideLogTest {
     }
 
     @Test
+    fun `a log file that cannot be written does not stop the log`() {
+        val ctx = Ctx(tmp)
+        val now = System.currentTimeMillis()
+        val today = File(RideLog.dir(ctx), "ride-log_${day.format(Date(now))}.jsonl").apply { mkdirs() } // a folder in its way
+        RideLog.start(ctx)
+        RideLog.onNavigation(nav(now))
+        RideLog.awaitWritten()
+        assertTrue(today.isDirectory)
+        today.delete()
+        RideLog.onNavigation(nav(now))
+        RideLog.awaitWritten()
+        assertEquals(listOf("session", "track", "nav"), types(today))
+    }
+
+    @Test
+    fun `before it is switched on the module writes nothing`() {
+        RideLogModule.onTrack(track, false)
+        RideLogModule.onNavigation(nav(System.currentTimeMillis()))
+        RideLogModule.onFrames(FrameStats(60_000, 10, 0, 0, 16, 16, 16))
+        RideLog.awaitWritten()
+        assertFalse(RideLogModule.recording.value)
+        assertEquals("Logs & replay", RideLogModule.detailTitle)
+    }
+
+    @Test
     fun `keeps the newest 30 days with their track copies and moves old internal logs`() {
         val ctx = Ctx(tmp)
         val dir = RideLog.dir(ctx)
@@ -250,6 +275,25 @@ class DemoRideTest {
         assertEquals(31, names.size)
         assertFalse("ride-log_2026-10-01.jsonl" in names)
         assertTrue(DemoRide.trackCopy(dir).isFile)
+    }
+
+    @Test
+    fun `a demo that cannot be put in place is tried again next time`() {
+        val dir = RideLog.dir(Ctx(tmp))
+        val prefs = MemPrefs()
+        File(dir, "${DemoRide.LOG}/x").apply { parentFile!!.mkdirs(); writeText("in the way") }
+        DemoRide.installOnce(prefs, dir, open)
+        assertTrue(File(dir, DemoRide.LOG).isDirectory)
+        File(dir, DemoRide.LOG).deleteRecursively()
+        DemoRide.installOnce(prefs, dir, open)
+        assertTrue(File(dir, DemoRide.LOG).isFile)
+    }
+
+    @Test
+    fun `log list figures`() {
+        assertEquals("0 logs · 0 kB", ridesSummary(0, 0))
+        assertEquals("1 log · 1 kB", ridesSummary(1, 500))
+        assertEquals("2 logs · 1.6 MB", ridesSummary(2, 1_600_000))
     }
 
     @Test
