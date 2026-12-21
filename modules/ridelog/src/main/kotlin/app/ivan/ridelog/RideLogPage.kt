@@ -25,7 +25,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -39,6 +38,7 @@ import app.ivan.ui.Divider
 import app.ivan.ui.Hint
 import app.ivan.ui.IvanIcons
 import app.ivan.ui.LinkRow
+import app.ivan.ui.RecordControl
 import app.ivan.ui.SectionTitle
 import app.ivan.ui.Segments
 import androidx.compose.foundation.layout.heightIn
@@ -67,7 +67,7 @@ private fun rememberLogs(version: Int): List<Pair<File, Long>>? {
     return files
 }
 
-/** The LOG marker's color, also on "Logging". */
+/** The LOG marker's color. */
 internal val LogColor = Color(0xFF9FB4BD)
 
 /**
@@ -79,30 +79,10 @@ internal fun RideLogInline(openDetail: () -> Unit) {
     val context = LocalContext.current
     val recording by RideLogModule.recording.collectAsState()
     val files = rememberLogs(if (recording) 1 else 0)
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            if (recording) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(IvanIcons.Record, null, tint = LogColor, modifier = Modifier.size(14.dp))
-                    Text(" Logging", style = MaterialTheme.typography.titleMedium, color = LogColor, fontWeight = FontWeight.Bold)
-                }
-                Text(LOGGING_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Text("Not logging", style = MaterialTheme.typography.titleMedium)
-                Text(NOT_LOGGING_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        val big = Modifier.heightIn(min = 56.dp)
-        if (recording) {
-            Button(onClick = { RideLogModule.setRecording(context, false) }, modifier = big) {
-                Icon(IvanIcons.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Stop")
-            }
-        } else {
-            Button(onClick = { RideLogModule.setRecording(context, true) }, modifier = big) {
-                Icon(IvanIcons.Record, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Start")
-            }
-        }
-    }
+    RecordControl(
+        running = recording, idleTitle = "Not logging", idleNote = NOT_LOGGING_NOTE, activeTitle = "Logging", activeNote = LOGGING_NOTE,
+        onStart = { RideLogModule.setRecording(context, true) }, onStop = { RideLogModule.setRecording(context, false) },
+    )
     Divider()
     LinkRow("Logs & replay", files?.let { ridesSummary(it.size, it.sumOf { f -> f.second }) }, openDetail)
 }

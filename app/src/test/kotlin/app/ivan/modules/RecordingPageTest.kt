@@ -85,7 +85,7 @@ class RecordingPageTest : ScreenTest() {
         gpsRunning()
         repeat(30) { RecordingModule.onFix(fix(it)) }
         compose.waitUntil(3000) { RecordingModule.notificationText.value?.startsWith("Recording ride · ") == true }
-        compose.onNodeWithText(" Recording").assertExists()
+        compose.onNodeWithText("Recording").assertExists()
         compose.onNodeWithText("0.6 km · 0:00 h").assertExists()
 
         compose.onNodeWithText("Stop").performClick()
@@ -143,7 +143,7 @@ class RecordingPageTest : ScreenTest() {
         compose.onNodeWithText("Ride recording").assertExists()
         compose.onNodeWithText("Records the ridden track as GPX – also with the screen off").assertExists()
         compose.onNodeWithText("Start").performClick()
-        compose.onNodeWithText(" Recording").assertExists()
+        compose.onNodeWithText("Recording").assertExists()
         TrackRecorder.stop()
     }
 }

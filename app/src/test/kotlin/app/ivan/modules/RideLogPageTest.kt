@@ -63,7 +63,7 @@ class RideLogPageTest : ScreenTest() {
         compose.setContent {
             IvanDarkTheme { Column { if (detail) RideLogModule.Detail(host) else RideLogModule.Inline(host) { detail = true } } }
         }
-        compose.onNodeWithText(" Logging").assertExists()
+        compose.onNodeWithText("Logging").assertExists()
         compose.onNodeWithText("While GPS runs", substring = true).assertExists()
         compose.onNodeWithText("Stop").assertExists()
         // Today's log (started right away) and, switched on the first time, the demo ride (installed in the background)

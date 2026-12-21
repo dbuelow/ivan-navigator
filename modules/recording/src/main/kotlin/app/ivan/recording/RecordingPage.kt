@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ivan.module.PositionFiles
@@ -42,9 +38,9 @@ import app.ivan.ui.Card
 import app.ivan.ui.DangerButton
 import app.ivan.ui.Divider
 import app.ivan.ui.Hint
-import app.ivan.ui.IvanColors
 import app.ivan.ui.IvanIcons
 import app.ivan.ui.LinkRow
+import app.ivan.ui.RecordControl
 import app.ivan.ui.SectionTitle
 import app.ivan.ui.km
 import kotlinx.coroutines.Dispatchers
@@ -78,44 +74,18 @@ private fun RecordingControl(host: ModuleHost, idleTitle: String) {
     val nowMs by produceState(System.currentTimeMillis(), c != null) {
         while (c != null) { value = System.currentTimeMillis(); delay(1000) }
     }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            val s = c
-            if (s == null) {
-                Text(idleTitle, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Records the ridden track as GPX – also with the screen off",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(IvanIcons.Record, null, tint = RecordRed, modifier = Modifier.size(14.dp))
-                    Text(" Recording", style = MaterialTheme.typography.titleMedium, color = RecordRed, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    if (s.resuming) "continuing …" else "${km(s.distanceM)} · ${duration(nowMs - s.startedAtMs)}",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        val big = Modifier.heightIn(min = 56.dp)
-        if (c == null) {
-            Button(
-                onClick = { TrackRecorder.start(); host.startGps(); host.redrawMap() }, modifier = big,
-                colors = ButtonDefaults.buttonColors(containerColor = RecordRed, contentColor = IvanColors.Night),
-            ) {
-                Icon(IvanIcons.Record, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Start")
-            }
-        } else {
-            Button(onClick = {
-                val f = TrackRecorder.stop()
-                host.redrawMap()
-                Toast.makeText(context, if (f != null) "Recording saved" else "Nothing recorded yet – discarded", Toast.LENGTH_SHORT).show()
-            }, modifier = big) {
-                Icon(IvanIcons.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Stop")
-            }
-        }
-    }
+    val s = c
+    RecordControl(
+        running = s != null, idleTitle = idleTitle, idleNote = "Records the ridden track as GPX – also with the screen off",
+        activeTitle = "Recording",
+        activeNote = if (s == null) "" else if (s.resuming) "continuing …" else "${km(s.distanceM)} · ${duration(nowMs - s.startedAtMs)}",
+        onStart = { TrackRecorder.start(); host.startGps(); host.redrawMap() },
+        onStop = {
+            val f = TrackRecorder.stop()
+            host.redrawMap()
+            Toast.makeText(context, if (f != null) "Recording saved" else "Nothing recorded yet – discarded", Toast.LENGTH_SHORT).show()
+        },
+    )
 }
 
 /** The finished recordings (newest first) with their lengths; [version] reads them again. */

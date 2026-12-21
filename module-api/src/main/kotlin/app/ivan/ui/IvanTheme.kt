@@ -47,8 +47,11 @@ object IvanColors {
     val MapCard = Color(0xEB09161D)
     val MapCardLine = Color(0x1FFFFFFF)
 
-    /** All good (GPS found, an easy curve). */
+    /** All good (GPS found, an easy curve) – and "Start" of a recording. */
     val Good = Color(0xFF79D98A)
+
+    /** Something is being recorded ("● REC", "Stop"). */
+    val Record = Color(0xFFFF6B5E)
 
     // Surface classes – the same on the map ("Track by surface") and in the menu (surface tile)
     val Paved = Color(0xFF455A64)

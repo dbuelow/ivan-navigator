@@ -220,6 +220,43 @@ fun <T> Segments(title: String?, options: List<T>, selected: T, label: (T) -> St
     }
 }
 
+/**
+ * Start/stop of something that records (ride recording, ride log) – the same in every module: idle [idleTitle], its
+ * note and a green "Start"; running a red "● [activeTitle]", [activeNote] and a red "Stop".
+ */
+@Composable
+fun RecordControl(
+    running: Boolean, idleTitle: String, idleNote: String, activeTitle: String, activeNote: String,
+    onStart: () -> Unit, onStop: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            if (running) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(IvanIcons.Record, null, tint = IvanColors.Record, modifier = Modifier.size(14.dp))
+                    Text(
+                        activeTitle, style = MaterialTheme.typography.titleMedium, color = IvanColors.Record, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+                Text(activeNote, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text(idleTitle, style = MaterialTheme.typography.titleMedium)
+                Text(idleNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val color = if (running) IvanColors.Record else IvanColors.Good
+        Button(
+            onClick = if (running) onStop else onStart, modifier = Modifier.heightIn(min = 56.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = IvanColors.Night),
+        ) {
+            Icon(if (running) IvanIcons.Stop else IvanIcons.Record, null, Modifier.size(if (running) 18.dp else 16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (running) "Stop" else "Start")
+        }
+    }
+}
+
 @Composable
 fun DangerButton(text: String, onClick: () -> Unit) {
     Button(

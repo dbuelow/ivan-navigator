@@ -1,13 +1,13 @@
 package app.ivan.recording
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import app.ivan.core.nav.GpsFix
 import app.ivan.module.IvanModule
 import app.ivan.module.MapFrame
 import app.ivan.module.MapOverlay
 import app.ivan.module.ModuleHost
 import app.ivan.module.StatusChip
+import app.ivan.ui.IvanColors
 import app.ivan.ui.IvanIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +23,7 @@ import org.mapsforge.core.graphics.Paint
 import org.mapsforge.core.graphics.Style
 import java.util.Locale
 
-val RecordRed = Color(0xFFFF6B5E)
+val RecordRed = IvanColors.Record
 
 /**
  * Module "Ride recording": records the ridden track as GPX (also with the screen off), shows it as a

@@ -304,6 +304,19 @@ class RecordingTest {
     }
 
     @Test
+    fun `a long ride grows the breadcrumb beyond its first buffers and keeps every point at close zoom`() {
+        val p = RecordedPath()
+        repeat(3000) { p.add(46.0 + it * 0.0001, 14.0, false) } // > 1024 points, > 16 chunks at zoom 17
+        assertEquals(3000, p.size)
+        var lines = 0
+        p.visit(17, 0.0, 0.0, 1.0, 1.0, { _, _ -> }, { _, _ -> lines++ })
+        assertTrue(lines >= 2999 - 3000 / RecordedPath.CHUNK, "zoom 17: $lines lines")
+        var last: Pair<Double, Double>? = null
+        p.visit(17, 0.0, 0.0, 1.0, 1.0, { x, y -> last = x to y }, { x, y -> last = x to y })
+        assertEquals(MapFrame.mercatorX(14.0) to MapFrame.mercatorY(46.0 + 2999 * 0.0001), last)
+    }
+
+    @Test
     fun `looking back at an earlier part of the ride draws no line to the current position`() {
         val p = RecordedPath()
         p.reset(listOf(List(1000) { GeoPoint(46.0 + it * 0.0001, 14.0) })) // 110 km northwards
