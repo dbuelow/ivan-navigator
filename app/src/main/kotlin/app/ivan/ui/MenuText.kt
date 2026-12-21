@@ -13,7 +13,7 @@ internal fun menuParent(page: MenuPage): MenuPage = when (page) {
     else -> MenuPage.ROOT
 }
 
-/** Night map quick switch: off → on → auto (sunset/sunrise) → off. */
+/** Day/night shortcut: day → night → auto (sunset/sunrise) → day. */
 internal fun nextNightMode(m: NightMode): NightMode = when (m) {
     NightMode.OFF -> NightMode.ON
     NightMode.ON -> NightMode.AUTO
@@ -27,9 +27,10 @@ internal fun tracksSubtitle(files: Int, tracks: Int): String =
 /** "Maps" tile: number of maps, and whether an own terrain folder is used. */
 internal fun mapsSubtitle(maps: Int, ownTerrain: Boolean): String = plural(maps, "map") + if (ownTerrain) " · terrain" else ""
 
-/** "Display" section: map size, night mode, split view. */
+/** "Display" section: map size, day / night, split view. */
 internal fun displaySubtitle(mapScale: Float, night: NightMode, split: Boolean): String =
-    "${percent(mapScale)} · night ${nightLabel(night).lowercase()}" + if (split) " · split view" else ""
+    "${percent(mapScale)} · " + (if (night == NightMode.AUTO) "day/night auto" else nightLabel(night).lowercase()) +
+        if (split) " · split view" else ""
 
 /** "Ride" section (beside the section list): where the rider is on the track ridden on. */
 internal fun rideSubtitle(onTrack: Boolean, progress: TrackProgress?): String = when {

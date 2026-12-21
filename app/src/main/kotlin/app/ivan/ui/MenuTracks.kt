@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -55,11 +53,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -69,8 +63,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ivan.core.gpx.Track
 import app.ivan.gpx.GpxRepository
-import kotlin.math.cos
-import kotlin.math.max
 
 /** Search and filter appear from this many tracks on – a short list doesn't need them. */
 private const val SEARCH_FROM_TRACKS = 6
@@ -237,15 +229,14 @@ private fun FileCard(
                 .padding(start = 2.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // The chevron's place stays free on single-track files: pictures and names line up
+                // The chevron's place stays free on single-track files: the names line up
                 Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
                     if (multi) {
                         val turn by animateFloatAsState(if (open) 90f else 0f, label = "chevron")
                         Icon(IvanIcons.Chevron, null, Modifier.size(22.dp).rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                RouteThumb(tracks, if (active) MaterialTheme.colorScheme.primary else Color(0xFFCFE5EC))
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Column(Modifier.weight(1f).padding(start = 4.dp, end = 10.dp)) {
                     Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -348,50 +339,6 @@ private fun RowButtons(
             Icon(IvanIcons.Info, null, Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
             Text("Info", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        }
-    }
-}
-
-/** Small picture of the route(s) of a file. */
-@Composable
-private fun RouteThumb(tracks: List<Track>, color: Color) {
-    val lines = remember(tracks) { thumbLines(tracks) }
-    Box(
-        Modifier.size(48.dp).background(IvanColors.Night, RoundedCornerShape(14.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
-    ) {
-        Canvas(Modifier.fillMaxSize().padding(8.dp)) {
-            for (line in lines) {
-                val path = Path()
-                for (i in line.indices step 2) {
-                    val x = line[i] * size.width; val y = line[i + 1] * size.height
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                drawPath(path, color, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-        }
-    }
-}
-
-/** Track shapes fitted into the unit square (x, y pairs; north up, aspect kept), at most ~60 points per track. */
-internal fun thumbLines(tracks: List<Track>): List<FloatArray> {
-    val pts = tracks.flatMap { it.points }
-    if (pts.isEmpty()) return emptyList()
-    val midLat = (pts.minOf { it.lat } + pts.maxOf { it.lat }) / 2
-    val k = cos(Math.toRadians(midLat))
-    val minX = pts.minOf { it.lon } * k; val maxX = pts.maxOf { it.lon } * k
-    val minY = pts.minOf { it.lat }; val maxY = pts.maxOf { it.lat }
-    val span = max(max(maxX - minX, maxY - minY), 1e-9)
-    val ox = (1 - (maxX - minX) / span) / 2; val oy = (1 - (maxY - minY) / span) / 2
-    return tracks.filter { it.points.size >= 2 }.map { t ->
-        val step = max(1, t.points.size / 60)
-        val idx = (t.points.indices step step).toMutableList().apply { if (last() != t.points.lastIndex) add(t.points.lastIndex) }
-        FloatArray(idx.size * 2).also { a ->
-            idx.forEachIndexed { j, i ->
-                val p = t.points[i]
-                a[2 * j] = (ox + (p.lon * k - minX) / span).toFloat()
-                a[2 * j + 1] = (oy + (maxY - p.lat) / span).toFloat()
-            }
         }
     }
 }

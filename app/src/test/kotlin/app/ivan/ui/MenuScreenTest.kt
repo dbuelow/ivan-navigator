@@ -111,11 +111,11 @@ class MenuScreenTest : ScreenTest() {
         assertEquals(MenuPage.TRACKS, page)
         compose.onNodeWithText("3 tracks", substring = true).assertExists()
         compose.onNodeWithText("Long-press a file to delete it.", substring = true).assertExists()
-        compose.onNodeWithText("ACT Slovenia").performClick() // opens the file
+        compose.onNodeWithText("ACT Slovenia", useUnmergedTree = true).performClick() // opens the file
         compose.onNodeWithText("Day 2").assertExists()
         // Ivan picked Day 2: the closed file says so
         activeKey = "ACT Slovenia.gpx#1"
-        compose.onNodeWithText("ACT Slovenia").performClick()
+        compose.onNodeWithText("ACT Slovenia", useUnmergedTree = true).performClick()
         compose.onNodeWithText("On track: Day 2").assertExists()
 
         // Back to the start page: the stage with its file
@@ -163,7 +163,7 @@ class MenuScreenTest : ScreenTest() {
         assertEquals(setOf("ACT Slovenia.gpx#0", "ACT Slovenia.gpx#1", "ACT Slovenia.gpx#2"), hidden)
         compose.onNodeWithText("Off map").performClick()
         assertTrue(hidden.isEmpty())
-        compose.onNodeWithText("ACT Slovenia").performClick() // opens the file
+        compose.onNodeWithText("ACT Slovenia", useUnmergedTree = true).performClick() // opens the file
         // File, Day 1, Day 2, Day 3, TET Croatia
         assertEquals(5, compose.onAllNodesWithText("On map").fetchSemanticsNodes().size)
         compose.onAllNodesWithText("On map")[2].performClick()
@@ -176,7 +176,7 @@ class MenuScreenTest : ScreenTest() {
         // Every row has Info
         assertEquals(5, compose.onAllNodesWithText("Info").fetchSemanticsNodes().size)
 
-        compose.onNodeWithText("TET Croatia").performTouchInput { longClick() }
+        compose.onNodeWithText("TET Croatia", useUnmergedTree = true).performTouchInput { longClick() }
         compose.onNodeWithText("Delete this file?").assertExists()
         compose.onNodeWithText("Delete").performClick()
         assertEquals(listOf("delete TET Croatia"), log)
@@ -209,7 +209,7 @@ class MenuScreenTest : ScreenTest() {
         compose.onNodeWithContentDescription("Close").performClick()
         compose.onNodeWithText("GPX FILE").assertDoesNotExist()
 
-        compose.onNodeWithText("ACT Slovenia").performClick()
+        compose.onNodeWithText("ACT Slovenia", useUnmergedTree = true).performClick()
         compose.onNodeWithContentDescription("Info about Day 2").performClick()
         compose.onNodeWithText("TRACK").assertExists()
         compose.onNodeWithText("Track 2 of 3 in ACT Slovenia").assertExists()
@@ -225,7 +225,7 @@ class MenuScreenTest : ScreenTest() {
     fun `in landscape the buttons sit beside the names at the same place on every row`() {
         page = MenuPage.TRACKS
         menu()
-        compose.onNodeWithText("ACT Slovenia").performClick()
+        compose.onNodeWithText("ACT Slovenia", useUnmergedTree = true).performClick()
         val maps = compose.onAllNodesWithText("On map").fetchSemanticsNodes().map { it.boundsInRoot }
         val infos = compose.onAllNodesWithText("Info").fetchSemanticsNodes().map { it.boundsInRoot }
         assertEquals(1, maps.map { it.right }.distinct().size, "On map: one column $maps")
@@ -312,6 +312,11 @@ class MenuScreenTest : ScreenTest() {
     @Test
     fun `the sections and About open from the start page, Display holds the map and riding options`() {
         menu()
+        // The day/night shortcut shows the mode in use and steps through day, night, auto
+        val night = Settings(app).nightMode
+        compose.onNodeWithText(nightLabel(night)).performScrollTo().performClick()
+        assertEquals(nextNightMode(night), Settings(app).nightMode)
+        compose.onNodeWithText(nightLabel(nextNightMode(night))).assertExists()
         compose.onNodeWithText("Display").performScrollTo().performClick()
         assertEquals(MenuPage.DISPLAY, page)
         val before = Settings(app).highContrast

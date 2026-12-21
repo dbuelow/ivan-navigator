@@ -38,6 +38,7 @@ import app.ivan.ui.Hint
 import app.ivan.ui.IvanIcons
 import app.ivan.ui.LinkRow
 import app.ivan.ui.SectionTitle
+import app.ivan.ui.SettingRow
 import app.ivan.ui.Segments
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
@@ -65,18 +66,21 @@ private fun rememberLogs(version: Int): List<Pair<File, Long>>? {
     return files
 }
 
-/** Under the module's row while it is on: what is recorded, and the way to the logs. */
+/** Under the module's row while it is on: the "Record" switch (on when switched on) and the way to the logs. */
 @Composable
 internal fun RideLogInline(openDetail: () -> Unit) {
-    val files = rememberLogs(0)
-    Text(
-        "Recording while GPS runs: positions, track matching, battery, temperature, screen smoothness. One file per day, " +
-            "the last 30 days are kept.",
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
-    )
+    val context = LocalContext.current
+    val recording by RideLogModule.recording.collectAsState()
+    val files = rememberLogs(if (recording) 1 else 0)
+    SettingRow("Record", recordNote(recording), recording, IvanIcons.Record) { RideLogModule.setRecording(context, it) }
+    Divider()
     LinkRow("Logs & replay", files?.let { ridesSummary(it.size, it.sumOf { f -> f.second }) }, openDetail)
 }
+
+/** Line under "Record". */
+internal fun recordNote(recording: Boolean): String =
+    if (recording) "While GPS runs: positions, track matching, battery, screen smoothness – one file per day, 30 days kept"
+    else "Off – nothing is written, Replay still works"
 
 /** The module's list page: the logged rides – each to replay, share, save or delete – and the replay speed. */
 @Composable
@@ -84,6 +88,7 @@ internal fun RideLogPage(host: ModuleHost) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val replaying by host.replaying.collectAsState()
+    val recording by RideLogModule.recording.collectAsState()
     // Kept while Ivan runs – the page is left and opened again between replays
     var speed by remember { mutableIntStateOf(RideLogModule.replaySpeed) }
     var version by remember { mutableIntStateOf(0) }
@@ -91,7 +96,7 @@ internal fun RideLogPage(host: ModuleHost) {
     val saveAs = rememberSaveAs(MIME)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         RidesCard(
-            files, replaying, speed,
+            files, recording, replaying, speed,
             onSpeed = { speed = it; RideLogModule.replaySpeed = it },
             onStop = { host.stopReplay() },
             onReplay = { f ->
@@ -112,7 +117,7 @@ internal fun RideLogPage(host: ModuleHost) {
 /** The logged rides with everything done with them: replay (and its speed), share, save, delete. */
 @Composable
 private fun RidesCard(
-    files: List<Pair<File, Long>>?, replaying: Boolean, speed: Int,
+    files: List<Pair<File, Long>>?, recording: Boolean, replaying: Boolean, speed: Int,
     onSpeed: (Int) -> Unit, onStop: () -> Unit,
     onReplay: (File) -> Unit, onShare: (File) -> Unit, onSave: (File) -> Unit, onDelete: (File) -> Unit,
 ) {
@@ -120,7 +125,7 @@ private fun RidesCard(
     SectionTitle(ridesSummary(list.size, list.sumOf { it.second }))
     Card {
         if (list.isEmpty()) {
-            Text(EMPTY_LOG, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+            Text(emptyLogHint(recording), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(16.dp))
             return@Card
         }
         Segments("Replay speed", SPEEDS, speed, { "$it×" }) { onSpeed(it) }
@@ -151,8 +156,9 @@ internal fun logNote(f: File, bytes: Long): String =
     if (DemoRide.isDemo(f)) "${size(bytes)} · sample ride in the Netherlands, needs the Netherlands map · route © OpenStreetMap contributors"
     else size(bytes)
 
-/** No log yet. */
-internal const val EMPTY_LOG = "Nothing logged yet – the log fills while GPS is running."
+/** No log yet: what to do. */
+internal fun emptyLogHint(recording: Boolean): String =
+    if (recording) "Nothing logged yet – the log fills while GPS is running." else "Nothing logged yet – switch on “Record” to log your rides."
 
 @Composable
 private fun LogRow(f: File, bytes: Long, onReplay: () -> Unit, onShare: () -> Unit, onSave: () -> Unit, onDelete: () -> Unit) {

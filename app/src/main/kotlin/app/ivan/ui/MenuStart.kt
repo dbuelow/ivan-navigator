@@ -588,17 +588,16 @@ private fun ObstacleTile(counts: Map<ObstacleKind, Int>, modifier: Modifier) {
 // ---------------------------------------------------------------- shortcuts
 
 /**
- * Shortcuts to the options changed while riding, one tap each: night map, auto-zoom, compass when standing, high
+ * Shortcuts to the options changed while riding, one tap each: day/night map, auto-zoom, compass when standing, high
  * contrast (all also on the Display page).
  */
 @Composable
 private fun QuickSwitches(s: Settings, hasCompass: Boolean, narrow: Boolean) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val m = Modifier.weight(1f)
-        QuickSwitch(IvanIcons.Night, if (s.nightMode == NightMode.AUTO) (if (narrow) "Auto" else "Night auto") else "Night", s.nightMode != NightMode.OFF, m) {
-            // Off → on → auto (sunset/sunrise) → off
-            s.nightMode = nextNightMode(s.nightMode)
-        }
+        // Shows the mode in use: day → night → auto (sunset/sunrise) → day; lit unless it is the plain day map
+        val dayIcon = when (s.nightMode) { NightMode.OFF -> IvanIcons.Day; NightMode.ON -> IvanIcons.Night; NightMode.AUTO -> IvanIcons.DayNight }
+        QuickSwitch(dayIcon, nightLabel(s.nightMode), s.nightMode != NightMode.OFF, m) { s.nightMode = nextNightMode(s.nightMode) }
         QuickSwitch(IvanIcons.AutoZoom, if (narrow) "Zoom" else "Auto-zoom", s.autoZoom, m) { s.autoZoom = !s.autoZoom }
         QuickSwitch(IvanIcons.Compass, "Compass", s.compassWhenStanding && hasCompass, m, enabled = hasCompass) { s.compassWhenStanding = !s.compassWhenStanding }
         QuickSwitch(IvanIcons.Contrast, "Contrast", s.highContrast, m) { s.highContrast = !s.highContrast }

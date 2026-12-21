@@ -46,7 +46,7 @@ class MenuTextTest {
     }
 
     @Test
-    fun `the night switch cycles off, on, auto`() {
+    fun `the day-night switch cycles day, night, auto`() {
         assertEquals(NightMode.ON, nextNightMode(NightMode.OFF))
         assertEquals(NightMode.AUTO, nextNightMode(NightMode.ON))
         assertEquals(NightMode.OFF, nextNightMode(NightMode.AUTO))
@@ -59,8 +59,9 @@ class MenuTextTest {
         assertEquals("2 files · 11 tracks", tracksSubtitle(2, 11))
         assertEquals("1 map", mapsSubtitle(1, ownTerrain = false))
         assertEquals("2 maps · terrain", mapsSubtitle(2, ownTerrain = true))
-        assertEquals("100 % · night off", displaySubtitle(1.0f, NightMode.OFF, split = false))
-        assertEquals("125 % · night auto · split view", displaySubtitle(1.25f, NightMode.AUTO, split = true))
+        assertEquals("100 % · day", displaySubtitle(1.0f, NightMode.OFF, split = false))
+        assertEquals("100 % · night", displaySubtitle(1.0f, NightMode.ON, split = false))
+        assertEquals("125 % · day/night auto · split view", displaySubtitle(1.25f, NightMode.AUTO, split = true))
         assertEquals("Extra features – all off", modulesSubtitle(0, 3))
         assertEquals("2 of 3 on", modulesSubtitle(2, 3))
         assertEquals("For field tests – not needed for riding", developerSubtitle(0))
@@ -109,7 +110,7 @@ class MenuTextTest {
     fun `small number formats`() {
         assertEquals("1 tile", plural(1, "tile")); assertEquals("0 tiles", plural(0, "tile"))
         assertEquals("175 %", percent(1.75f))
-        assertEquals("Auto", nightLabel(NightMode.AUTO))
+        assertEquals(listOf("Day", "Night", "Auto"), NightMode.entries.map(::nightLabel))
     }
 }
 

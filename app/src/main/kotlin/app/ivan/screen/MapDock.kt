@@ -61,7 +61,10 @@ import app.ivan.ui.IvanColors
 import app.ivan.ui.IvanIcons
 import kotlinx.coroutines.delay
 
-/** Portrait: a bar at the bottom. Landscape: a rail on the right edge, so the bottom of the map (the arrow in track-up) stays free. */
+/**
+ * Portrait: a bar at the bottom. Landscape: a rail on the left edge (reached with the left hand – the right one stays on
+ * the throttle), so the bottom of the map (the arrow in track-up) stays free.
+ */
 internal fun dockAsRail(widthDp: Float, heightDp: Float): Boolean = widthDp > heightDp
 
 /** Share of the visible time left, in steps of [step] ms (few redraws instead of an animation every frame). */
@@ -71,7 +74,7 @@ internal fun dockTimeLeft(elapsedMs: Long, visibleMs: Long, step: Long = 500L): 
     return (1f - stepped.toFloat() / visibleMs).coerceIn(0f, 1f)
 }
 
-/** Width of the landscape rail (the navigation card moves left by this much while the rail is shown). */
+/** Width of the landscape rail (the left cards move right by this much while the rail is shown). */
 internal fun dockRailWidth(compact: Boolean): Dp = if (compact) 80.dp else 92.dp
 
 /** Height the bottom bar takes while visible (banners and bottom cards move up by this much). */
@@ -126,9 +129,9 @@ internal fun Dock(
     dock: DockState, camera: MapCamera, map: IvanMap, settings: Settings,
     rail: RailMetrics?, compact: Boolean, visibleMs: Long, onMenu: () -> Unit, modifier: Modifier,
 ) {
-    val enter = if (rail != null) slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200))
+    val enter = if (rail != null) slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { -it } + fadeIn(tween(200))
     else slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200))
-    val exit = if (rail != null) slideOutHorizontally(tween(240)) { it } + fadeOut(tween(200)) else slideOutVertically(tween(240)) { it } + fadeOut(tween(200))
+    val exit = if (rail != null) slideOutHorizontally(tween(240)) { -it } + fadeOut(tween(200)) else slideOutVertically(tween(240)) { it } + fadeOut(tween(200))
     AnimatedVisibility(visible = dock.visible, enter = enter, exit = exit, modifier = modifier) {
         val context = LocalContext.current
         // Zoom level and time left, only while the dock is shown (both update a few times per second at most)
@@ -215,11 +218,11 @@ internal fun Bar(b: DockButtons, compact: Boolean) {
     }
 }
 
-/** Landscape: rail on the right edge, vertically centered (the scale bar in the bottom right corner stays free) – zoom on top, center and track-up, the menu at the bottom (closest to the thumb). */
+/** Landscape: rail on the left edge, vertically centered – zoom on top, center and track-up, the menu at the bottom (closest to the thumb). */
 @Composable
 private fun Rail(b: DockButtons, m: RailMetrics, compact: Boolean) {
     val h = m.button
-    DockSurface(Modifier.safeDrawingPadding().padding(end = 8.dp, bottom = 12.dp, top = 12.dp).width(dockRailWidth(compact))) {
+    DockSurface(Modifier.safeDrawingPadding().padding(start = 8.dp, bottom = 12.dp, top = 12.dp).width(dockRailWidth(compact))) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxWidth().clip(ButtonShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                 IconOnly(IvanIcons.Add, "Zoom in", b.zoomIn, Modifier.fillMaxWidth().height(m.zoomButton))

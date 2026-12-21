@@ -1,5 +1,6 @@
 package app.ivan.ridelog
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -17,8 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Debug module "Ride log": records what happens during a ride – GPS quality, how Ivan matched the
  * track, how smoothly the screen was drawn, battery and temperature – for analysis after a field test,
- * and replays logged rides. Switched on, it records while GPS runs (also with the screen off); its list page
- * offers the logged rides to replay, share, save or delete.
+ * and replays logged rides. Switched on, it records while GPS runs (also with the screen off) – unless its "Record"
+ * switch is off (replay only); its list page offers the logged rides to replay, share, save or delete.
  */
 object RideLogModule : IvanModule() {
     override val id = "ridelog"
@@ -32,22 +33,47 @@ object RideLogModule : IvanModule() {
     override val statusChip: StateFlow<StatusChip?> = chip
 
     private val _recording = MutableStateFlow(false)
-    /** True while rides are recorded (= the module is on). */
+    /** True while rides are recorded (module on and "Record" on). */
     val recording: StateFlow<Boolean> = _recording
 
     private var host: ModuleHost? = null
     /** A replayed ride is not a ride: nothing of it goes into the log. */
     private val replaying get() = host?.replaying?.value == true
+    /** The followed track – written into the log when "Record" is switched on while one is followed. */
+    @Volatile private var followed: Pair<Track?, Boolean> = null to false
+
+    private fun setting(context: Context) = RecordSetting(context.getSharedPreferences(DemoRide.PREFS, Context.MODE_PRIVATE))
+
+    override fun onSwitchedOn(host: ModuleHost) = setting(host.context).switchedOn()
+
     // The followed track comes with onTrack right after onEnable (also when switched on while riding)
     override fun onEnable(host: ModuleHost) {
         this.host = host
         RideLog.installDemo(host.context)
-        RideLog.start(host.context)
+        if (setting(host.context).on) startRecording(host.context)
+    }
+
+    override fun onDisable() = stopRecording()
+
+    /** The "Record" switch under the module's row. */
+    internal fun setRecording(context: Context, on: Boolean) {
+        setting(context).on = on
+        if (on == _recording.value) return
+        if (on) {
+            startRecording(context)
+            // Riding already: the log starts with the track followed now
+            val (t, reversed) = followed
+            if (t != null && !replaying) RideLog.onTrack(t, reversed)
+        } else stopRecording()
+    }
+
+    private fun startRecording(context: Context) {
+        RideLog.start(context)
         _recording.value = true
         chip.value = StatusChip("LOG", Color(0xFF9FB4BD))
     }
 
-    override fun onDisable() {
+    private fun stopRecording() {
         RideLog.stop()
         _recording.value = false
         chip.value = null
@@ -61,6 +87,7 @@ object RideLogModule : IvanModule() {
     }
 
     override fun onTrack(track: Track?, reversed: Boolean) {
+        followed = track to reversed
         if (!replaying) RideLog.onTrack(track, reversed)
     }
 

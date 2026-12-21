@@ -26,6 +26,8 @@ private class Ctx(val root: File) : ContextWrapper(null) {
     override fun getExternalFilesDir(type: String?) = File(root, "external").apply { mkdirs() }
     override fun getApplicationContext(): Context = this
     override fun getPackageName() = "app.ivan"
+    val prefs = MemPrefs()
+    override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences = prefs
 }
 
 class RideLogTest {
@@ -115,6 +117,25 @@ class RideLogTest {
         RideLog.awaitWritten()
         assertFalse(RideLogModule.recording.value)
         assertEquals("Logs & replay", RideLogModule.detailTitle)
+    }
+
+    @Test
+    fun `the Record switch starts and stops the log - switched on while riding, the log starts with the track`() {
+        val ctx = Ctx(tmp)
+        RideLogModule.onTrack(null, false) // nothing followed
+        RideLogModule.setRecording(ctx, true)
+        RideLogModule.setRecording(ctx, true) // already on
+        assertTrue(RideLogModule.recording.value)
+        RideLogModule.setRecording(ctx, false)
+        assertFalse(RideLogModule.recording.value); assertFalse(RecordSetting(ctx.prefs).on)
+        RideLogModule.onTrack(track, false)
+        RideLog.awaitWritten()
+        val file = File(RideLog.dir(ctx), "ride-log_${day.format(Date())}.jsonl")
+        assertEquals(listOf("session"), types(file), "off: the track change is not logged")
+        RideLogModule.setRecording(ctx, true)
+        RideLog.awaitWritten()
+        assertEquals(listOf("session", "session", "track"), types(file))
+        RideLogModule.setRecording(ctx, false)
     }
 
     @Test

@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,13 +31,14 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The ride log module: on = recording, its row in Menu → Modules, the logged rides and their replay. */
+/** The ride log module: on = recording ("Record" switch below its row), the logged rides and their replay. */
 class RideLogPageTest : ScreenTest() {
     private val app = RuntimeEnvironment.getApplication()
     private val host = TestHost(app)
 
     @After fun off() { RideLogModule.onDisable() }
 
+    private fun row(title: String) = compose.onNode(hasText(title) and isToggleable())
     private fun shown(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
     /** The list page, once its list is read (in the background – asserting before that was flaky). */
@@ -63,7 +67,8 @@ class RideLogPageTest : ScreenTest() {
         compose.setContent {
             IvanDarkTheme { Column { if (detail) RideLogModule.Detail(host) else RideLogModule.Inline(host) { detail = true } } }
         }
-        compose.onNodeWithText("Recording while GPS runs", substring = true).assertExists()
+        compose.onNodeWithText("While GPS runs", substring = true).assertExists()
+        row("Record").assertIsOn()
         // Today's log (started right away) and, switched on the first time, the demo ride (installed in the background)
         compose.waitUntil(5000) { shown("2 logs ·") }
         compose.onNodeWithText("Logs & replay").performClick()
@@ -80,6 +85,25 @@ class RideLogPageTest : ScreenTest() {
         assertFalse(File(app.getExternalFilesDir(null), "ridelog/tracks").listFiles().orEmpty().any { it.name.endsWith(".gpx") })
         compose.onNodeWithText("1 LOG", substring = true).assertExists()
         compose.onNodeWithText("Folder: Android/data/${app.packageName}/files/ridelog", substring = true).assertExists()
+    }
+
+    @Test
+    fun `Record off leaves only replay, kept across app starts, on again when the module is switched on`() {
+        RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
+        compose.setContent { IvanDarkTheme { Column { RideLogModule.Inline(host) {} } } }
+        row("Record").performClick()
+        compose.waitForIdle()
+        assertFalse(RideLogModule.recording.value); assertNull(RideLogModule.statusChip.value)
+        compose.onNodeWithText("Off – nothing is written, Replay still works").assertExists()
+        compose.onNodeWithText("Logs & replay").assertExists()
+        // Next app start: still off
+        RideLogModule.onDisable(); RideLogModule.onEnable(host)
+        assertFalse(RideLogModule.recording.value)
+        // Switched on by the user: records
+        RideLogModule.onDisable(); RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
+        assertTrue(RideLogModule.recording.value)
+        compose.waitForIdle()
+        row("Record").assertIsOn()
     }
 
     @Test
@@ -160,9 +184,17 @@ class RideLogRecordingTest : ScreenTest() {
         Thread.sleep(100)
         assertFalse(today().exists())
 
-        // Switched on while a track is followed (the registry hands it over right after onEnable): the log starts with it
+        // "Record" off: nothing is written either
         RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
-        RideLogModule.onTrack(track, false)
+        compose.setContent { IvanDarkTheme { Column { RideLogModule.Inline(host) {} } } }
+        compose.onNode(hasText("Record") and isToggleable()).performClick()
+        awaitTypes(1); today().delete() // the session line of the start
+        RideLogModule.onTrack(track, false); RideLogModule.onNavigation(nav())
+        Thread.sleep(100)
+        assertFalse(today().exists())
+
+        // Switched on while a track is followed: the log starts with it
+        compose.onNode(hasText("Record") and isToggleable()).performClick()
         assertEquals(listOf("session", "track"), awaitTypes(2))
 
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(61))

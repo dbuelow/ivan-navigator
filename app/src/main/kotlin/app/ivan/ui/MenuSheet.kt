@@ -383,7 +383,7 @@ private fun DisplayPage(s: Settings, hasCompass: Boolean, onReload: () -> Unit, 
         Card {
             Segments("Map size", listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f), s.mapScale, ::percent) { s.mapScale = it; onReload() }
             Segments("Label size", listOf(0.85f, 1.0f, 1.2f, 1.4f), s.labelScale, ::percent) { s.labelScale = it; onReload() }
-            Segments("Night mode", NightMode.entries, s.nightMode, ::nightLabel, note = "Auto switches at sunset and sunrise") { s.nightMode = it }
+            Segments("Day / night", NightMode.entries, s.nightMode, ::nightLabel, note = "Auto switches at sunset and sunrise") { s.nightMode = it }
             Segments("Accent color", IvanAccent.available, s.accent, { it.label }, note = "Menu, buttons and the cards on the map") { s.accent = it }
         }
         Card {
@@ -615,9 +615,10 @@ private fun ModulePage(ui: ModulesUi, onBack: () -> Unit) {
 
 internal fun percent(f: Float) = "${(f * 100).roundToInt()} %"
 
+/** Day map, night map, or switched by the sun. */
 internal fun nightLabel(m: NightMode) = when (m) {
-    NightMode.OFF -> "Off"
-    NightMode.ON -> "On"
+    NightMode.OFF -> "Day"
+    NightMode.ON -> "Night"
     NightMode.AUTO -> "Auto"
 }
 

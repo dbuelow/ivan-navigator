@@ -193,7 +193,8 @@ private fun MapArea(
         val density = LocalDensity.current
         val layoutDir = LocalLayoutDirection.current
         val insets = WindowInsets.safeDrawing
-        // Portrait: bar at the bottom; landscape: rail centered on the right edge, its buttons sized for the height there is
+        // Portrait: bar at the bottom; landscape: rail centered on the left edge (the right hand stays on the throttle), its
+        // buttons sized for the height there is
         val rail = dockAsRail(maxWidth.value, maxHeight.value)
         val railSize = if (rail) {
             val usable = maxHeight - with(density) { (insets.getTop(this) + insets.getBottom(this)).toDp() }
@@ -201,7 +202,7 @@ private fun MapArea(
         } else null
         // Height of the bottom bar while it is visible (other bottom elements move up by this much)
         val barLift by animateDpAsState(if (dock.visible && !rail) dockBarHeight(compact) else 0.dp, label = "barLift")
-        // The rail on the right edge: the navigation card moves left beside it
+        // The rail on the left edge: the left cards move right beside it
         val railShift by animateDpAsState(if (dock.visible && rail) dockRailWidth(compact) + 8.dp else 0.dp, label = "railShift")
 
         // Clipped: Mapsforge draws its frame buffer larger than the view – beside the guide that would show
@@ -216,8 +217,8 @@ private fun MapArea(
         val statusShown = !guided && (settings.showStatusLine || moduleChips.isNotEmpty())
         if (statusShown) StatusLineHost(
             gps, nav, moduleChips, !settings.showStatusLine,
-            // Beside the rail: centered in the room left of it (the nav panel moves left too)
-            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 4.dp, end = railShift),
+            // Beside the rail: centered in the room right of it (the left cards move right too)
+            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 4.dp, start = railShift),
         )
         val topOffset = if (statusShown && !wide) 40.dp else edge
         // The dock only pushes the bottom cards up where it covers them (narrow screens)
@@ -231,8 +232,8 @@ private fun MapArea(
         val sideLift = if (dockCoversSides) barLift + (if (bannerHeight > 0.dp) bannerHeight + 16.dp else 0.dp) else 0.dp
 
         Column(
-            modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().fillMaxHeight().width(cardWidth + edge)
-                .padding(start = edge, top = topOffset, bottom = edge + sideLift),
+            modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().fillMaxHeight().width(cardWidth + edge + railShift)
+                .padding(start = edge + railShift, top = topOffset, bottom = edge + sideLift),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Top: speed (optional) – GPS problems are always shown; below it the next curve
@@ -258,16 +259,17 @@ private fun MapArea(
         // Top right: navigation data
         nav?.let { s ->
             if (!guided && tracks.activeKey != null && s.match != null) {
-                NavPanel(s, { -camera.rotation.floatValue }, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge + railShift, top = topOffset), minWidth = cardWidth)
+                NavPanel(s, { -camera.rotation.floatValue }, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge, top = topOffset), minWidth = cardWidth)
             }
         }
 
-        Dock(dock, camera, map, settings, railSize, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(if (rail) Alignment.CenterEnd else Alignment.BottomCenter))
+        Dock(dock, camera, map, settings, railSize, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(if (rail) Alignment.CenterStart else Alignment.BottomCenter))
 
-        // Banners and the replay bar: above the bottom bar, or left of the rail
+        // Banners and the replay bar: above the bottom bar, or right of the rail – kept centered on the screen, so they stay
+        // clear of the scale bar in the bottom right corner
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp + railShift, bottom = 16.dp + barLift)
+                .padding(start = 16.dp + railShift, top = 16.dp, end = 16.dp + railShift, bottom = 16.dp + barLift)
                 .onSizeChanged { bannerHeight = with(density) { it.height.toDp() } },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -499,7 +501,7 @@ internal fun ReplayBar(control: ReplayControl, oneRow: Boolean, onStop: () -> Un
         )
     }
     Surface(
-        // Portrait: kept above the map's scale bar in the bottom right corner (in landscape the rail covers that corner)
+        // Portrait: kept above the map's scale bar in the bottom right corner (in landscape the bar is kept centered, clear of it)
         Modifier.padding(bottom = if (oneRow) 0.dp else SCALE_BAR_CLEARANCE).widthIn(max = if (oneRow) 640.dp else 520.dp).fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = IvanColors.Night.copy(alpha = 0.94f),
