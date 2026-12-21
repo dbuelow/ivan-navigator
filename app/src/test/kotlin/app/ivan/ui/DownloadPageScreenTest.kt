@@ -1,5 +1,8 @@
 package app.ivan.ui
 
+import app.ivan.core.download.OamCatalog
+import app.ivan.map.MapStorage
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -63,6 +66,23 @@ class DownloadPageScreenTest : ScreenTest() {
         assertEquals(listOf("Croatia", "Italy"), requested)
         compose.onNodeWithContentDescription("Cancel download").performClick()
         assertEquals(listOf("cancel map:https://example.org/europe/Slovenia.zip"), events)
+    }
+
+    @Test
+    fun `the world overview comes first, with what it is and the recommended file`() {
+        val world = OamCatalog.WORLD_FILES.map { (file, label) ->
+            CatalogMap("world", label, OamCatalog.WORLD_URL + file, 300_000_000, may)
+        }
+        show(ui(fetch = { f -> if (f == "world") world else emptyList() }, installed = mapOf("OAM-World-1-9-J80" to may)))
+        val top = compose.onNodeWithText("World overview").fetchSemanticsNode().boundsInRoot
+        assertEquals(true, top.bottom < compose.onNodeWithText("Europe").fetchSemanticsNode().boundsInRoot.top, "above the regions")
+        compose.onNodeWithText("World overview").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(OVERVIEW_ABOUT).assertExists()
+        compose.onNodeWithText("RECOMMENDED").assertExists()
+        compose.onNodeWithText("Installed").assertExists() // zoom 1–9
+        compose.onAllNodesWithText("Download")[0].performClick()
+        assertEquals(listOf("World overview · zoom 1–8"), requested)
     }
 
     @Test

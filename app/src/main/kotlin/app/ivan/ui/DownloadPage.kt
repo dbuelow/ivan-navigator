@@ -105,7 +105,7 @@ class CatalogState(
         scope.launch {
             try {
                 val found = withContext(io) {
-                    OamCatalog.GROUPS.flatMap { (f, _) ->
+                    OamCatalog.ALL_GROUPS.flatMap { (f, _) ->
                         runCatching { fetch(f) }.getOrNull().orEmpty().also { if (it.isNotEmpty()) groups[f] = Group.Loaded(it) }
                     }
                 }
@@ -134,6 +134,9 @@ class DownloadUi(
     val onDeleteTerrain: () -> Unit,
     /** Deletes these downloaded elevation tiles (e.g. the ones no map uses). */
     val onDeleteTerrainTiles: (Set<String>) -> Unit,
+    /** Installed overview files, the one in use first. */
+    val overviews: List<MapStorage.OverviewEntry> = emptyList(),
+    val onRemoveOverview: (MapStorage.OverviewEntry) -> Unit = {},
 ) {
     val terrainTiles: Set<String> get() = terrainSizes.keys
     val terrainBytes: Long get() = terrainSizes.values.sum()
@@ -147,24 +150,38 @@ fun connectionError(e: Throwable): String = when (e) {
     else -> "Couldn't load: ${e.message ?: e.javaClass.simpleName}"
 }
 
-fun catalogKey(map: CatalogMap) = map.url.substringAfterLast('/').removeSuffix(".zip")
-fun catalogKey(mapFileName: String) = mapFileName.removeSuffix(".map").removeSuffix("_oam.osm")
+fun catalogKey(map: CatalogMap) = map.url.substringAfterLast('/').removeSuffix(".zip").removeSuffix(".mbtiles")
+fun catalogKey(mapFileName: String) = mapFileName.removeSuffix(".map").removeSuffix("_oam.osm").removeSuffix(".mbtiles")
 
 /** A server version newer than the installed one by more than a day counts as an update. */
 internal fun isUpdate(map: CatalogMap, installedMs: Long?) = installedMs != null && map.modifiedMs > installedMs + 86_400_000L
 
+/** What the overview does – shown in its download group. */
+internal const val OVERVIEW_ABOUT =
+    "Optional: a picture map of the world, shown instead of your maps when zoomed far out – fast, north up. " +
+        "Zoom 1–8 is enough for planning; larger files stay sharp further in. Michael Bechtold / OpenAndroMaps, CC BY-SA."
+
+/** Credits for the overview (About, Maps page). */
+internal const val OVERVIEW_CREDITS =
+    "Overview: OpenAndroMaps world map by Michael Bechtold, CC BY-SA (openandromaps.org/en/downloads/general-maps) · " +
+        "map data © OpenStreetMap contributors (ODbL) · based on OpenAndroMaps (CC BY-NC-ND 4.0) and Elevate (CC BY-NC-SA 4.0) · " +
+        "low zooms: Natural Earth, OpenTopoMap (CC BY-SA), openstreetmap.de (CC BY-SA), GIScience Heidelberg, GEBCO."
+
 internal fun mb(bytes: Long) = if (bytes >= 1_000_000_000) String.format(Locale.US, "%.1f GB", bytes / 1e9) else "${bytes / 1_000_000} MB"
 
-/** Download page: OpenAndroMaps regions by continent, search, progress, updates on request. */
+/**
+ * Download page: the world overview first, then OpenAndroMaps regions by continent; search, progress, updates on
+ * request. [open]: groups expanded at first (e.g. the overview, coming from its card on the welcome screen).
+ */
 @Composable
-internal fun DownloadPage(d: DownloadUi, onBack: () -> Unit) {
+internal fun DownloadPage(d: DownloadUi, open: Set<String> = emptySet(), onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     // All regions collapsed at first; a folder is loaded when opened (or when searching)
-    var expanded by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var expanded by rememberSaveable { mutableStateOf(open) }
     val catalog = d.catalog
     LaunchedEffect(expanded) { expanded.forEach(catalog::load) }
     // Searching looks through all regions, so their lists are loaded then
-    LaunchedEffect(query.isNotBlank()) { if (query.isNotBlank()) OamCatalog.GROUPS.forEach { catalog.load(it.first) } }
+    LaunchedEffect(query.isNotBlank()) { if (query.isNotBlank()) OamCatalog.ALL_GROUPS.forEach { catalog.load(it.first) } }
 
     PageHeader("Download maps", onBack)
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -193,7 +210,7 @@ internal fun DownloadPage(d: DownloadUi, onBack: () -> Unit) {
             label = { Text("Search region") }, modifier = Modifier.fillMaxWidth(),
         )
 
-        for ((folder, label) in OamCatalog.GROUPS) {
+        for ((folder, label) in OamCatalog.ALL_GROUPS) {
             val open = folder in expanded || query.isNotBlank() && d.catalog.groups[folder] is CatalogState.Group.Loaded
             val group = d.catalog.groups[folder]
             val maps = (group as? CatalogState.Group.Loaded)?.maps.orEmpty()
@@ -231,6 +248,13 @@ internal fun DownloadPage(d: DownloadUi, onBack: () -> Unit) {
                             }
                         }
                     }
+                    if (folder == OamCatalog.WORLD) {
+                        Divider()
+                        Text(
+                            OVERVIEW_ABOUT, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
                     maps.forEach { m ->
                         Divider()
                         CatalogRow(m, d)
@@ -249,7 +273,10 @@ private fun CatalogRow(m: CatalogMap, d: DownloadUi) {
     val partial = d.partials[catalogKey(m)]
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(m.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(m.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (m.url.endsWith("/" + OamCatalog.WORLD_RECOMMENDED)) {
+                Text("RECOMMENDED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
             Text(
                 "${mb(m.sizeBytes)} · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(m.modifiedMs))}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -271,7 +298,7 @@ private fun CatalogRow(m: CatalogMap, d: DownloadUi) {
 /** Downloads that stopped halfway (Ivan was closed meanwhile): resume via the region, or delete here. */
 @Composable
 private fun PartialsCard(d: DownloadUi) {
-    val stray = d.partials.filterKeys { key -> d.jobs.none { it.active && it.id.endsWith("/$key.zip") } }
+    val stray = d.partials.filterKeys { key -> d.jobs.none { it.active && it.id.substringAfterLast('/').let { n -> n == "$key.zip" || n == "$key.mbtiles" } } }
     if (stray.isEmpty()) return
     Card {
         Text(

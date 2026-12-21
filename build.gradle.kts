@@ -20,7 +20,7 @@ tasks.register("coverage") {
 /** Minimum (lines, branches) per module, as measured (Review 20, 2026-12-20) – raise, never lower. */
 val minimums = mapOf(
     ":core" to (0.994 to 0.954),
-    ":app" to (0.749 to 0.574),
+    ":app" to (0.765 to 0.590),
     ":module-api" to (0.948 to 0.711),
     ":modules:recording" to (0.932 to 0.772),
     ":modules:ridelog" to (0.996 to 0.873),
@@ -33,7 +33,7 @@ val generated = listOf("**/R.class", "**/R$*.class", "**/BuildConfig.class", "**
 val glue = mapOf(
     ":app" to listOf(
         "MainActivity*", "IvanApp*",               // Android entry points: wiring only
-        "map/IvanMap*", "map/TracksLayer*", "map/PositionLayer*", "map/OverviewMap*", // Mapsforge rendering
+        "map/IvanMap*", "map/TracksLayer*", "map/PositionLayer*", // Mapsforge rendering
         "location/NavService*",                    // foreground service, GPS listener
         "location/CompassHeading*",                // sensor
         "download/DownloadService*",               // foreground service (transfer logic: Downloader, tested)

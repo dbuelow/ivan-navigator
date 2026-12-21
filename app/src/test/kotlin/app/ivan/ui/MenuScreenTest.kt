@@ -1,5 +1,6 @@
 package app.ivan.ui
 
+import app.ivan.map.MapStorage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,6 +82,7 @@ class MenuScreenTest : ScreenTest() {
     var summary by mutableStateOf<TrackSummary?>(null)
     val log = mutableListOf<String>()
     var dismissed = false
+    var overviews by mutableStateOf(emptyList<MapStorage.OverviewEntry>())
 
     private fun menu() = compose.setContent {
         IvanDarkTheme {
@@ -96,7 +98,10 @@ class MenuScreenTest : ScreenTest() {
                 ),
                 summary = summary, progress = progress, maps = emptyList(), onAddMaps = {}, onRemoveMap = {}, settings = Settings(app),
                 onReload = {}, onPickDem = {},
-                downloads = DownloadUi(emptyList(), CatalogState(CoroutineScope(Dispatchers.Main), { emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {}),
+                downloads = DownloadUi(
+                    emptyList(), CatalogState(CoroutineScope(Dispatchers.Main), { emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {},
+                    overviews = overviews, onRemoveOverview = { o -> overviews = overviews - o; log += "remove ${o.name}" },
+                ),
                 modules = ModulesUi(listOf(recorder, clock, debugMod), enabled, TestHost(app), openId, { openId = it },
                     { m, on -> enabled = if (on) enabled + m else enabled - m }, developer),
             )
@@ -337,6 +342,25 @@ class MenuScreenTest : ScreenTest() {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("About Ivan").performClick()
         assertEquals(MenuPage.ABOUT, page)
+    }
+
+    @Test
+    fun `the maps page lists the world overviews with their credits and removes one`() {
+        page = MenuPage.MAPS
+        menu()
+        compose.onNodeWithText("World overview").assertDoesNotExist()
+        overviews = listOf(
+            MapStorage.OverviewEntry("OAM-World-1-9-J80.mbtiles", 1_561_000_000, 1, 9),
+            MapStorage.OverviewEntry("Own_overview.mbtiles", 20_000_000, 2, 6),
+        )
+        compose.onNodeWithText("World overview · zoom 1–9").performScrollTo().assertExists()
+        compose.onNodeWithText("1.6 GB · in use").assertExists()
+        compose.onNodeWithText("Own overview · zoom 2–6").assertExists() // added by hand: its file name
+        compose.onNodeWithText("Michael Bechtold", substring = true).performScrollTo().assertExists()
+        compose.onAllNodesWithContentDescription("Remove overview")[1].performClick()
+        compose.onNodeWithText("Remove").performClick()
+        assertEquals(listOf("remove Own_overview.mbtiles"), log)
+        compose.onNodeWithText("Own overview · zoom 2–6").assertDoesNotExist()
     }
 
     @Test

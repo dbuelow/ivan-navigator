@@ -58,4 +58,16 @@ class DownloadStateTest {
         DownloadService.deletePartial(ctx, "Austria")
         assertTrue(dir.list()!!.isEmpty())
     }
+
+    @Test
+    fun `a bare overview download counts as partial too`() {
+        val ctx = FakeContext(tmp)
+        val dir = DownloadService.partialDir(ctx)
+        File(dir, "OAM-W1-7-EP8-12-J80.mbtiles.part").writeBytes(ByteArray(7))
+        File(dir, "OAM-W1-7-EP8-12-J80.mbtiles.part.version").writeText("v")
+        File(dir, "stray.tmp").writeText("x")
+        assertEquals(mapOf("OAM-W1-7-EP8-12-J80" to 7L), DownloadService.partials(ctx))
+        DownloadService.deletePartial(ctx, "OAM-W1-7-EP8-12-J80")
+        assertEquals(listOf("stray.tmp"), dir.list()!!.toList())
+    }
 }

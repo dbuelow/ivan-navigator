@@ -28,6 +28,23 @@ class MapStorage(private val context: Context) {
     private val base: File = requireNotNull(context.getExternalFilesDir(null)) { "external storage unavailable" }
     val mapsDir: File = File(base, "maps").apply { mkdirs() }
 
+    /** A raster overview file in the maps folder (*.mbtiles) with its zoom range. */
+    data class OverviewEntry(val name: String, val sizeBytes: Long, val minZoom: Int, val maxZoom: Int)
+
+    /**
+     * The readable overview files, the one in use first: the one going furthest in, then the largest (several can
+     * be there, e.g. after trying a bigger one). Reads the files – call off the main thread.
+     */
+    fun overviews(): List<OverviewEntry> =
+        mapsDir.listFiles { f -> f.isFile && f.name.endsWith(WorldOverview.EXTENSION, ignoreCase = true) }.orEmpty()
+            .mapNotNull { f ->
+                runCatching { WorldOverview.open(f).use { OverviewEntry(f.name, f.length(), it.minZoom, it.maxZoom) } }
+                    .onFailure { Log.w(TAG, "overview ${f.name} not readable", it) }.getOrNull()
+            }
+            .sortedWith(compareByDescending<OverviewEntry> { it.maxZoom }.thenByDescending { it.sizeBytes })
+
+    fun removeOverview(entry: OverviewEntry) { File(mapsDir, entry.name).delete() }
+
     private fun uris(): Set<String> = prefs.getStringSet(KEY_URIS, emptySet()).orEmpty().toSet()
 
     /** All maps with their bounds (reads the map headers – call off the main thread). */
@@ -78,11 +95,18 @@ class MapStorage(private val context: Context) {
                 }
             }.onFailure { Log.w(TAG, "map ${e.name} not readable", it) }
         }
-        return OpenMaps(stores, handles)
+        val overview = overviews().firstOrNull()?.let { o ->
+            runCatching { WorldOverview.open(File(mapsDir, o.name)) }.onFailure { Log.w(TAG, "overview ${o.name} not readable", it) }.getOrNull()
+        }
+        return OpenMaps(stores, handles, overview)
     }
 
-    class OpenMaps(val stores: List<MapDataStore>, private val handles: List<Closeable>) : Closeable {
-        override fun close() { stores.forEach { runCatching { it.close() } }; handles.forEach { runCatching { it.close() } } }
+    /** The open vector maps and the overview in use (null: none installed). */
+    class OpenMaps(val stores: List<MapDataStore>, private val handles: List<Closeable>, val overview: WorldOverview? = null) : Closeable {
+        override fun close() {
+            stores.forEach { runCatching { it.close() } }; handles.forEach { runCatching { it.close() } }
+            overview?.close()
+        }
     }
 
     private class OpenedUri(val store: MapFile, private val pfd: ParcelFileDescriptor) : Closeable {

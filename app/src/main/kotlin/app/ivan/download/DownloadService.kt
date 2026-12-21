@@ -16,7 +16,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.ivan.MainActivity
 import app.ivan.R
+import app.ivan.core.download.OamCatalog
 import app.ivan.map.MapStorage
+import app.ivan.map.WorldOverview
 import app.ivan.map.Terrain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -149,10 +151,15 @@ class DownloadService : Service() {
     private fun downloadMap(req: DownloadRequest.OamMap) {
         val m = req.map
         val dir = partialDir(this)
-        val part = File(dir, Downloader.safeName(m.url.substringAfterLast('/')) + ".part")
+        val fileName = m.url.substringAfterLast('/')
+        val part = File(dir, Downloader.safeName(fileName) + ".part")
         val mapsDir = MapStorage(this).mapsDir
-        // ZIP + unpacked map need space at the same time (the map is a bit larger than the ZIP)
-        val need = (m.sizeBytes - part.length()) + (m.sizeBytes * 1.3).toLong()
+        val overview = OamCatalog.isOverview(m)
+        val bare = fileName.endsWith(WorldOverview.EXTENSION)
+        // ZIP + unpacked map need space at the same time (a map is a bit larger than its ZIP, an overview up to 1.7×);
+        // a bare overview file is only moved
+        val unpacked = when { bare -> 0L; overview -> (m.sizeBytes * 1.7).toLong(); else -> (m.sizeBytes * 1.3).toLong() }
+        val need = (m.sizeBytes - part.length()) + unpacked
         require(StatFs(dir.path).availableBytes > need) { "not enough free storage (needs ${need / 1_000_000} MB)" }
         val d = downloader(req)
         try {
@@ -164,7 +171,12 @@ class DownloadService : Service() {
         DownloadHub.put(DownloadJob(req, Phase.UNPACKING, m.sizeBytes, m.sizeBytes))
         notify("Unpacking ${m.name} …", 0, 0)
         try {
-            for (name in d.unpackMaps(part, mapsDir) { MapFile(it, null).close() }) MapDownloads(this).record(name, m)
+            val names = when {
+                bare -> listOf(d.installFile(part, mapsDir, fileName) { WorldOverview.verify(it) })
+                overview -> d.unpackMaps(part, mapsDir, WorldOverview.EXTENSION) { WorldOverview.verify(it) }
+                else -> d.unpackMaps(part, mapsDir) { MapFile(it, null).close() }
+            }
+            for (name in names) MapDownloads(this).record(name, m)
         } catch (e: Stopped) {
             throw e // the complete ZIP stays: "Resume" unpacks it without loading it again
         } catch (e: Exception) {
@@ -244,17 +256,22 @@ class DownloadService : Service() {
         private const val ACTION_CANCEL = "app.ivan.download.CANCEL"
         private const val EXTRA_ID = "id"
 
-        /** Folder of partial map downloads ("<Region>.zip.part"). */
+        /** Folder of partial map downloads ("<Region>.zip.part", bare overviews "<name>.mbtiles.part"). */
         fun partialDir(context: Context) = File(requireNotNull(context.getExternalFilesDir(null)), "downloads").apply { mkdirs() }
+
+        private val PARTIAL_SUFFIXES = listOf(".zip.part", WorldOverview.EXTENSION + ".part")
 
         /** Partial downloads by catalog key (e.g. "Austria") → bytes already loaded. */
         fun partials(context: Context): Map<String, Long> =
-            partialDir(context).listFiles { f -> f.name.endsWith(".zip.part") }.orEmpty()
-                .associate { it.name.removeSuffix(".zip.part") to it.length() }
+            partialDir(context).listFiles().orEmpty().mapNotNull { f ->
+                PARTIAL_SUFFIXES.firstOrNull { f.name.endsWith(it) }?.let { f.name.removeSuffix(it) to f.length() }
+            }.toMap()
 
         fun deletePartial(context: Context, key: String) {
-            File(partialDir(context), "$key.zip.part").delete()
-            File(partialDir(context), "$key.zip.part.version").delete()
+            for (suffix in PARTIAL_SUFFIXES) {
+                File(partialDir(context), "$key$suffix").delete()
+                File(partialDir(context), "$key$suffix.version").delete()
+            }
         }
 
         /** Partial files untouched for two weeks are given up (nobody resumed them). */

@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.ivan.core.download.OamCatalog
 import app.ivan.download.DownloadJob
 import app.ivan.download.DownloadRequest
 import app.ivan.download.Phase
@@ -64,15 +65,19 @@ import app.ivan.ui.accentColors
 @Composable
 internal fun WelcomeScreen(onAddMaps: () -> Unit, downloads: DownloadUi) {
     var showDownload by rememberSaveable { mutableStateOf(false) }
+    // Coming from the overview card: its group is open at once
+    var openOverview by rememberSaveable { mutableStateOf(false) }
     if (showDownload) {
         // A full page, not a sheet: in landscape a sheet is narrower than the screen and the welcome screen shows beside it
         BackHandler { showDownload = false }
         Column(
             Modifier.fillMaxSize().background(IvanColors.Night).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 16.dp),
-        ) { DownloadPage(downloads) { showDownload = false } }
+        ) { DownloadPage(downloads, if (openOverview) setOf(OamCatalog.WORLD) else emptySet()) { showDownload = false } }
         return
     }
-    val onDownload = { showDownload = true }
+    val onDownload = { openOverview = false; showDownload = true }
+    val onOverview = { openOverview = true; showDownload = true }
+    val hasOverview = downloads.overviews.isNotEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(IvanColors.Night).safeDrawingPadding()) {
         if (welcomeIsWide(maxWidth.value, maxHeight.value)) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 36.dp, vertical = 24.dp)) {
@@ -83,6 +88,7 @@ internal fun WelcomeScreen(onAddMaps: () -> Unit, downloads: DownloadUi) {
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         DownloadCard(onDownload, stackFacts = false, welcomeDownload(downloads.jobs))
+                        OverviewCard(onOverview, hasOverview)
                         MapFileCard(onAddMaps, inline = true)
                     }
                 }
@@ -96,6 +102,7 @@ internal fun WelcomeScreen(onAddMaps: () -> Unit, downloads: DownloadUi) {
                 Intro()
                 Steps(vertical = false)
                 DownloadCard(onDownload, stackFacts = true, welcomeDownload(downloads.jobs))
+                OverviewCard(onOverview, hasOverview)
                 MapFileCard(onAddMaps, inline = false)
                 Credits(Modifier.padding(top = 8.dp))
             }
@@ -250,6 +257,28 @@ private fun Fact(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Icon(icon, null, tint = IvanColors.Muted, modifier = Modifier.size(18.dp))
         Text(text, fontSize = 15.sp, color = IvanColors.Muted)
+    }
+}
+
+/** A tip, not a step: the optional world overview for a fast far-out view (installed: just says so). */
+@Composable
+private fun OverviewCard(onOpen: () -> Unit, installed: Boolean) {
+    WelcomeCard(null, padding = 18.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Icon(IvanIcons.Map, null, tint = Body, modifier = Modifier.size(34.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Tip: world overview", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = IvanColors.Text, modifier = Modifier.semantics { heading() })
+                Text(
+                    if (installed) "Installed – shown when you zoom far out"
+                    else "Optional, about 330 MB: a fast view of whole countries when zoomed far out",
+                    fontSize = 15.sp, color = IvanColors.Muted,
+                )
+            }
+            if (!installed) OutlinedButton(
+                onClick = onOpen, shape = RoundedCornerShape(16.dp), border = BorderStroke(2.dp, Color(0xFF5E7C87)),
+                modifier = Modifier.heightIn(min = 60.dp),
+            ) { Text("Show", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = IvanColors.Text) }
+        }
     }
 }
 

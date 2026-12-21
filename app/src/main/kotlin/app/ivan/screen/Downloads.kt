@@ -51,10 +51,13 @@ internal fun rememberDownloadUi(storage: MapStorage, maps: List<MapStorage.MapEn
             DownloadService.partials(context)
         }
     }
-    val installedMaps = remember(maps) {
+    val overviews by produceState(emptyList<MapStorage.OverviewEntry>(), installedCount) {
+        value = withContext(Dispatchers.IO) { storage.overviews() }
+    }
+    val installedMaps = remember(maps, overviews) {
         val records = mapDownloads.installed().associateBy { it.fileName }
-        maps.filter { it.uri == null }.associate { m ->
-            catalogKey(m.name) to (records[m.name]?.modifiedMs ?: File(storage.mapsDir, m.name).lastModified())
+        (maps.filter { it.uri == null }.map { it.name } + overviews.map { it.name }).associate { name ->
+            catalogKey(name) to (records[name]?.modifiedMs ?: File(storage.mapsDir, name).lastModified())
         }
     }
     return DownloadUi(
@@ -69,6 +72,13 @@ internal fun rememberDownloadUi(storage: MapStorage, maps: List<MapStorage.MapEn
             scope.launch {
                 withContext(Dispatchers.IO) { Terrain.downloadDir(context).listFiles()?.forEach { it.delete() } }
                 terrainVersion++
+                reload()
+            }
+        },
+        overviews = overviews,
+        onRemoveOverview = { o ->
+            scope.launch {
+                withContext(Dispatchers.IO) { storage.removeOverview(o); mapDownloads.forget(o.name) }
                 reload()
             }
         },

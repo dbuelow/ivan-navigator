@@ -74,7 +74,7 @@ class CatalogStateTest {
         assertFalse(c.checking)
         assertEquals(1, c.updates, "Slovenia is newer, Austria only by less than a day, Italy not installed")
         assertIs<CatalogState.Group.Loaded>(c.groups["europe"])
-        assertEquals(OamCatalog.GROUPS.size - 1, OamCatalog.GROUPS.count { c.groups[it.first] == null }, "empty folders stay unloaded")
+        assertEquals(OamCatalog.ALL_GROUPS.size - 1, OamCatalog.ALL_GROUPS.count { c.groups[it.first] == null }, "empty folders stay unloaded")
     }
 
     @Test
@@ -82,6 +82,11 @@ class CatalogStateTest {
         assertEquals("Slovenia", catalogKey(map("Slovenia")))
         assertEquals("Slovenia", catalogKey("Slovenia_oam.osm.map"))
         assertEquals("Own", catalogKey("Own.map"))
+        // Overviews: the zip and the bare file name the same key as the unpacked file
+        val world = app.ivan.core.download.CatalogMap(OamCatalog.WORLD, "World", OamCatalog.WORLD_URL + "OAM-World-1-8-J80.zip", 1, 1)
+        assertEquals("OAM-World-1-8-J80", catalogKey(world))
+        assertEquals("OAM-W1-7-EP8-12-J80", catalogKey(world.copy(url = OamCatalog.WORLD_URL + "OAM-W1-7-EP8-12-J80.mbtiles")))
+        assertEquals("OAM-World-1-8-J80", catalogKey("OAM-World-1-8-J80.mbtiles"))
         assertFalse(isUpdate(map("A", 5), null))
         assertEquals("28 MB", mb(28_400_000)); assertEquals("1.2 GB", mb(1_234_000_000))
         assertTrue(connectionError(java.net.SocketTimeoutException()).startsWith("No connection"))

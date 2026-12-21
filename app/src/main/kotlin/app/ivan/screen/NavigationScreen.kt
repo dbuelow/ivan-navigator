@@ -83,7 +83,7 @@ private fun NavigationScreen(maps: MapStorage.OpenMaps, storage: MapStorage, add
     val activity = context as Activity
     val settings = remember { Settings(context) }
     val look = remember { MapLook(settings.mapScale, settings.labelScale, Terrain.folder(context, settings.demFolder), settings.hidePois) }
-    val map = remember(maps) { IvanMap(context, maps.stores, ThemeLoader.load(context), look) }
+    val map = remember(maps) { IvanMap(context, maps.stores, ThemeLoader.load(context), look, maps.overview) }
     // Start-up time to the first map tile ("Fully drawn" in logcat, TotalTime of `am start -W` stays the first frame)
     LaunchedEffect(map) { map.firstTile.await(); (context as? Activity)?.reportFullyDrawn() }
     DisposableEffect(map) {

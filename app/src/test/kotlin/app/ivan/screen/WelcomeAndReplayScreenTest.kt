@@ -1,5 +1,6 @@
 package app.ivan.screen
 
+import app.ivan.map.MapStorage
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -27,8 +28,32 @@ import kotlin.test.assertTrue
 
 /** The first start without a map, and the replay bar on the map. */
 class WelcomeAndReplayScreenTest : ScreenTest() {
-    private fun downloads(jobs: List<DownloadJob> = emptyList()) =
-        DownloadUi(jobs, CatalogState(CoroutineScope(Dispatchers.Main), { emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {})
+    private fun downloads(jobs: List<DownloadJob> = emptyList(), overviews: List<MapStorage.OverviewEntry> = emptyList(), fetched: MutableList<String> = mutableListOf()) =
+        DownloadUi(jobs, CatalogState(CoroutineScope(Dispatchers.Main), { fetched += it; emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {}, overviews = overviews)
+
+    @Test
+    fun `the welcome screen suggests the world overview, its card opens the download page with it open`() {
+        val fetched = mutableListOf<String>()
+        compose.setContent { IvanDarkTheme { WelcomeScreen({}, downloads(fetched = fetched)) } }
+        compose.onNodeWithText("Tip: world overview").performScrollTo().assertExists()
+        compose.onNodeWithText("Show").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Download maps").assertExists()
+        assertEquals(listOf("world"), fetched, "the overview group is opened (and loaded) at once")
+        compose.onNodeWithContentDescription("Back").performClick()
+        // The region download opens the page with everything collapsed
+        compose.onNodeWithText("Choose a region").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("world"), fetched)
+    }
+
+    @Test
+    fun `with an overview installed the card only says so`() {
+        val o = MapStorage.OverviewEntry("OAM-World-1-8-J80.mbtiles", 480_000_000, 1, 8)
+        compose.setContent { IvanDarkTheme { WelcomeScreen({}, downloads(overviews = listOf(o))) } }
+        compose.onNodeWithText("Installed – shown when you zoom far out").performScrollTo().assertExists()
+        compose.onNodeWithText("Show").assertDoesNotExist()
+    }
 
     @Test
     fun `without a map the welcome screen offers the download and a map file, the download page opens and closes`() {

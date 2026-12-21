@@ -15,6 +15,8 @@ import org.mapsforge.core.model.Rotation
 import org.mapsforge.core.util.LatLongUtils
 import org.mapsforge.core.util.MercatorProjection
 import org.mapsforge.map.android.graphics.AndroidGraphicFactory
+import org.mapsforge.map.android.mbtiles.TileMBTilesLayer
+import org.mapsforge.map.layer.cache.InMemoryTileCache
 import org.mapsforge.map.layer.hills.DemFolder
 import org.mapsforge.map.android.util.AndroidUtil
 import org.mapsforge.map.android.view.MapView
@@ -33,9 +35,10 @@ data class MapLook(val mapScale: Float, val labelScale: Float, val dem: DemFolde
 /**
  * Wraps the Mapsforge map view: several map files at once, labels on their own layer
  * (required for track-up rotation), optional hillshading, GPX layer, position arrow,
- * night/high-contrast color filters.
+ * night/high-contrast color filters. With an [overview] (raster world map) installed, far-out zooms show it instead of
+ * the vector maps – north up, as its labels are part of the picture.
  */
-class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderTheme, look: MapLook) {
+class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderTheme, look: MapLook, private val overview: WorldOverview? = null) {
 
     val view: MapView = MapView(context).apply {
         isClickable = true
@@ -59,6 +62,15 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
     private val positionLayer = PositionLayer()
     val tracks: TracksLayer = TracksLayer(context.resources.displayMetrics.density * look.mapScale)
     private val hills: HillsRenderConfig?
+    private val tileLayer: TileRendererLayer
+    private val labelLayer: LabelLayer
+    private val overviewLayer: TileMBTilesLayer?
+
+    /** The overview is shown (vector maps, labels and hillshading are off, the map stays north up). */
+    @Volatile var overviewShowing = false
+        private set
+    /** Zoom and center tile of the last overview check – the file is only asked again when they change. */
+    private var overviewChecked: Triple<Int, Int, Int>? = null
 
     /** Completes when the first map tile is in the tile cache (rendered or read from the disk cache) – start-up measurement. */
     val firstTile = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -82,17 +94,29 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         tileCache.addObserver(object : org.mapsforge.map.model.common.Observer {
             override fun onChange() { firstTile.complete(Unit) }
         })
-        val tileLayer = TileRendererLayer(
+        tileLayer = TileRendererLayer(
             tileCache, if (look.hidePois) PoiHidingDataStore(dataStore) else dataStore, view.model.mapViewPosition,
             false, false, true, // opaque, labels NOT in tiles, cache labels
             AndroidGraphicFactory.INSTANCE, hills,
         )
         tileLayer.setTextScale(look.labelScale)
         tileLayer.setXmlRenderTheme(theme)
-        val labelLayer = LabelLayer(AndroidGraphicFactory.INSTANCE, tileLayer.labelStore)
+        labelLayer = LabelLayer(AndroidGraphicFactory.INSTANCE, tileLayer.labelStore)
+
+        // Raster tiles come straight from the file: a memory cache is enough, nothing on the disk
+        overviewLayer = overview?.let { o ->
+            val cache = InMemoryTileCache(
+                AndroidUtil.getMinimumCacheSize(context, view.model.displayModel.tileSize, view.model.frameBufferModel.overdrawFactor, 2f),
+            )
+            cache.addObserver(object : org.mapsforge.map.model.common.Observer {
+                override fun onChange() { firstTile.complete(Unit) }
+            })
+            TileMBTilesLayer(cache, view.model.mapViewPosition, false, o.tiles, AndroidGraphicFactory.INSTANCE).apply { setVisible(false, false) }
+        }
 
         view.layerManager.layers.apply {
             add(tileLayer)
+            overviewLayer?.let { add(it) }
             add(tracks)      // GPX below the labels so names stay readable
             add(labelLayer)
             add(positionLayer)
@@ -101,6 +125,36 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         if (stores.isNotEmpty()) {
             view.setCenter(dataStore.boundingBox().centerPoint)
             view.setZoomLevel(9)
+        }
+        if (overviewLayer != null) {
+            view.model.mapViewPosition.addObserver(object : org.mapsforge.map.model.common.Observer {
+                override fun onChange() = checkOverview()
+            })
+            checkOverview()
+        }
+    }
+
+    /** Switches between overview and vector maps for the current zoom and center (position observer). */
+    @Synchronized
+    private fun checkOverview() {
+        val o = overview ?: return
+        val layer = overviewLayer ?: return
+        val position = view.model.mapViewPosition
+        val zoom = position.zoomLevel.toInt()
+        val c = position.center
+        val key = if (zoom > o.maxZoom) Triple(zoom, 0, 0)
+        else Triple(zoom, MercatorProjection.longitudeToTileX(c.longitude, zoom.toByte()), MercatorProjection.latitudeToTileY(c.latitude, zoom.toByte()))
+        if (key == overviewChecked) return
+        overviewChecked = key
+        val shows = overviewShows(zoom, o.maxZoom) { runCatching { o.hasTile(c.latitude, c.longitude, zoom) }.getOrDefault(false) }
+        if (shows == overviewShowing) return
+        overviewShowing = shows
+        layer.isVisible = shows
+        tileLayer.isVisible = !shows
+        labelLayer.isVisible = !shows
+        view.post {
+            view.touchGestureHandler.isRotationEnabled = !shows
+            if (shows && currentRotation != 0f) resetRotation()
         }
     }
 
@@ -117,7 +171,7 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         zoom?.let { if (it != position.zoomLevel.toInt() && !position.animationInProgress()) position.setZoomLevel(it.toByte(), true) }
 
         val heading = pose.headingDeg
-        val rotationDeg = if (trackUp && heading != null) -heading else 0.0
+        val rotationDeg = if (trackUp && heading != null && !overviewShowing) -heading else 0.0
         val w = view.width; val h = view.height
         if (w > 0 && h > 0 && abs(angleDiff(view.mapRotation.degrees.toDouble(), rotationDeg)) > 0.3) {
             view.rotate(Rotation(rotationDeg.toFloat(), w / 2f, h / 2f))
@@ -138,9 +192,10 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
 
     fun resetRotation() = rotateTo(0f)
 
-    /** Rotates the map around the screen center (degrees, clockwise; -heading = heading points up). */
+    /** Rotates the map around the screen center (degrees, clockwise; -heading = heading points up). North up while the overview shows. */
     fun rotateTo(degrees: Float) {
-        if (view.width > 0) view.rotate(Rotation(degrees, view.width / 2f, view.height / 2f))
+        val d = if (overviewShowing) 0f else degrees
+        if (view.width > 0) view.rotate(Rotation(d, view.width / 2f, view.height / 2f))
     }
 
     /** Current map rotation in degrees (0 = north up). */
@@ -200,7 +255,7 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         private const val LOOK_AHEAD = 0.25
     }
 
-    /** Map files are closed by the caller (MapStorage.OpenMaps). */
+    /** Map files (and the overview) are closed by the caller (MapStorage.OpenMaps). */
     fun destroy() {
         hills?.interruptAndDestroy()
         view.destroyAll()

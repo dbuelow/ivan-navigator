@@ -78,11 +78,12 @@ class Downloader(
     }
 
     /**
-     * Unpacks the map files from a downloaded ZIP into [mapsDir]. Each one must pass [verify] (a readable Mapsforge
-     * map) before it replaces anything. Only the file name of an entry is used, never its path. Returns the names.
+     * Unpacks the map files ([extension]: Mapsforge *.map or overview *.mbtiles) from a downloaded ZIP into [mapsDir].
+     * Each one must pass [verify] (a readable map) before it replaces anything. Only the file name of an entry is
+     * used, never its path. Returns the names.
      */
-    fun unpackMaps(zipFile: File, mapsDir: File, verify: (File) -> Unit): List<String> = ZipFile(zipFile).use { zip ->
-        val entries = zip.entries().toList().filter { !it.isDirectory && it.name.endsWith(".map", ignoreCase = true) }
+    fun unpackMaps(zipFile: File, mapsDir: File, extension: String = ".map", verify: (File) -> Unit): List<String> = ZipFile(zipFile).use { zip ->
+        val entries = zip.entries().toList().filter { !it.isDirectory && it.name.endsWith(extension, ignoreCase = true) }
         require(entries.isNotEmpty()) { "no map in the archive" }
         entries.map { e ->
             check()
@@ -99,6 +100,18 @@ class Downloader(
             }
             name
         }
+    }
+
+    /**
+     * A downloaded file that is the map itself (bare overview *.mbtiles): checked with [verify], then moved into
+     * [mapsDir] as [name] (same storage – a rename, no copy). Returns the name.
+     */
+    fun installFile(file: File, mapsDir: File, name: String, verify: (File) -> Unit): String {
+        check()
+        val safe = safeName(name)
+        try { verify(file) } catch (x: Exception) { throw IOException("downloaded map is not readable", x) }
+        if (!file.renameTo(File(mapsDir, safe))) throw IOException("cannot store $safe")
+        return safe
     }
 
     /**

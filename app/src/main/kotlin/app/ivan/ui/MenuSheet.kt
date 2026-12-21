@@ -77,6 +77,7 @@ import app.ivan.core.gpx.BoundingBox
 import app.ivan.core.gpx.Track
 import app.ivan.gpx.GpxRepository
 import app.ivan.core.download.DemTiles
+import app.ivan.core.download.OamCatalog
 import app.ivan.map.MapStorage
 import app.ivan.map.TerrainUsage
 import app.ivan.settings.NightMode
@@ -272,7 +273,7 @@ private fun MapsPage(
         }
     }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        MenuItem(IvanIcons.Map, "Download maps", "OpenAndroMaps regions · updates") { onDownloadPage() }
+        MenuItem(IvanIcons.Map, "Download maps", "World overview · OpenAndroMaps regions · updates") { onDownloadPage() }
         JobsCard(downloads)
         Card {
             maps.forEachIndexed { i, map ->
@@ -281,6 +282,16 @@ private fun MapsPage(
             }
         }
         Hint("Several maps are shown together. “Terrain” loads the elevation data of a map (hillshading, elevation profile).")
+        if (downloads.overviews.isNotEmpty()) {
+            SectionTitle("World overview")
+            Card {
+                downloads.overviews.forEachIndexed { i, o ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    OverviewRow(o, inUse = i == 0, downloads.onRemoveOverview)
+                }
+            }
+            Hint("Zoomed out to the overview’s zoom, it is shown instead of the maps – fast, north up. $OVERVIEW_CREDITS")
+        }
 
         SectionTitle("Terrain data")
         Card {
@@ -368,6 +379,32 @@ private fun MapRow(map: MapStorage.MapEntry, onRemove: (MapStorage.MapEntry) -> 
         }
     }
 }
+
+@Composable
+private fun OverviewRow(o: MapStorage.OverviewEntry, inUse: Boolean, onRemove: (MapStorage.OverviewEntry) -> Unit) {
+    var confirm by remember(o.name) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(IvanIcons.Map, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(overviewTitle(o), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${mb(o.sizeBytes)} · " + if (inUse) "in use" else "not used (another one goes further in)",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (confirm) {
+            TextButton(onClick = { confirm = false }) { Text("Cancel") }
+            DangerButton("Remove") { onRemove(o) }
+        } else {
+            IconButton(onClick = { confirm = true }) { Icon(IvanIcons.Delete, "Remove overview", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+}
+
+/** The download label ("World overview · zoom 1–8"), else the file name with its zooms (an overview added by hand). */
+internal fun overviewTitle(o: MapStorage.OverviewEntry): String =
+    OamCatalog.WORLD_FILES.firstOrNull { (file, _) -> catalogKey(file.removeSuffix(".zip")) == catalogKey(o.name) }?.second
+        ?: "${catalogKey(o.name).replace('_', ' ')} · zoom ${o.minZoom}–${o.maxZoom}"
 
 // ---------------------------------------------------------------- display
 
@@ -473,6 +510,7 @@ private fun AboutPage(onBack: (() -> Unit)?) {
                         "included unmodified and complete. Licenses: CC BY-NC-SA 4.0 (non-commercial), CC BY-ND 4.0 " +
                         "(commercial, unmodified): openandromaps.org/wp-content/users/tobias/licenses.txt",
                 )
+                AboutText("$OVERVIEW_CREDITS Optional, not part of Ivan – only downloaded when you choose it.")
                 AboutText("Ivan is free and is never sold.")
             }
         }

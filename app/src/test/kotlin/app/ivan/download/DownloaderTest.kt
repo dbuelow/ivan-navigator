@@ -203,6 +203,36 @@ class DownloaderTest {
         assertFailsWith<IllegalArgumentException> { d.unpackMaps(mapZip("A.map" to byteArrayOf(1)), File(tmp, "m").apply { mkdirs() }) {} }
     }
 
+    @Test
+    fun `overview files are unpacked by their own extension`() {
+        val maps = File(tmp, "maps").apply { mkdirs() }
+        val zip = mapZip("OAM-World-1-8-J80.mbtiles" to byteArrayOf(1, 2), "Other.map" to byteArrayOf(3))
+        assertEquals(listOf("OAM-World-1-8-J80.mbtiles"), downloader().unpackMaps(zip, maps, ".mbtiles") {})
+        assertEquals(listOf("OAM-World-1-8-J80.mbtiles"), maps.list()!!.toList())
+    }
+
+    @Test
+    fun `a bare overview file is checked, then moved into the maps folder`() {
+        val maps = File(tmp, "maps").apply { mkdirs() }
+        val part = File(tmp, "EP.mbtiles.part").apply { writeBytes(byteArrayOf(7)) }
+        val checked = mutableListOf<String>()
+        assertEquals("EP_x.mbtiles", downloader().installFile(part, maps, "EP x.mbtiles") { checked += it.name })
+        assertEquals(listOf("EP.mbtiles.part"), checked)
+        assertFalse(part.exists())
+        assertContentEquals(byteArrayOf(7), File(maps, "EP_x.mbtiles").readBytes())
+    }
+
+    @Test
+    fun `an unreadable bare overview is not installed`() {
+        val maps = File(tmp, "maps").apply { mkdirs() }
+        val part = File(tmp, "EP.mbtiles.part").apply { writeBytes(byteArrayOf(7)) }
+        assertFailsWith<IOException> { downloader().installFile(part, maps, "EP.mbtiles") { error("bad") } }
+        assertTrue(part.exists())
+        assertEquals(0, maps.list()!!.size)
+        // a failed rename (maps folder gone) is an error too
+        assertFailsWith<IOException> { downloader().installFile(part, File(tmp, "missing"), "EP.mbtiles") {} }
+    }
+
     private fun gz(data: ByteArray) = ByteArrayOutputStream().also { GZIPOutputStream(it).use { z -> z.write(data) } }.toByteArray()
 
     @Test
