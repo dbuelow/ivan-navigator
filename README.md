@@ -24,7 +24,7 @@ No account, no cloud, no ads, no tracking, no sounds.
   that continue there, arrow back to the track when off it, wrong-direction warning, next curve, gates, barriers and
   fords, the next fuel station, climb ahead, reverse direction. GPX and ZIP import, also via "share with Ivan".
 - **Built for riding** – track-up or north-up, auto-zoom by speed, night map, high contrast, dark "Ivan Night" look,
-  portrait and landscape (bike mount), split view (the guide beside or above the map, switched on in Menu → Display),
+  portrait and landscape (bike mount; the dock on the left), split view (the guide beside or above the map, switched on in Menu → Display),
   screen stays on, GPS keeps running in the background, 1–10 Hz receivers.
 - **Optional modules**, all off by default: ride recording (GPX export), start with the device (hardwired navigation
   tablets), ride log (debug). See [MODULES.md](MODULES.md).

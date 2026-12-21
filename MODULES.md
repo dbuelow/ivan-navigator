@@ -40,7 +40,8 @@ fails if it reaches into the core. The core does not know any module except for 
 
 Modules with `debug = true` (testing, field tests) are listed in the "Developer" section of Menu → Modules, collapsed
 until the rider opens it (also in release builds, for field tests).
-Shared helpers for module files: `shareFile()` and `rememberSaveAs()` (module-api); each module that shares files
+A module that records something uses `RecordControl()` (MenuKit) under its row: green Start, red label and
+Stop while running – the same for every module. Shared helpers for module files: `shareFile()` and `rememberSaveAs()` (module-api); each module that shares files
 declares its own FileProvider subclass and authority (e.g. `${applicationId}.ridelog`).
 
 ## Ride log and replay
@@ -57,7 +58,8 @@ Subfolders count (the pull above creates `testdata/ridelogs/ridelog/`); each fol
 It reports, per result field (off-track, wrong direction, snapping, curves, distances …), where the current
 code now decides differently than on the road.
 
-Switched on, the ride log records right away (while GPS runs); "Logs & replay" under its row opens the list. To *watch*
+Switched on, the ride log records right away (while GPS runs); Start/Stop under its row pauses and resumes it (a
+replay works either way), "Logs & replay" opens the list. To *watch*
 a logged ride, that list has a Replay button per file (1×/5×/20×): `ModuleHost.replay()` plays the
 fixes instead of GPS (marked simulated, not recorded or logged) and follows the logged tracks – found in the track list
 by fingerprint, or added from the log's copy. A bar on the map shows the ride's time of day; its slider jumps to any
