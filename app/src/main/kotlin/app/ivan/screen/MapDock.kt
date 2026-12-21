@@ -8,9 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -50,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -120,6 +119,9 @@ private val DockShape = RoundedCornerShape(32.dp)
 private val ButtonShape = RoundedCornerShape(22.dp)
 private val LabelGrey = Color(0xFFA9BEC6)
 
+/** How far the rail rises when it appears. */
+private val RailRise = 48.dp
+
 /**
  * The map buttons: menu, track-up/north-up, back to the position, zoom with the zoom level. Shown for
  * [visibleMs] after a short tap on the map (every press restarts it); a thin line shows the time left.
@@ -129,9 +131,11 @@ internal fun Dock(
     dock: DockState, camera: MapCamera, map: IvanMap, settings: Settings,
     rail: RailMetrics?, compact: Boolean, visibleMs: Long, onMenu: () -> Unit, modifier: Modifier,
 ) {
-    val enter = if (rail != null) slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { -it } + fadeIn(tween(200))
-    else slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200))
-    val exit = if (rail != null) slideOutHorizontally(tween(240)) { -it } + fadeOut(tween(200)) else slideOutVertically(tween(240)) { it } + fadeOut(tween(200))
+    // Always from below, like the portrait bar: the rail (landscape, also beside the split guide) only rises a short
+    // way while it fades in – an edge it would slide out of is not where it sits in the split view.
+    val rise = with(LocalDensity.current) { RailRise.roundToPx() }
+    val enter = slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { if (rail != null) rise else it } + fadeIn(tween(200))
+    val exit = slideOutVertically(tween(240)) { if (rail != null) rise else it } + fadeOut(tween(200))
     AnimatedVisibility(visible = dock.visible, enter = enter, exit = exit, modifier = modifier) {
         val context = LocalContext.current
         // Zoom level and time left, only while the dock is shown (both update a few times per second at most)
