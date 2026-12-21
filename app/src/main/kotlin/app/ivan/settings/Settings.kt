@@ -3,6 +3,7 @@ package app.ivan.settings
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import java.io.File
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import app.ivan.ui.IvanAccent
@@ -15,6 +16,14 @@ enum class NightMode { OFF, ON, AUTO }
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
+    init {
+        // The overview map is gone (0.3.4): drop its switch and the tile cache it may have left behind
+        if (prefs.contains("overviewMap")) {
+            prefs.edit { remove("overviewMap") }
+            listOfNotNull(context.cacheDir, context.externalCacheDir).forEach { File(it, "overviewcache").deleteRecursively() }
+        }
+    }
+
     /** Size of everything on the map (roads, symbols, labels), like DMD2 "Map Scale". Needs a map reload. */
     var mapScale by pref(prefs.getFloat("mapScale", 1.0f)) { putFloat("mapScale", it) }
     /** Text size of map labels on top of [mapScale]. Needs a map reload. */
@@ -26,7 +35,6 @@ class Settings(context: Context) {
     /** Accent color of the menu and the map cards (ice blue or trail lime). */
     var accent by pref(IvanAccent.entries.getOrElse(prefs.getInt("accent", 0)) { IvanAccent.ICE }) { putInt("accent", it.ordinal) }
     var colorBySurface by pref(prefs.getBoolean("colorBySurface", false)) { putBoolean("colorBySurface", it) }
-    var overviewMap by pref(prefs.getBoolean("overviewMap", false)) { putBoolean("overviewMap", it) }
     /** Follow mode zooms by speed (closer when slow, wider when fast). Off: the zoom stays where the rider put it. */
     var autoZoom by pref(prefs.getBoolean("autoZoom", false)) { putBoolean("autoZoom", it) }
     /** Track-up while standing: turn the map with the device compass (the GPS course needs movement). */

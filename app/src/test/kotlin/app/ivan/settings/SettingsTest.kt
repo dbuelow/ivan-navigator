@@ -8,14 +8,27 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SettingsTest {
     @TempDir lateinit var tmp: File
 
     @Test
+    fun `the switch and tile cache of the removed overview map are cleaned up once`() {
+        val ctx = FakeContext(tmp)
+        ctx.getSharedPreferences("ui", 0).edit().putBoolean("overviewMap", true).putBoolean("highContrast", true).apply()
+        val tiles = File(ctx.externalCacheDir, "overviewcache").apply { mkdirs() }
+        File(tiles, "1.tile").writeText("x")
+        Settings(ctx)
+        assertFalse(ctx.getSharedPreferences("ui", 0).contains("overviewMap"))
+        assertFalse(tiles.exists())
+        assertTrue(Settings(ctx).highContrast) // other settings kept
+    }
+
+    @Test
     fun `all switches are off by default`() {
         val s = Settings(FakeContext(tmp))
-        for (on in listOf(s.highContrast, s.hidePois, s.colorBySurface, s.overviewMap, s.autoZoom, s.compassWhenStanding, s.showSpeed, s.showStatusLine, s.elevationCard, s.splitView)) assertFalse(on)
+        for (on in listOf(s.highContrast, s.hidePois, s.colorBySurface, s.autoZoom, s.compassWhenStanding, s.showSpeed, s.showStatusLine, s.elevationCard, s.splitView)) assertFalse(on)
         assertEquals(NightMode.OFF, s.nightMode)
         assertEquals(IvanAccent.ICE, s.accent)
         assertEquals(1.0f, s.mapScale); assertEquals(1.0f, s.labelScale)

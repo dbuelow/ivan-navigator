@@ -323,7 +323,6 @@ class MenuScreenTest : ScreenTest() {
         compose.onNodeWithText("High contrast").performScrollTo().performClick()
         assertEquals(!before, Settings(app).highContrast)
         compose.onNodeWithText("Map size").assertExists()
-        compose.onNodeWithText("Overview map").performScrollTo().assertExists()
         compose.onNodeWithText("Compass when standing").performScrollTo().assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(MenuPage.ROOT, page)

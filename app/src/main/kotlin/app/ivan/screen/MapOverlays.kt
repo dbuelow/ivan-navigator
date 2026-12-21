@@ -78,7 +78,6 @@ import app.ivan.location.LocationHub
 import app.ivan.location.NavService
 import app.ivan.location.ReplayControl
 import app.ivan.map.IvanMap
-import app.ivan.map.OverviewMap
 import app.ivan.module.StatusChip
 import app.ivan.settings.Settings
 import app.ivan.ui.CurveCard
@@ -118,7 +117,6 @@ internal fun MapOverlays(
     camera: MapCamera,
     tracks: TrackController,
     dock: DockState,
-    overview: OverviewMap?,
     moduleChips: List<StatusChip>,
     simulating: Boolean,
     onMenu: () -> Unit,
@@ -135,7 +133,7 @@ internal fun MapOverlays(
             null -> PaddingValues(0.dp)
         }
         Box(Modifier.fillMaxSize().padding(mapPadding).consumeWindowInsets(mapPadding)) {
-            MapArea(map, nav, gps, settings, camera, tracks, dock, overview, moduleChips, simulating, guided = split != null, onMenu, onFollow)
+            MapArea(map, nav, gps, settings, camera, tracks, dock, moduleChips, simulating, guided = split != null, onMenu, onFollow)
         }
         if (split != null) {
             val start = split.side == GuideSide.START
@@ -166,10 +164,10 @@ private val GUIDE_LINE = 2.dp
 
 /**
  * Everything on top of the map. Cards sit close to the screen edges, all with one width: speed, curve,
- * elevation and overview on the left (top group / bottom group in one column, so they never overlap),
+ * elevation on the left (top group / bottom group in one column, so they never overlap),
  * navigation data on the right, status line top center, dock and banners at the bottom. The map's
  * scale bar is in the bottom right corner. [guided]: the guide beside the map shows speed, status line, curve,
- * elevation and the navigation data – the map keeps only the dock, the overview, banners and the replay bar.
+ * elevation and the navigation data – the map keeps only the dock, banners and the replay bar.
  */
 @Composable
 private fun MapArea(
@@ -180,7 +178,6 @@ private fun MapArea(
     camera: MapCamera,
     tracks: TrackController,
     dock: DockState,
-    overview: OverviewMap?,
     moduleChips: List<StatusChip>,
     simulating: Boolean,
     guided: Boolean,
@@ -234,17 +231,11 @@ private fun MapArea(
 
             Spacer(Modifier.weight(1f))
 
-            // Bottom: elevation profile and overview map
+            // Bottom: elevation profile
             val prof = tracks.trackData?.elevation
             val match = nav?.match
             if (!guided && settings.elevationCard && prof != null && match != null && !compact) {
                 ElevationCard(prof, match.alongM, tracks.activeReversed, Modifier.fillMaxWidth())
-            }
-            overview?.let { ov ->
-                AndroidView(
-                    factory = { ov.view },
-                    modifier = Modifier.size(cardWidth, if (compact) 140.dp else cardWidth).clip(RoundedCornerShape(16.dp)).border(2.dp, IvanColors.MapCard, RoundedCornerShape(16.dp)),
-                )
             }
         }
 

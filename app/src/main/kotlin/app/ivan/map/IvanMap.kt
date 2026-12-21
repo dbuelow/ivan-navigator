@@ -40,7 +40,7 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
     val view: MapView = MapView(context).apply {
         isClickable = true
         mapScaleBar.isVisible = true
-        // Bottom right: the left edge holds the elevation profile and overview map
+        // Bottom right: the left edge holds the elevation profile
         mapScaleBar.setScaleBarPosition(org.mapsforge.map.scalebar.MapScaleBar.ScaleBarPosition.BOTTOM_RIGHT)
         setBuiltInZoomControls(false)
         keepScreenOn = true

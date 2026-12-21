@@ -421,8 +421,6 @@ private fun DisplayPage(s: Settings, hasCompass: Boolean, onReload: () -> Unit, 
             SettingRow("Status line", "Clock, battery, altitude", s.showStatusLine, IvanIcons.Clock) { s.showStatusLine = it }
             Divider()
             SettingRow("Elevation", "Profile ahead, bottom left", s.elevationCard, IvanIcons.Chart) { s.elevationCard = it }
-            Divider()
-            SettingRow("Overview map", "Whole track, bottom left", s.overviewMap, IvanIcons.Map) { s.overviewMap = it }
         }
     }
     val gap = Arrangement.spacedBy(10.dp)

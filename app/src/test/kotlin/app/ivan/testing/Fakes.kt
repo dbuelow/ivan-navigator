@@ -51,6 +51,7 @@ class FakeContext(val root: File) : ContextWrapper(null) {
     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = prefs.getOrPut(name) { FakePrefs() }
     override fun getFilesDir() = File(root, "files").apply { mkdirs() }
     override fun getCacheDir() = File(root, "cache").apply { mkdirs() }
+    override fun getExternalCacheDir() = File(root, "external-cache").apply { mkdirs() }
     override fun getExternalFilesDir(type: String?) = File(root, "external").apply { mkdirs() }
     override fun getApplicationContext(): Context = this
     override fun getPackageName() = "app.ivan"

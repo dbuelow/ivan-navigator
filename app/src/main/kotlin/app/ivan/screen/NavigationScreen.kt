@@ -118,7 +118,6 @@ private fun NavigationScreen(maps: MapStorage.OpenMaps, storage: MapStorage, add
     val moduleChips = moduleSync(map, tracks, ::follow)
     val gps = rememberGpsStatus(map, camera, tracksNeedGps = tracks.activeKey != null || tracks.anyShown)
     NightModeSync(map, settings, gps)
-    val overview = rememberOverviewMap(settings, storage, tracks, nav, paused = mapCovered)
 
     val importGpx = rememberGpxImport(tracks, map) { camera.follow = false }
     LaunchedEffect(incomingGpx.value) {
@@ -127,7 +126,7 @@ private fun NavigationScreen(maps: MapStorage.OpenMaps, storage: MapStorage, add
 
     IvanDarkTheme(highContrast = settings.highContrast, accent = settings.accent) {
         MapOverlays(
-            map, nav, gps, settings, camera, tracks, dock, overview, moduleChips, simulating,
+            map, nav, gps, settings, camera, tracks, dock, moduleChips, simulating,
             onMenu = { menu.show() },
             onFollow = ::follow,
         )
