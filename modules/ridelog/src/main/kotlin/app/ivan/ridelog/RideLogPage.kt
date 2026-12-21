@@ -25,6 +25,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.ivan.module.ModuleHost
@@ -38,7 +40,6 @@ import app.ivan.ui.Hint
 import app.ivan.ui.IvanIcons
 import app.ivan.ui.LinkRow
 import app.ivan.ui.SectionTitle
-import app.ivan.ui.SettingRow
 import app.ivan.ui.Segments
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,21 +67,48 @@ private fun rememberLogs(version: Int): List<Pair<File, Long>>? {
     return files
 }
 
-/** Under the module's row while it is on: the "Record" switch (on when switched on) and the way to the logs. */
+/** The LOG marker's color, also on "Logging". */
+internal val LogColor = Color(0xFF9FB4BD)
+
+/**
+ * Under the module's row while it is on: logging with Start/Stop (as the ride recording; logging starts when the module
+ * is switched on) and the way to the logs.
+ */
 @Composable
 internal fun RideLogInline(openDetail: () -> Unit) {
     val context = LocalContext.current
     val recording by RideLogModule.recording.collectAsState()
     val files = rememberLogs(if (recording) 1 else 0)
-    SettingRow("Record", recordNote(recording), recording, IvanIcons.Record) { RideLogModule.setRecording(context, it) }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            if (recording) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(IvanIcons.Record, null, tint = LogColor, modifier = Modifier.size(14.dp))
+                    Text(" Logging", style = MaterialTheme.typography.titleMedium, color = LogColor, fontWeight = FontWeight.Bold)
+                }
+                Text(LOGGING_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Text("Not logging", style = MaterialTheme.typography.titleMedium)
+                Text(NOT_LOGGING_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        val big = Modifier.heightIn(min = 56.dp)
+        if (recording) {
+            Button(onClick = { RideLogModule.setRecording(context, false) }, modifier = big) {
+                Icon(IvanIcons.Stop, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Stop")
+            }
+        } else {
+            Button(onClick = { RideLogModule.setRecording(context, true) }, modifier = big) {
+                Icon(IvanIcons.Record, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text("Start")
+            }
+        }
+    }
     Divider()
     LinkRow("Logs & replay", files?.let { ridesSummary(it.size, it.sumOf { f -> f.second }) }, openDetail)
 }
 
-/** Line under "Record". */
-internal fun recordNote(recording: Boolean): String =
-    if (recording) "While GPS runs: positions, track matching, battery, screen smoothness – one file per day, 30 days kept"
-    else "Off – nothing is written, Replay still works"
+internal const val LOGGING_NOTE = "While GPS runs: positions, track matching, battery, screen smoothness – one file per day, 30 days kept"
+internal const val NOT_LOGGING_NOTE = "Nothing is written – Replay still works"
 
 /** The module's list page: the logged rides – each to replay, share, save or delete – and the replay speed. */
 @Composable
@@ -158,7 +186,7 @@ internal fun logNote(f: File, bytes: Long): String =
 
 /** No log yet: what to do. */
 internal fun emptyLogHint(recording: Boolean): String =
-    if (recording) "Nothing logged yet – the log fills while GPS is running." else "Nothing logged yet – switch on “Record” to log your rides."
+    if (recording) "Nothing logged yet – the log fills while GPS is running." else "Nothing logged yet – “Start” under Ride log logs your rides."
 
 @Composable
 private fun LogRow(f: File, bytes: Long, onReplay: () -> Unit, onShare: () -> Unit, onSave: () -> Unit, onDelete: () -> Unit) {

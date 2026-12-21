@@ -3,7 +3,6 @@ package app.ivan.ridelog
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.core.content.FileProvider
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.NavState
@@ -18,8 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Debug module "Ride log": records what happens during a ride – GPS quality, how Ivan matched the
  * track, how smoothly the screen was drawn, battery and temperature – for analysis after a field test,
- * and replays logged rides. Switched on, it records while GPS runs (also with the screen off) – unless its "Record"
- * switch is off (replay only); its list page offers the logged rides to replay, share, save or delete.
+ * and replays logged rides. Switched on, it logs while GPS runs (also with the screen off) until "Stop" under its row
+ * (then replay only; "Start" logs again); its list page offers the logged rides to replay, share, save or delete.
  */
 object RideLogModule : IvanModule() {
     override val id = "ridelog"
@@ -33,13 +32,13 @@ object RideLogModule : IvanModule() {
     override val statusChip: StateFlow<StatusChip?> = chip
 
     private val _recording = MutableStateFlow(false)
-    /** True while rides are recorded (module on and "Record" on). */
+    /** True while rides are logged (module on and not stopped). */
     val recording: StateFlow<Boolean> = _recording
 
     private var host: ModuleHost? = null
     /** A replayed ride is not a ride: nothing of it goes into the log. */
     private val replaying get() = host?.replaying?.value == true
-    /** The followed track – written into the log when "Record" is switched on while one is followed. */
+    /** The followed track – written into the log when logging is started while one is followed. */
     @Volatile private var followed: Pair<Track?, Boolean> = null to false
 
     private fun setting(context: Context) = RecordSetting(context.getSharedPreferences(DemoRide.PREFS, Context.MODE_PRIVATE))
@@ -55,7 +54,7 @@ object RideLogModule : IvanModule() {
 
     override fun onDisable() = stopRecording()
 
-    /** The "Record" switch under the module's row. */
+    /** Start/Stop under the module's row. */
     internal fun setRecording(context: Context, on: Boolean) {
         setting(context).on = on
         if (on == _recording.value) return
@@ -70,7 +69,7 @@ object RideLogModule : IvanModule() {
     private fun startRecording(context: Context) {
         RideLog.start(context)
         _recording.value = true
-        chip.value = StatusChip("LOG", Color(0xFF9FB4BD))
+        chip.value = StatusChip("LOG", LogColor)
     }
 
     private fun stopRecording() {

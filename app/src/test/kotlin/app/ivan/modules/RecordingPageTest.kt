@@ -71,6 +71,8 @@ class RecordingPageTest : ScreenTest() {
 
         compose.onNodeWithText("Start").performClick()
         assertEquals(listOf("redraw", "startGps", "redraw"), host.calls)
+        // The marker follows the recorder state in the background
+        compose.waitUntil(3000) { RecordingModule.statusChip.value != null }
         assertEquals("● REC", RecordingModule.statusChip.value?.text)
         assertTrue(RecordingModule.keepsGpsRunning.value)
         assertNotNull(RecordingModule.disableWarning(), "switching off asks first")
@@ -89,7 +91,8 @@ class RecordingPageTest : ScreenTest() {
         compose.onNodeWithText("Stop").performClick()
         compose.waitForIdle()
         assertEquals("Recording saved", ShadowToast.getTextOfLatestToast())
-        assertNull(RecordingModule.statusChip.value); assertFalse(RecordingModule.keepsGpsRunning.value)
+        compose.waitUntil(3000) { RecordingModule.statusChip.value == null }
+        assertFalse(RecordingModule.keepsGpsRunning.value)
         compose.waitUntil(3000) { compose.onAllNodesWithText("RECORDINGS", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("RECORDINGS · 1 · 0.6 KM").assertExists()
         compose.onNodeWithText("Ride ", substring = true).assertExists()

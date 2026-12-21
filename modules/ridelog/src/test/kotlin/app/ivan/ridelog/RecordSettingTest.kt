@@ -17,10 +17,8 @@ class RecordSettingTest {
     }
 
     @Test
-    fun `the lines under Record and in an empty list say what to do`() {
-        assertTrue(recordNote(true).startsWith("While GPS runs"))
-        assertEquals("Off – nothing is written, Replay still works", recordNote(false))
+    fun `the lines under Logging and in an empty list say what to do`() {
         assertEquals("Nothing logged yet – the log fills while GPS is running.", emptyLogHint(true))
-        assertEquals("Nothing logged yet – switch on “Record” to log your rides.", emptyLogHint(false))
+        assertEquals("Nothing logged yet – “Start” under Ride log logs your rides.", emptyLogHint(false))
     }
 }
