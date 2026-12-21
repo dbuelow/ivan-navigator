@@ -59,6 +59,9 @@ class WorldOverview private constructor(
     }
 }
 
+/** Farthest zoom out: 5 with vector maps only (far too slow further out); with an overview its own minimum, not below 1. */
+fun minZoomFor(overviewMinZoom: Int?): Int = if (overviewMinZoom == null) 5 else overviewMinZoom.coerceIn(1, 5)
+
 /**
  * The overview replaces the vector maps at this zoom: the file goes that far ([maxZoom]) and has a tile at the view
  * center ([hasTileAtCenter] – asked only when needed, it reads the file).

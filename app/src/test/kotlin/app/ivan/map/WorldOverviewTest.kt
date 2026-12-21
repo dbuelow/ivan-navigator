@@ -110,4 +110,13 @@ class WorldOverviewTest {
         assertFalse(overviewShows(7, 8) { asked++; false }, "a region file outside its region: the vector maps")
         assertEquals(2, asked, "the file is asked only when the zoom fits")
     }
+
+    @Test
+    fun `with an overview the map zooms out as far as the file goes`() {
+        assertEquals(5, minZoomFor(null))
+        assertEquals(1, minZoomFor(1))
+        assertEquals(1, minZoomFor(0), "zoom 0 would be one tile – not offered")
+        assertEquals(3, minZoomFor(3))
+        assertEquals(5, minZoomFor(8), "a file starting further in: the vector maps keep their limit")
+    }
 }

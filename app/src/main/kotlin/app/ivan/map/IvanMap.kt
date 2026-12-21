@@ -48,7 +48,7 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         setBuiltInZoomControls(false)
         keepScreenOn = true
         model.displayModel.setUserScaleFactor(look.mapScale)
-        model.mapViewPosition.zoomLevelMin = 5
+        model.mapViewPosition.zoomLevelMin = minZoomFor(overview?.minZoom).toByte()
         model.mapViewPosition.zoomLevelMax = 20
         // Track-up: larger buffer so rotating doesn't leave empty corners
         model.frameBufferModel.overdrawFactor = 1.5
