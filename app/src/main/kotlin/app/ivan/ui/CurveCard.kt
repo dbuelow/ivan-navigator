@@ -57,7 +57,7 @@ internal fun curveText(c: Curve): String = "${c.severity.name.lowercase()} ${if 
 
 /** Colour of a curve by its severity. */
 internal fun curveColor(c: Curve): Color = when (c.severity) {
-    CurveSeverity.EASY -> IvanColors.Trail
+    CurveSeverity.EASY -> IvanColors.Good
     CurveSeverity.MEDIUM -> IvanColors.Warn
     CurveSeverity.HARD -> IvanColors.Danger
 }

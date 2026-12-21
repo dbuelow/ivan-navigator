@@ -372,7 +372,7 @@ internal fun SpeedCard(nav: NavState?, gps: GpsStatus) {
     ) {
         if (gps.justFound) {
             // The search ends with good news, not with the card just vanishing
-            Text("GPS", color = IvanColors.Trail, fontSize = 32.sp, style = MapNumber)
+            Text("GPS", color = IvanColors.Good, fontSize = 32.sp, style = MapNumber)
             Text("position found", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         } else if (gps.gpsOk && nav != null) {
             Text("${(nav.speedMps * 3.6).roundToInt()}", color = Color.White, fontSize = 40.sp, style = MapNumber)

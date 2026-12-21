@@ -1,6 +1,8 @@
 package app.ivan.map
 
 import android.util.Log
+import androidx.compose.ui.graphics.toArgb
+import app.ivan.ui.IvanColors
 import app.ivan.module.MapFrame
 import app.ivan.module.MapOverlay
 import app.ivan.core.GeoPoint
@@ -490,8 +492,10 @@ class TracksLayer(private val density: Float) : Layer() {
         private const val TEXT = 0xFF212121.toInt()
         private const val MARGIN = 60f
 
-        /** Colors for "color track by surface": paved, gravel, unpaved, trail, unknown (unused). */
-        val SURFACE_COLORS = intArrayOf(0xFF455A64.toInt(), 0xFFFFB300.toInt(), 0xFF8D6E63.toInt(), 0xFFD50000.toInt(), 0)
+        /** Colors for "color track by surface": paved, gravel, unpaved, trail, unknown (unused) – as in the menu. */
+        val SURFACE_COLORS = intArrayOf(
+            IvanColors.Paved.toArgb(), IvanColors.Gravel.toArgb(), IvanColors.Unpaved.toArgb(), IvanColors.Trail.toArgb(), 0,
+        )
 
         /**
          * Strong colors that stand out from the Elevate road network (yellow/orange/red).

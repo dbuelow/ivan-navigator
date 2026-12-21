@@ -306,7 +306,7 @@ private fun GpsPill(gps: GpsStatus) {
         Text(
             text, color = IvanColors.Night, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 18.sp),
-            modifier = Modifier.background(if (gps.justFound) IvanColors.Trail else IvanColors.Attention, RoundedCornerShape(12.dp))
+            modifier = Modifier.background(if (gps.justFound) IvanColors.Good else IvanColors.Attention, RoundedCornerShape(12.dp))
                 .then(if (action != null) Modifier.clickable { runCatching { action(context) } } else Modifier)
                 .padding(horizontal = padH, vertical = 8.dp),
         )

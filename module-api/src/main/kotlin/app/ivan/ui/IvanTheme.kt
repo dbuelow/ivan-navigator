@@ -47,11 +47,14 @@ object IvanColors {
     val MapCard = Color(0xEB09161D)
     val MapCardLine = Color(0x1FFFFFFF)
 
-    // Surface classes (track coloring, surface tile)
-    val Paved = Color(0xFFA9B7BE)
-    val Gravel = Color(0xFFE7B65C)
-    val Unpaved = Color(0xFFB97F4B)
-    val Trail = Color(0xFF79D98A)
+    /** All good (GPS found, an easy curve). */
+    val Good = Color(0xFF79D98A)
+
+    // Surface classes – the same on the map ("Track by surface") and in the menu (surface tile)
+    val Paved = Color(0xFF455A64)
+    val Gravel = Color(0xFFFFB300)
+    val Unpaved = Color(0xFF8D6E63)
+    val Trail = Color(0xFFD50000)
 }
 
 /** The one bright accent – chosen in Map style. [SYSTEM] takes Android's wallpaper colors (Android 12+), else ice blue. */
