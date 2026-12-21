@@ -48,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -60,12 +59,6 @@ import app.ivan.ui.IvanColors
 import app.ivan.ui.IvanIcons
 import kotlinx.coroutines.delay
 
-/**
- * Portrait: a bar at the bottom. Landscape: a rail on the left edge (reached with the left hand – the right one stays on
- * the throttle), so the bottom of the map (the arrow in track-up) stays free.
- */
-internal fun dockAsRail(widthDp: Float, heightDp: Float): Boolean = widthDp > heightDp
-
 /** Share of the visible time left, in steps of [step] ms (few redraws instead of an animation every frame). */
 internal fun dockTimeLeft(elapsedMs: Long, visibleMs: Long, step: Long = 500L): Float {
     if (elapsedMs <= 0) return 1f
@@ -73,69 +66,30 @@ internal fun dockTimeLeft(elapsedMs: Long, visibleMs: Long, step: Long = 500L): 
     return (1f - stepped.toFloat() / visibleMs).coerceIn(0f, 1f)
 }
 
-/** Width of the landscape rail (the left cards move right by this much while the rail is shown). */
-internal fun dockRailWidth(compact: Boolean): Dp = if (compact) 80.dp else 92.dp
-
 /** Height the bottom bar takes while visible (banners and bottom cards move up by this much). */
 internal fun dockBarHeight(compact: Boolean): Dp = dockButtonHeight(compact) + 59.dp
 
 private fun dockButtonHeight(compact: Boolean): Dp = if (compact) 64.dp else 76.dp
 
-/** Button sizes of the landscape rail. [height] includes its margins. */
-internal data class RailMetrics(val button: Dp, val zoomButton: Dp, val zoomLevel: Boolean) {
-    val height: Dp get() = RAIL_FIXED + (if (zoomLevel) RAIL_ZOOM_LEVEL else 0.dp) + zoomButton * 2 + button * 3
-}
-
-/** Padding, the four gaps, the time-left line and the top and bottom margin. */
-private val RAIL_FIXED = 16.dp + 8.dp * 4 + 3.dp + 24.dp
-/** Zoom level ("15 / zoom") between + and −. */
-private val RAIL_ZOOM_LEVEL = 38.dp
-private const val RAIL_MIN_BUTTON = 44f
-private const val RAIL_MIN_ZOOM = 40f
-
-/**
- * Rail sizes for [heightDp] of usable height (phones in landscape have ~360 dp or less): the buttons shrink to a
- * glove-sized minimum first, then the zoom level label goes – the rail always ends above the bottom edge.
- */
-internal fun railMetrics(heightDp: Float, compact: Boolean): RailMetrics {
-    val b0 = if (compact) 56f else 68f
-    val z0 = if (compact) 46f else 54f
-    fun fit(label: Boolean): RailMetrics? {
-        val room = heightDp - RAIL_FIXED.value - if (label) RAIL_ZOOM_LEVEL.value else 0f
-        val s = minOf(1f, room / (2 * z0 + 3 * b0))
-        val m = RailMetrics(maxOf(RAIL_MIN_BUTTON, b0 * s).dp, maxOf(RAIL_MIN_ZOOM, z0 * s).dp, label)
-        return m.takeIf { it.height.value <= heightDp + 0.01f }
-    }
-    return fit(true) ?: fit(false) ?: RailMetrics(RAIL_MIN_BUTTON.dp, RAIL_MIN_ZOOM.dp, false)
-}
-
-/**
- * Status line between the top corner cards (otherwise the cards start below it). Beside the rail the nav panel
- * moves left, so landscape needs more width.
- */
-internal fun statusBetweenCards(widthDp: Float, rail: Boolean): Boolean = widthDp >= if (rail) 800f else 720f
+/** Status line between the top corner cards (otherwise the cards start below it). */
+internal fun statusBetweenCards(widthDp: Float): Boolean = widthDp >= 720f
 
 private val DockShape = RoundedCornerShape(32.dp)
 private val ButtonShape = RoundedCornerShape(22.dp)
 private val LabelGrey = Color(0xFFA9BEC6)
 
-/** How far the rail rises when it appears. */
-private val RailRise = 48.dp
-
 /**
- * The map buttons: menu, track-up/north-up, back to the position, zoom with the zoom level. Shown for
- * [visibleMs] after a short tap on the map (every press restarts it); a thin line shows the time left.
+ * The map buttons: menu, track-up/north-up, back to the position, zoom with the zoom level – a bar at the bottom
+ * center of the map in every view, sliding up from the bottom edge. Shown for [visibleMs] after a short tap on the
+ * map (every press restarts it); a thin line shows the time left.
  */
 @Composable
 internal fun Dock(
     dock: DockState, camera: MapCamera, map: IvanMap, settings: Settings,
-    rail: RailMetrics?, compact: Boolean, visibleMs: Long, onMenu: () -> Unit, modifier: Modifier,
+    compact: Boolean, visibleMs: Long, onMenu: () -> Unit, modifier: Modifier,
 ) {
-    // Always from below, like the portrait bar: the rail (landscape, also beside the split guide) only rises a short
-    // way while it fades in – an edge it would slide out of is not where it sits in the split view.
-    val rise = with(LocalDensity.current) { RailRise.roundToPx() }
-    val enter = slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { if (rail != null) rise else it } + fadeIn(tween(200))
-    val exit = slideOutVertically(tween(240)) { if (rail != null) rise else it } + fadeOut(tween(200))
+    val enter = slideInVertically(spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(200))
+    val exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(200))
     AnimatedVisibility(visible = dock.visible, enter = enter, exit = exit, modifier = modifier) {
         val context = LocalContext.current
         // Zoom level and time left, only while the dock is shown (both update a few times per second at most)
@@ -166,7 +120,7 @@ internal fun Dock(
             zoom = { zoom.intValue },
             timeLeft = { left.floatValue },
         )
-        if (rail != null) Rail(buttons, rail, compact) else Bar(buttons, compact)
+        Bar(buttons, compact)
     }
 }
 
@@ -201,7 +155,7 @@ private fun TimeLeft(timeLeft: () -> Float, modifier: Modifier) {
     )
 }
 
-/** Portrait: bar at the bottom edge, labelled buttons, zoom level between − and +. */
+/** Bar at the bottom edge, labelled buttons, zoom level between − and +. */
 @Composable
 internal fun Bar(b: DockButtons, compact: Boolean) {
     val h = dockButtonHeight(compact)
@@ -218,25 +172,6 @@ internal fun Bar(b: DockButtons, compact: Boolean) {
                 }
             }
             TimeLeft(b.timeLeft, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp))
-        }
-    }
-}
-
-/** Landscape: rail on the left edge, vertically centered – zoom on top, center and track-up, the menu at the bottom (closest to the thumb). */
-@Composable
-private fun Rail(b: DockButtons, m: RailMetrics, compact: Boolean) {
-    val h = m.button
-    DockSurface(Modifier.safeDrawingPadding().padding(start = 8.dp, bottom = 12.dp, top = 12.dp).width(dockRailWidth(compact))) {
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.fillMaxWidth().clip(ButtonShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                IconOnly(IvanIcons.Add, "Zoom in", b.zoomIn, Modifier.fillMaxWidth().height(m.zoomButton))
-                if (m.zoomLevel) ZoomLevel(b.zoom, Modifier.fillMaxWidth().height(RAIL_ZOOM_LEVEL))
-                IconOnly(IvanIcons.Remove, "Zoom out", b.zoomOut, Modifier.fillMaxWidth().height(m.zoomButton))
-            }
-            CenterButton(b, Modifier.fillMaxWidth().height(h))
-            TurnButton(b, Modifier.fillMaxWidth().height(h))
-            MenuButton(b.menu, inline = false, Modifier.fillMaxWidth().height(h))
-            TimeLeft(b.timeLeft, Modifier.fillMaxWidth().padding(horizontal = 10.dp))
         }
     }
 }

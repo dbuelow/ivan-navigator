@@ -193,17 +193,10 @@ private fun MapArea(
         val density = LocalDensity.current
         val layoutDir = LocalLayoutDirection.current
         val insets = WindowInsets.safeDrawing
-        // Portrait: bar at the bottom; landscape: rail centered on the left edge (the right hand stays on the throttle), its
-        // buttons sized for the height there is
-        val rail = dockAsRail(maxWidth.value, maxHeight.value)
-        val railSize = if (rail) {
-            val usable = maxHeight - with(density) { (insets.getTop(this) + insets.getBottom(this)).toDp() }
-            railMetrics(usable.value, compact)
-        } else null
-        // Height of the bottom bar while it is visible (other bottom elements move up by this much)
-        val barLift by animateDpAsState(if (dock.visible && !rail) dockBarHeight(compact) else 0.dp, label = "barLift")
-        // The rail on the left edge: the left cards move right beside it
-        val railShift by animateDpAsState(if (dock.visible && rail) dockRailWidth(compact) + 8.dp else 0.dp, label = "railShift")
+        val landscape = maxWidth > maxHeight
+        // The dock is a bar at the bottom center of the map in every view (beside the split guide: of the map part).
+        // Height of the bar while it is visible (other bottom elements move up by this much)
+        val barLift by animateDpAsState(if (dock.visible) dockBarHeight(compact) else 0.dp, label = "barLift")
 
         // Clipped: Mapsforge draws its frame buffer larger than the view – beside the guide that would show
         AndroidView(factory = { map.view }, modifier = Modifier.fillMaxSize().clipToBounds())
@@ -212,28 +205,27 @@ private fun MapArea(
         val cardWidth = if (maxWidth < 400.dp) 156.dp else 180.dp
         // Top center: clock, battery, altitude (status bar is hidden). On narrow screens the corner
         // cards start below it, on wide screens there is room for it between them.
-        val wide = statusBetweenCards(maxWidth.value, rail)
+        val wide = statusBetweenCards(maxWidth.value)
         // Module markers (e.g. a red "● REC") are always shown there – alone if the status line is off
         val statusShown = !guided && (settings.showStatusLine || moduleChips.isNotEmpty())
         if (statusShown) StatusLineHost(
             gps, nav, moduleChips, !settings.showStatusLine,
-            // Beside the rail: centered in the room right of it (the left cards move right too)
-            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 4.dp, start = railShift),
+            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 4.dp),
         )
         val topOffset = if (statusShown && !wide) 40.dp else edge
         // The dock only pushes the bottom cards up where it covers them (narrow screens)
         val dockWidth = minOf(560.dp, maxWidth - 32.dp)
         val sideInset = with(density) { maxOf(insets.getLeft(this, layoutDir), insets.getRight(this, layoutDir)).toDp() }
-        // Only on tall screens: in landscape there is no height to spare, the dock briefly covers a corner instead
-        val dockCoversSides = maxHeight > maxWidth && (maxWidth - dockWidth) / 2 < sideInset + cardWidth + edge
+        // Only where there is height to spare (not a phone in landscape): otherwise the dock briefly covers a corner
+        val dockCoversSides = (!landscape || maxHeight >= 480.dp) && (maxWidth - dockWidth) / 2 < sideInset + cardWidth + edge
         // Banners above the dock (wrong direction, next stage) span the width on narrow screens: the
         // bottom cards move up above them
         var bannerHeight by remember { mutableStateOf(0.dp) }
         val sideLift = if (dockCoversSides) barLift + (if (bannerHeight > 0.dp) bannerHeight + 16.dp else 0.dp) else 0.dp
 
         Column(
-            modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().fillMaxHeight().width(cardWidth + edge + railShift)
-                .padding(start = edge + railShift, top = topOffset, bottom = edge + sideLift),
+            modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().fillMaxHeight().width(cardWidth + edge)
+                .padding(start = edge, top = topOffset, bottom = edge + sideLift),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Top: speed (optional) – GPS problems are always shown; below it the next curve
@@ -263,13 +255,13 @@ private fun MapArea(
             }
         }
 
-        Dock(dock, camera, map, settings, railSize, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(if (rail) Alignment.CenterStart else Alignment.BottomCenter))
+        Dock(dock, camera, map, settings, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(Alignment.BottomCenter))
 
-        // Banners and the replay bar: above the bottom bar, or right of the rail – kept centered on the screen, so they stay
+        // Banners and the replay bar: above the bottom bar – kept centered on the screen, so they stay
         // clear of the scale bar in the bottom right corner
         Column(
             modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
-                .padding(start = 16.dp + railShift, top = 16.dp, end = 16.dp + railShift, bottom = 16.dp + barLift)
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + barLift)
                 .onSizeChanged { bannerHeight = with(density) { it.height.toDp() } },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -285,7 +277,7 @@ private fun MapArea(
                 val control by LocationHub.replayControl.collectAsState()
                 val c = control
                 // With the guide the map half is short: one row also in portrait, so the own arrow stays free
-                if (replaying && c != null) ReplayBar(c, oneRow = rail || guided) { NavService.stopSimulation(context) }
+                if (replaying && c != null) ReplayBar(c, oneRow = landscape || guided) { NavService.stopSimulation(context) }
                 else Button(onClick = { NavService.stopSimulation(context) }) { Text(if (replaying) "Stop replay" else "Stop simulation") }
             }
         }
