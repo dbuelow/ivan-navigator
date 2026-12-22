@@ -2,7 +2,7 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
-## 0.3.7
+## 0.3.7 – 2026-12-22
 
 - **Menu:** swipe sideways between the pages; on a sub-page a swipe to the right goes back.
 - **Turning the map with two fingers:** it now follows the fingers. Before, it turned only about half as far.
@@ -10,6 +10,9 @@ What changed for riders. The full notes are on the [releases page](../../release
 - **Ride log:** switching it off also ends a running replay.
 - **Show compass** (Display): a needle on the map while the compass turns it.
 - **Zoom level** (Display): shown for a moment when you zoom with the keys.
+- **Map displays** all sit at the edges now: the status line moved from the top center to the top left. On small screens
+  and with a large system font nothing is cut off or overlaps any more.
+- **Elevation** also shows on phones in portrait.
 - **World overview:** zooms out to level 2 instead of 1, and your position stays in the middle.
 - **Display:** "Map size" and "Text size" (before: "Label size") now say what they do.
 - **About** redesigned: every project Ivan builds on, with license and links, and a part on safety and liability. The safety

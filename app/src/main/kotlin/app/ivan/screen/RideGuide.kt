@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -87,7 +89,11 @@ internal fun splitLayout(widthDp: Float, heightDp: Float, on: Boolean, following
 internal enum class CellTone { NORMAL, GATE, BARRIER, FORD, EMPTY }
 
 /** One of the four fields of the guide: what (label) and how far (value). */
-internal data class GuideCell(val label: String, val value: String, val tone: CellTone)
+internal data class GuideCell(
+    val label: String, val value: String, val tone: CellTone,
+    /** Used where [label] doesn't fit. */
+    val short: String = label,
+)
 
 /**
  * The four guide fields, always in the same places (found at a glance): next gate/barrier/ford, fuel, waypoint,
@@ -100,15 +106,15 @@ internal fun guideCells(obstacle: Ahead<Obstacle>?, fuel: Ahead<FuelStation>?, w
             ObstacleKind.BARRIER -> GuideCell(o.item.label, distance(o.distanceM), CellTone.BARRIER)
             ObstacleKind.FORD -> GuideCell("Ford", distance(o.distanceM), CellTone.FORD)
         }
-    } ?: GuideCell("Gate · barrier · ford", "–", CellTone.EMPTY),
+    } ?: GuideCell("Gate · barrier · ford", "–", CellTone.EMPTY, short = "Obstacle"),
     fuel?.let { f ->
         GuideCell(if (f.offsetM >= 100) "Fuel (+${km(f.offsetM)})" else "Fuel", km(f.distanceM), CellTone.NORMAL)
     } ?: GuideCell("Fuel", "–", CellTone.EMPTY),
     waypoint?.let { w -> GuideCell(TracksLayer.cleanName(w.waypoint.name).ifEmpty { "Waypoint" }, km(w.distanceM), CellTone.NORMAL) }
         ?: GuideCell("Waypoint", "–", CellTone.EMPTY),
     climb?.takeIf { it.upM >= 10 || it.downM >= 10 }?.let { c ->
-        GuideCell("Climb ahead", "↑${c.upM.roundToInt()} ↓${c.downM.roundToInt()} m", CellTone.NORMAL)
-    } ?: GuideCell("Climb ahead", "–", CellTone.EMPTY),
+        GuideCell("Climb ahead", "↑${c.upM.roundToInt()} ↓${c.downM.roundToInt()} m", CellTone.NORMAL, short = "Climb")
+    } ?: GuideCell("Climb ahead", "–", CellTone.EMPTY, short = "Climb"),
 )
 
 /** Progress line of the guide: distance left, and done with its share ("74 km done · 19 %"). */
@@ -174,7 +180,7 @@ internal fun RideGuide(
         val tall = maxHeight >= if (wide) 340.dp else 480.dp
         val match = nav?.match
         val headerShown = guideHeaderShown(gps, settings, chips)
-        val header = @Composable { GuideHeader(nav, gps, settings, chips) }
+        val header = @Composable { GuideHeader(nav, gps, settings, chips, stacked = wide) }
         val main = @Composable { m: Modifier -> GuideMain(nav, gps, screenUpDeg, big, headings = !low, m) }
         val cellRows = if (nav != null && match != null && showsTrackAhead(match)) {
             guideCells(nav.nextObstacle, nav.nextFuel, nav.nextWaypoint, nav.climb).chunked(2)
@@ -256,36 +262,43 @@ private fun guideHeaderShown(gps: GpsStatus, settings: Settings, chips: List<Sta
 
 /**
  * Speed (option) or the GPS pill (always while there is a problem, and "position found"), status line (option)
- * and module markers – always one row: the status line stays on one line (its text shrinks) and leaves the pill
- * at least [PILL_SHARE] of the row; the pill shrinks its text, then takes its short form.
+ * and module markers – one row, or two when [stacked] (half as wide, room below).
+ * In one row the status line stays on one line (its text shrinks) and leaves the pill at least [PILL_SHARE] of the row; the pill shrinks its text, then takes its short form.
  */
 @Composable
-private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chips: List<StatusChip>) {
+private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chips: List<StatusChip>, stacked: Boolean) {
     val showStatus = settings.showStatusLine || chips.isNotEmpty()
     val speed = settings.showSpeed && gps.gpsOk && !gps.justFound && nav != null
     val pill = !gps.gpsOk || gps.justFound
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val statusMax = if (pill) maxWidth * (1 - PILL_SHARE) else maxWidth
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when {
-                pill -> Box(Modifier.weight(1f)) { GpsPill(gps) }
-                speed -> {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("${(nav.speedMps * 3.6).roundToInt()}", color = Color.White, fontSize = 40.sp, style = MapNumber)
-                        Text(
-                            if (nav.fix.simulated) " km/h · SIM" else " km/h", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp),
-                        )
+    val status = @Composable { m: Modifier ->
+        StatusLine(
+            gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.altitudeM else null,
+            m, chips = chips, chipsOnly = !settings.showStatusLine, oneLine = true,
+        )
+    }
+    val below = stacked && showStatus && (speed || pill)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val statusMax = if (pill) maxWidth * (1 - PILL_SHARE) else maxWidth
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    pill -> Box(Modifier.weight(1f)) { GpsPill(gps) }
+                    speed -> {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("${(nav.speedMps * 3.6).roundToInt()}", color = Color.White, fontSize = 40.sp, style = MapNumber)
+                            Text(
+                                if (nav.fix.simulated) " km/h · SIM" else " km/h", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        }
+                        Spacer(Modifier.weight(1f))
                     }
-                    Spacer(Modifier.weight(1f))
+                    else -> Spacer(Modifier.weight(1f))
                 }
-                else -> Spacer(Modifier.weight(1f))
+                if (showStatus && !below) status(Modifier.widthIn(max = statusMax))
             }
-            if (showStatus) StatusLine(
-                gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.altitudeM else null,
-                Modifier.widthIn(max = statusMax), chips = chips, chipsOnly = !settings.showStatusLine, oneLine = true,
-            )
         }
+        if (below) status(Modifier)
     }
 }
 
@@ -329,7 +342,7 @@ private fun GuideMain(nav: NavState?, gps: GpsStatus, screenUpDeg: () -> Float, 
                 Text(if (!gps.gpsOk) "Waiting for GPS" else "Waiting for the track", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 18.sp)
             }
             match.offTrack -> Row(
-                box.mapCard(Color(0xF0C62828), radius = 20.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                box.mapCard(Color(0xF0C62828), radius = 20.dp).padding(horizontal = 16.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 // Arrow to the track, relative to the screen orientation (track-up = travel direction)
@@ -342,7 +355,7 @@ private fun GuideMain(nav: NavState?, gps: GpsStatus, screenUpDeg: () -> Float, 
             else -> {
                 val next = nav.nextCurve
                 Row(
-                    box.mapCard(radius = 20.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    box.mapCard(radius = 20.dp).padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     if (next != null) {
@@ -379,8 +392,21 @@ private fun GuideFigure(heading: String?, headingColor: Color, value: String, la
             autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 17.sp),
         )
     }
-    if (oneLine) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (oneLine) BoxWithConstraints {
+        val room = constraints.maxWidth - with(LocalDensity.current) { 12.dp.roundToPx() }
+        val measurer = rememberTextMeasurer()
+        val beside = remember(value, label, room, big) {
+            fun width(t: String, style: TextStyle) = measurer.measure(t, style, maxLines = 1, softWrap = false).size.width
+            width(value, MapNumber.copy(fontSize = big)) + width(label, TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold)) <= room
+        }
+        // Narrow as well (phone in landscape): a small number with the label under it
+        if (!beside) Column {
+            Text(value, color = Color.White, style = MapNumber, fontSize = 22.sp, lineHeight = 24.sp, maxLines = 1, softWrap = false)
+            Text(
+                label, color = labelColor, fontWeight = FontWeight.Bold, lineHeight = 16.sp, maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 13.sp),
+            )
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             number(Modifier)
             text(Modifier.weight(1f, fill = false))
         }
@@ -412,7 +438,11 @@ private fun GuideCellView(c: GuideCell, modifier: Modifier) {
         CellTone.NORMAL, CellTone.EMPTY -> muted
     }
     Column(modifier.mapCard().padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Text(c.label, color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BoxWithConstraints {
+            val style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            val label = if (c.short == c.label || fitsOneLine(c.label, style, constraints.maxWidth)) c.label else c.short
+            Text(label, color = labelColor, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         // Long values (climb up and down) shrink instead of being cut
         Text(
             c.value, color = if (c.tone == CellTone.EMPTY) muted else Color.White, style = MapNumber, maxLines = 1, softWrap = false,
@@ -431,11 +461,15 @@ private fun GuideProgress(match: TrackMatch, bar: Boolean) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(left, color = Color.White, fontSize = 22.sp, style = MapNumber, maxLines = 1)
             Text(" left", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, modifier = Modifier.padding(bottom = 2.dp))
-            // Takes the room that is left; shortened rather than pushing "left" out
-            Text(
-                done, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 8.dp, bottom = 2.dp),
-            )
+            // Takes the room that is left; only the share where both don't fit
+            BoxWithConstraints(Modifier.weight(1f).padding(start = 8.dp, bottom = 2.dp)) {
+                val style = TextStyle(fontSize = 13.sp)
+                Text(
+                    if (fitsOneLine(done, style, constraints.maxWidth)) done else done.substringAfter(" · "),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
         if (bar) Box(Modifier.fillMaxWidth().height(5.dp).background(IvanColors.Raised, RoundedCornerShape(3.dp))) {
             Box(Modifier.fillMaxWidth(share).height(5.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp)))

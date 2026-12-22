@@ -65,7 +65,7 @@ class WholeScreenTest : ScreenTest() {
         Modules.init(app)
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)
         writeTinyMap(File(File(app.getExternalFilesDir(null), "maps"), "Tiny.map"), 45.9, 13.9, 46.2, 14.2)
-        File(app.filesDir, "gpx").apply { mkdirs() }.let { File(it, "Day 1.gpx").writeText(gpxXml("Day 1", day1).replace("<trk>", """<wpt lat="46.02" lon="14.0"><name>CAMP_A</name></wpt><trk>""")) }
+        File(app.filesDir, "gpx").apply { mkdirs() }.let { File(it, "Day 1.gpx").writeText(gpxXml("Day 1", day1).replace("\"/>", "\"><ele>400</ele></trkpt>").replace("<trk>", """<wpt lat="46.02" lon="14.0"><name>CAMP_A</name></wpt><trk>""")) }
     }
 
     @After fun tearDown() {
@@ -75,6 +75,8 @@ class WholeScreenTest : ScreenTest() {
     }
 
     private fun has(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun bounds(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().first().boundsInRoot
 
     private fun waitFor(text: String) = try {
         compose.waitUntil(8_000) { has(text) }
@@ -130,6 +132,13 @@ class WholeScreenTest : ScreenTest() {
         ride(m + 12, 2300)
         assertTrue(has("medium right"))
         assertTrue(has("400 m"), "altitude in the status line")
+        // Everything at the edges: nothing over the way ahead in the middle
+        waitFor("km/h")
+        val status = bounds("400 m"); val left = bounds("left"); val speed = bounds("km/h")
+        assertTrue(status.left < root.width * 0.1f, "status line top left: $status of ${root.width}")
+        assertTrue(speed.top >= status.bottom, "speed below the status line: $speed, $status")
+        assertTrue(left.right > root.width * 0.9f, "distance left at the right edge: $left")
+        waitFor("next ") // elevation profile, also on a phone in portrait
         // Back again: against the direction followed
         ride(2290, 1500, north = false)
         assertTrue(has("Wrong direction"))
@@ -180,6 +189,7 @@ class WholeScreenTest : ScreenTest() {
         compose.mainClock.advanceTimeBy(300)
         compose.onNodeWithText("Zoom").assertExists()
         compose.onNodeWithText("${before - 1}").assertExists()
+        assertTrue(bounds("Zoom").left > root.width * 0.7f, "at the right edge")
         compose.mainClock.advanceTimeBy(ZOOM_BADGE_MS)
         compose.onNodeWithText("Zoom").assertDoesNotExist()
     }

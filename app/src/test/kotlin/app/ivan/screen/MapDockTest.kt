@@ -26,11 +26,11 @@ class MapDockTest {
     }
 
     @Test
-    fun `the status line sits between the top cards only where there is room`() {
-        assertTrue(statusBetweenCards(960f)) // X72 landscape
-        assertTrue(statusBetweenCards(806f)) // phone landscape
-        assertTrue(statusBetweenCards(780f)) // tablet portrait
-        assertFalse(statusBetweenCards(576f)) // X72 split: the map part
-        assertFalse(statusBetweenCards(400f)) // phone portrait: cards below it
+    fun `the status line sits beside the right card only where there is room`() {
+        assertTrue(statusBesideCards(960f)) // X72 landscape
+        assertTrue(statusBesideCards(806f)) // phone landscape
+        assertTrue(statusBesideCards(780f)) // tablet portrait
+        assertTrue(statusBesideCards(540f)) // X72 portrait
+        assertFalse(statusBesideCards(400f)) // phone portrait: cards below it
     }
 }

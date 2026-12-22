@@ -42,7 +42,7 @@ class RideGuideTest {
         assertEquals(GuideCell("Gate", "1.2 km", CellTone.GATE), full[0])
         assertEquals(GuideCell("Fuel (+0.4 km)", "23 km", CellTone.NORMAL), full[1])
         assertEquals(GuideCell("CAMPING Mirjam", "14 km", CellTone.NORMAL), full[2])
-        assertEquals(GuideCell("Climb ahead", "↑820 ↓640 m", CellTone.NORMAL), full[3])
+        assertEquals(GuideCell("Climb ahead", "↑820 ↓640 m", CellTone.NORMAL, short = "Climb"), full[3])
     }
 
     @Test
@@ -54,7 +54,7 @@ class RideGuideTest {
         assertEquals(GuideCell("Barrier", "240 m", CellTone.BARRIER), c[0])
         assertEquals("Fuel", c[1].label, "a detour under 100 m is not worth a note")
         assertEquals("Waypoint", c[2].label)
-        assertEquals(GuideCell("Climb ahead", "–", CellTone.EMPTY), c[3], "less than 10 m up and down is flat")
+        assertEquals(GuideCell("Climb ahead", "–", CellTone.EMPTY, short = "Climb"), c[3], "less than 10 m up and down is flat")
         assertEquals(GuideCell("Ford", "50 m", CellTone.FORD), guideCells(ahead(ObstacleKind.FORD, "ford", 50.0), null, null, null)[0])
     }
 

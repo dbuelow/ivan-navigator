@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -164,7 +165,7 @@ private val GUIDE_LINE = 2.dp
 /**
  * Everything on top of the map. Cards sit close to the screen edges, all with one width: speed, curve,
  * elevation on the left (top group / bottom group in one column, so they never overlap),
- * navigation data on the right, status line top center, dock and banners at the bottom. The map's
+ * navigation data on the right, status line top left above the cards, compass needle and zoom level on the right, dock and banners at the bottom. The map's
  * scale bar is in the bottom right corner. [guided]: the guide beside the map shows speed, status line, curve,
  * elevation and the navigation data – the map keeps only the dock, banners and the replay bar.
  */
@@ -186,6 +187,7 @@ private fun MapArea(
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         // Small screens: slightly smaller buttons so all of them fit
         val compact = maxHeight < 520.dp || maxWidth < 440.dp
+        val highEnough = maxHeight >= 520.dp
         val density = LocalDensity.current
         val layoutDir = LocalLayoutDirection.current
         val insets = WindowInsets.safeDrawing
@@ -199,16 +201,21 @@ private fun MapArea(
 
         val edge = 8.dp
         val cardWidth = if (maxWidth < 400.dp) 156.dp else 180.dp
-        // Top center: clock, battery, altitude (status bar is hidden). On narrow screens the corner
-        // cards start below it, on wide screens there is room for it between them.
-        val wide = statusBetweenCards(maxWidth.value)
+        // Top left: clock, battery, altitude (status bar is hidden) – not in the center, where the track ahead lies.
+        // The cards on the left start below it; those on the right only where there is no room beside them.
+        val wide = statusBesideCards(maxWidth.value)
         // Module markers (e.g. a red "● REC") are always shown there – alone if the status line is off
         val statusShown = !guided && (settings.showStatusLine || moduleChips.isNotEmpty())
+        // Its height as measured: it grows with the font size of the device
+        var statusHeight by remember { mutableStateOf(28.dp) }
         if (statusShown) StatusLineHost(
             gps, nav, moduleChips, !settings.showStatusLine,
-            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 4.dp),
+            Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(start = edge, top = edge, end = edge)
+                .widthIn(max = if (wide) maxWidth - cardWidth - edge * 3 else maxWidth)
+                .onSizeChanged { statusHeight = with(density) { it.height.toDp() } },
         )
-        val topOffset = if (statusShown && !wide) 40.dp else edge
+        val topLeft = if (statusShown) edge + statusHeight + edge else edge
+        val topRight = if (wide) edge else topLeft
         // The dock only pushes the bottom cards up where it covers them (narrow screens)
         val dockWidth = minOf(560.dp, maxWidth - 32.dp)
         val sideInset = with(density) { maxOf(insets.getLeft(this, layoutDir), insets.getRight(this, layoutDir)).toDp() }
@@ -221,7 +228,7 @@ private fun MapArea(
 
         Column(
             modifier = Modifier.align(Alignment.TopStart).safeDrawingPadding().fillMaxHeight().width(cardWidth + edge)
-                .padding(start = edge, top = topOffset, bottom = edge + sideLift),
+                .padding(start = edge, top = topLeft, bottom = edge + sideLift),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Top: speed (optional) – GPS problems are always shown; below it the next curve
@@ -230,26 +237,29 @@ private fun MapArea(
 
             Spacer(Modifier.weight(1f))
 
-            // Bottom: elevation profile
+            // Bottom: elevation profile, wherever the map is high enough (not on a phone in landscape)
             val prof = tracks.trackData?.elevation
             val match = nav?.match
-            if (!guided && settings.elevationCard && prof != null && match != null && !compact) {
+            if (!guided && settings.elevationCard && prof != null && match != null && highEnough) {
                 ElevationCard(prof, match.alongM, tracks.activeReversed, Modifier.fillMaxWidth())
             }
         }
 
-        // Top right: navigation data, below it (or alone in the corner) the compass needle
+        val low = landscape && maxHeight < 480.dp
+        // Right edge, from the top: navigation data, compass needle, zoom level – the middle of the map stays free
         Column(
-            Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge, top = topOffset),
+            Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge, top = topRight),
             horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             nav?.let { s ->
                 if (!guided && tracks.activeKey != null && s.match != null) NavPanel(s, { -camera.rotation.floatValue }, Modifier, minWidth = cardWidth)
             }
-            if (settings.showCompass && camera.compassTurns) CompassNeedle { camera.rotation.floatValue }
+            val needle = @Composable { if (settings.showCompass && camera.compassTurns) CompassNeedle { camera.rotation.floatValue } }
+            val zoom = @Composable { if (settings.showZoomLevel) camera.keyZoom?.let { ZoomBadge(it, Modifier) { camera.keyZoom = null } } }
+            // Low maps: side by side, so the zoom level stays clear of the scale bar in the corner below
+            if (low) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { zoom(); needle() }
+            else { needle(); zoom() }
         }
-
-        if (settings.showZoomLevel) camera.keyZoom?.let { ZoomBadge(it, Modifier.align(Alignment.Center)) { camera.keyZoom = null } }
 
         Dock(dock, camera, map, settings, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(Alignment.BottomCenter))
 
@@ -285,7 +295,7 @@ private fun MapArea(
 private fun StatusLineHost(gps: GpsStatus, nav: NavState?, chips: List<StatusChip>, chipsOnly: Boolean, modifier: Modifier) {
     StatusLine(
         gps.nowMs, gps.battery.first, gps.battery.second, if (gps.gpsOk) nav?.altitudeM else null,
-        modifier, chips = chips, chipsOnly = chipsOnly,
+        modifier, chips = chips, chipsOnly = chipsOnly, oneLine = true,
     )
 }
 
@@ -308,7 +318,7 @@ internal fun CompassNeedle(rotation: () -> Float) {
 
 private val NORTH_RED = Color(0xFFFF5252)
 
-/** The zoom level in the middle of the map for [ZOOM_BADGE_MS] after the last key press. */
+/** The zoom level for [ZOOM_BADGE_MS] after the last key press. */
 @Composable
 internal fun ZoomBadge(zoom: KeyZoom, modifier: Modifier, onDone: () -> Unit) {
     LaunchedEffect(zoom) { delay(ZOOM_BADGE_MS); onDone() }
@@ -361,7 +371,8 @@ internal fun SpeedCard(nav: NavState?, gps: GpsStatus) {
             val surface = nav.surface?.takeIf { it != SurfaceClass.UNKNOWN }?.name?.lowercase()
             Text(
                 listOfNotNull("km/h", if (nav.fix.simulated) "SIM" else null, surface).joinToString(" · "),
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp, maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp),
             )
         } else {
             Text("GPS", color = IvanColors.Night, fontSize = 32.sp, style = MapNumber)

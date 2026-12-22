@@ -2,10 +2,13 @@ package app.ivan.screen
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.ivan.core.gpx.Track
 import app.ivan.core.gpx.TrackPoint
@@ -17,7 +20,9 @@ import app.ivan.gpx.GpxRepository
 import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.settings.Settings
 import app.ivan.testing.ScreenTest
+import app.ivan.ui.distance
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 
@@ -125,6 +130,23 @@ class GpsCardsScreenTest : ScreenTest() {
         val settings = Settings(app).apply { showStatusLine = true }
         compose.setContent { IvanDarkTheme { RideGuide(null, gps, settings, tracks, emptyList(), { 0f }, Modifier.size(230.dp, 540.dp)) } }
         compose.onNodeWithText("GPS 2 of 4").assertIsDisplayed()
+    }
+
+    @Test
+    fun `guide - narrow with a large font the short words are shown, the label of the curve is not cut`() {
+        val nav = riding().let { n -> n.copy(match = n.match!!.copy(offTrack = true)) }
+        gps.gpsOk = true
+        val tracks = TrackController(GpxRepository(app))
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f)) {
+                IvanDarkTheme { RideGuide(nav, gps, Settings(app), tracks, emptyList(), { 0f }, Modifier.size(256.dp, 340.dp)) }
+            }
+        }
+        compose.onNodeWithText("Obstacle").assertIsDisplayed()
+        compose.onNodeWithText("Climb").assertIsDisplayed()
+        val number = compose.onNodeWithText(distance(nav.match!!.distanceToTrackM)).fetchSemanticsNode().boundsInRoot
+        val label = compose.onNodeWithText("to the track").fetchSemanticsNode().boundsInRoot
+        assertTrue("under the number: $label, $number", label.top >= number.top + number.height / 2)
     }
 
     @Test

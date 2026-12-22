@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,7 +91,11 @@ fun NavPanel(nav: NavState, screenUpDeg: () -> Float, modifier: Modifier = Modif
             else NamedRow("⛽ ${f.item.name ?: "Fuel"}", km(f.distanceM), fg)
         }
         nav.climb?.takeIf { it.upM >= 10 || it.downM >= 10 }?.let { c ->
-            Row1("↑ ${c.upM.roundToInt()} m  ↓ ${c.downM.roundToInt()} m", fg)
+            // Shrinks instead of being cut (large font, four-digit climbs)
+            Text(
+                "↑ ${c.upM.roundToInt()} m  ↓ ${c.downM.roundToInt()} m", color = fg, fontSize = 13.sp, maxLines = 1, softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp), modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

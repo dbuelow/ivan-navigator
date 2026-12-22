@@ -120,8 +120,8 @@ All switches are off at first.
 | **Compass when standing** | Track up also while stopped, with the device's compass. Metal and magnets nearby, such as a tank bag, disturb it |
 | **Show compass** | A needle on the map (red = north) while the compass turns it |
 | **Speed** | Large, top left |
-| **Status line** | Clock, battery, altitude |
-| **Elevation** | Profile of the way ahead |
+| **Status line** | Clock, battery, altitude, top left. On narrow screens altitude, then battery, are left out |
+| **Elevation** | Profile of the way ahead. Left out where there is no room, such as on a phone in landscape |
 | **Zoom level** | Shows the level for a moment when you zoom with the keys |
 | **Track by surface** | Colors the track: paved, gravel, unpaved, trail |
 | **Map size** | Everything on the map: roads, symbols, names and tracks. Larger is easier to read but shows less area |
