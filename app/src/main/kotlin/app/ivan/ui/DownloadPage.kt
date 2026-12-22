@@ -52,7 +52,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * Catalog folders loaded from the server – kept while the map screen lives. Loads run in [scope] (the map
@@ -184,8 +183,6 @@ internal const val OVERVIEW_CREDITS =
     "Overview: OpenAndroMaps world map by Michael Bechtold, CC BY-SA (openandromaps.org/en/downloads/general-maps) · " +
         "map data © OpenStreetMap contributors (ODbL) · based on OpenAndroMaps (CC BY-NC-ND 4.0) and Elevate (CC BY-NC-SA 4.0) · " +
         "low zooms: Natural Earth, OpenTopoMap (CC BY-SA), openstreetmap.de (CC BY-SA), GIScience Heidelberg, GEBCO."
-
-internal fun mb(bytes: Long) = if (bytes >= 1_000_000_000) String.format(Locale.US, "%.1f GB", bytes / 1e9) else "${bytes / 1_000_000} MB"
 
 /**
  * Download page: the world overview first, then OpenAndroMaps regions by continent; search, progress, updates on

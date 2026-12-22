@@ -119,4 +119,3 @@ internal fun DirectionArrow(degrees: () -> Float, color: Color, modifier: Modifi
     }
 }
 
-fun distance(m: Double): String = if (m < 1000) "${(m / 10).roundToInt() * 10} m" else km(m)

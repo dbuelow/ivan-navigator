@@ -1,5 +1,6 @@
 package app.ivan.core.ridelog
 
+import app.ivan.core.gpx.escapeXml
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.NavState
 import java.io.File
@@ -71,8 +72,8 @@ object RideLogFormat {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         append("<gpx version=\"1.1\" creator=\"Ivan ride log\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
         // File name in the track list when a replay adds it
-        append("<metadata><name>").append(escape(track.name)).append("</name></metadata>\n")
-        append("<trk><name>").append(escape(track.name)).append("</name><trkseg>\n")
+        append("<metadata><name>").append(escapeXml(track.name)).append("</name></metadata>\n")
+        append("<trk><name>").append(escapeXml(track.name)).append("</name><trkseg>\n")
         for (p in track.points) {
             append("<trkpt lat=\"").append(p.lat).append("\" lon=\"").append(p.lon).append('"')
             if (p.ele != null) append("><ele>").append(p.ele).append("</ele></trkpt>\n") else append("/>\n")
@@ -89,8 +90,6 @@ object RideLogFormat {
         val last = RandomAccessFile(file, "r").use { it.seek(it.length() - 1); it.read() }
         if (last != '\n'.code) file.appendText("\n")
     }
-
-    private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }
 
 /** One flat JSON object, built field by field (numbers, booleans, simple strings). Null values are left out. */

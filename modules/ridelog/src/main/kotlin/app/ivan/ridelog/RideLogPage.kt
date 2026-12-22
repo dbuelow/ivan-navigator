@@ -1,5 +1,6 @@
 package app.ivan.ridelog
 
+import app.ivan.module.PositionFiles
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -199,6 +200,4 @@ internal fun size(bytes: Long): String = when {
 
 /** Where the logs are and who can reach them (internal on Android 10, see [RideLog.dir]). */
 internal fun storageHint(internal: Boolean, packageName: String): String =
-    (if (internal) "Kept in Ivan's internal storage – not reachable over USB or by other apps; save or share a ride to get it. "
-    else "Folder: Android/data/$packageName/files/ridelog – reachable over USB, not by other apps. ") +
-        "The files contain your positions: share them only with whom you trust."
+    PositionFiles.hint(internal, packageName, "ridelog", "a ride") + " The files contain your positions: share them only with whom you trust."

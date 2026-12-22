@@ -1,5 +1,6 @@
 package app.ivan.module
 
+import app.ivan.core.Mercator
 import app.ivan.ui.km
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,8 +8,8 @@ import kotlin.test.assertEquals
 class MapFrameTest {
     @Test
     fun `mercator coordinates and screen pixels`() {
-        assertEquals(0.5, MapFrame.mercatorX(0.0)); assertEquals(0.5, MapFrame.mercatorY(0.0), 1e-12)
-        assertEquals(0.0, MapFrame.mercatorX(-180.0)); assertEquals(0.0, MapFrame.mercatorY(90.0), 1e-3)
+        assertEquals(0.5, Mercator.x(0.0)); assertEquals(0.5, Mercator.y(0.0), 1e-12)
+        assertEquals(0.0, Mercator.x(-180.0)); assertEquals(0.0, Mercator.y(90.0), 1e-3)
     }
 
     @Test

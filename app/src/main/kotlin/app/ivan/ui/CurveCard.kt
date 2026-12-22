@@ -46,12 +46,6 @@ fun CurveCard(next: CurveAhead, modifier: Modifier = Modifier) {
     }
 }
 
-internal fun curveDistance(m: Double) = when {
-    m < 20 -> "now"
-    m < 1000 -> "${(m / 10).roundToInt() * 10} m"
-    else -> String.format(java.util.Locale.US, "%.1f km", m / 1000)
-}
-
 /** Severity, side and angle of a curve, e.g. "hard left 140°". */
 internal fun curveText(c: Curve): String = "${c.severity.name.lowercase()} ${if (c.isLeft) "left" else "right"} ${abs(c.angleDeg).roundToInt()}°"
 

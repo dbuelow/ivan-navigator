@@ -1,5 +1,6 @@
 package app.ivan.data
 
+import app.ivan.core.approxMeters
 import android.util.Log
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.ElevationProfile
@@ -15,7 +16,6 @@ import org.mapsforge.map.layer.hills.DemFolder
 import org.mapsforge.map.datastore.MapDataStore
 import org.mapsforge.map.reader.MapFile
 import org.mapsforge.map.elevation.ElevationAPI
-import kotlin.math.cos
 import kotlin.math.floor
 
 /**
@@ -156,17 +156,16 @@ object TrackDataLoader {
     /** Zoom-14 tiles covering a corridor of about ±1 tile around the track. */
     internal fun tilesAlong(track: Track): List<Tile> {
         val idx = simplifyIndices(track.points, 200.0)
-        val mapSize = MercatorProjection.getMapSize(TILE_ZOOM, TILE_SIZE)
         val set = LinkedHashSet<Long>()
         fun add(lat: Double, lon: Double) {
-            val tx = floor(MercatorProjection.longitudeToPixelX(lon, mapSize) / TILE_SIZE).toLong()
-            val ty = floor(MercatorProjection.latitudeToPixelY(lat, mapSize) / TILE_SIZE).toLong()
+            val key = tileKey(lat, lon)
+            val tx = key ushr 32; val ty = key and 0xffffffffL
             for (dx in -1L..1L) for (dy in -1L..1L) set += ((tx + dx) shl 32) or ((ty + dy) and 0xffffffffL)
         }
         // also intermediate points every ~1 km so long simplified segments are covered
         for (j in 0 until idx.size - 1) {
             val a = track.points[idx[j]]; val b = track.points[idx[j + 1]]
-            val km = kotlin.math.hypot((b.lat - a.lat) * 111.32, (b.lon - a.lon) * 111.32 * cos(Math.toRadians(a.lat)))
+            val km = approxMeters(a.lat, a.lon, b.lat, b.lon) / 1000
             val steps = km.toInt().coerceAtLeast(1)
             for (s in 0 until steps) add(a.lat + (b.lat - a.lat) * s / steps, a.lon + (b.lon - a.lon) * s / steps)
         }

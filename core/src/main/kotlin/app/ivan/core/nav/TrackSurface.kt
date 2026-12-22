@@ -1,5 +1,7 @@
 package app.ivan.core.nav
 
+import app.ivan.core.approxMeters
+import app.ivan.core.METERS_PER_DEGREE
 import app.ivan.core.angleDiff
 import app.ivan.core.gpx.Track
 import kotlin.math.abs
@@ -128,12 +130,9 @@ class TrackSurface(track: Track, ways: List<MapWay>, nodes: List<MapNode>) {
 
         private fun dedupe(obs: List<Obstacle>): List<Obstacle> {
             val out = mutableListOf<Obstacle>()
-            for (o in obs) if (out.none { it.kind == o.kind && approxM(it.lat, it.lon, o.lat, o.lon) < 25 }) out += o
+            for (o in obs) if (out.none { it.kind == o.kind && approxMeters(it.lat, it.lon, o.lat, o.lon) < 25 }) out += o
             return out
         }
-
-        private fun approxM(la1: Double, lo1: Double, la2: Double, lo2: Double): Double =
-            hypot((la2 - la1) * 111_320.0, (lo2 - lo1) * 111_320.0 * cos(Math.toRadians(la1)))
 
         private fun localBearing(la1: Double, lo1: Double, la2: Double, lo2: Double): Double =
             (Math.toDegrees(atan2((lo2 - lo1) * cos(Math.toRadians(la1)), la2 - la1)) + 360) % 360
@@ -151,7 +150,7 @@ class TrackSurface(track: Track, ways: List<MapWay>, nodes: List<MapNode>) {
                 for (i in 0 until w.lats.size - 1) {
                     val v = (wi.toLong() shl 32) or i.toLong()
                     forEachCellOnLine(w.lons[i] / cell, w.lats[i] / cell, w.lons[i + 1] / cell, w.lats[i + 1] / cell) { gx, gy ->
-                        val list = grid.getOrPut(key(gx, gy)) { ArrayList(2) }
+                        val list = grid.getOrPut(cellKey(gx, gy)) { ArrayList(2) }
                         if (list.lastOrNull() != v) list += v
                     }
                 }
@@ -160,11 +159,11 @@ class TrackSurface(track: Track, ways: List<MapWay>, nodes: List<MapNode>) {
 
         /** Nearest way within [maxM] whose direction differs by ≤ 35° (either way round) from [bearing]. */
         fun nearestParallel(lat: Double, lon: Double, bearing: Double, maxM: Double): MapWay? {
-            val kx = 111_320.0 * cos(Math.toRadians(lat)); val ky = 111_320.0
+            val kx = METERS_PER_DEGREE * cos(Math.toRadians(lat)); val ky = METERS_PER_DEGREE
             val gy = floor(lat / cell).toLong(); val gx = floor(lon / cell).toLong()
             var best: MapWay? = null; var bestD = maxM
             for (x in gx - 1..gx + 1) for (y in gy - 1..gy + 1) {
-                val list = grid[key(x, y)] ?: continue
+                val list = grid[cellKey(x, y)] ?: continue
                 for (v in list) {
                     val w = ways[(v ushr 32).toInt()]; val i = (v and 0xffffffffL).toInt()
                     val ax = (w.lons[i] - lon) * kx; val ay = (w.lats[i] - lat) * ky
@@ -181,7 +180,5 @@ class TrackSurface(track: Track, ways: List<MapWay>, nodes: List<MapNode>) {
             }
             return best
         }
-
-        private fun key(gx: Long, gy: Long) = (gx shl 32) xor (gy and 0xffffffffL)
     }
 }

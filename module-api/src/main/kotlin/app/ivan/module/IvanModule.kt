@@ -157,7 +157,7 @@ fun interface MapOverlay {
 }
 
 /**
- * Where the map is drawn: positions are normalized Web-Mercator coordinates (0..1, see [mercatorX]);
+ * Where the map is drawn: positions are normalized Web-Mercator coordinates (0..1, see [app.ivan.core.Mercator]);
  * screen pixel = coordinate × [worldSize] − origin. Reused between frames – don't keep it.
  */
 class MapFrame(
@@ -186,14 +186,6 @@ class MapFrame(
     fun set(zoom: Int, worldSize: Double, originX: Double, originY: Double, width: Float, height: Float) {
         this.zoom = zoom; this.worldSize = worldSize; this.originX = originX; this.originY = originY
         this.width = width; this.height = height
-    }
-
-    companion object {
-        fun mercatorX(lon: Double) = (lon + 180.0) / 360.0
-        fun mercatorY(lat: Double): Double {
-            val r = Math.toRadians(lat.coerceIn(-85.0511, 85.0511))
-            return 0.5 - kotlin.math.ln(kotlin.math.tan(Math.PI / 4 + r / 2)) / (2 * Math.PI)
-        }
     }
 }
 

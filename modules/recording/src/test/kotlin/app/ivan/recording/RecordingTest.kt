@@ -1,5 +1,6 @@
 package app.ivan.recording
 
+import app.ivan.core.Mercator
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
@@ -7,7 +8,6 @@ import app.ivan.core.GeoPoint
 import app.ivan.core.gpx.GpxParser
 import app.ivan.core.gpx.GpxRecording
 import app.ivan.core.nav.GpsFix
-import app.ivan.module.MapFrame
 import app.ivan.module.PositionFiles
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
@@ -213,8 +213,8 @@ class RecordingTest {
         assertEquals(File(tmp, "external/recordings"), TrackRecorder.dir(ctx))
         PositionFiles.sdkInt = 29
         assertEquals(File(tmp, "files/recordings"), TrackRecorder.dir(ctx))
-        assertTrue(storageHint(internal = true, "app.ivan").startsWith("Kept in Ivan's internal storage"))
-        assertEquals("Folder: Android/data/app.ivan/files/recordings – reachable over USB, not by other apps.", storageHint(internal = false, "app.ivan"))
+        assertTrue(PositionFiles.hint(internal = true, "app.ivan", "recordings", "a recording").startsWith("Kept in Ivan's internal storage"))
+        assertEquals("Folder: Android/data/app.ivan/files/recordings – reachable over USB, not by other apps.", PositionFiles.hint(internal = false, "app.ivan", "recordings", "a recording"))
     }
 
     private fun unfinished(f: File) = f.apply {
@@ -298,7 +298,7 @@ class RecordingTest {
         p.add(46.1, 14.0, false)
         var last: Pair<Double, Double>? = null
         p.visit(5, 0.0, 0.0, 1.0, 1.0, { x, y -> last = x to y }, { x, y -> last = x to y })
-        assertEquals(MapFrame.mercatorX(14.0) to MapFrame.mercatorY(46.1), last)
+        assertEquals(Mercator.x(14.0) to Mercator.y(46.1), last)
         p.reset(emptyList())
         assertEquals(0 to 0, visit(10))
     }
@@ -313,7 +313,7 @@ class RecordingTest {
         assertTrue(lines >= 2999 - 3000 / RecordedPath.CHUNK, "zoom 17: $lines lines")
         var last: Pair<Double, Double>? = null
         p.visit(17, 0.0, 0.0, 1.0, 1.0, { x, y -> last = x to y }, { x, y -> last = x to y })
-        assertEquals(MapFrame.mercatorX(14.0) to MapFrame.mercatorY(46.0 + 2999 * 0.0001), last)
+        assertEquals(Mercator.x(14.0) to Mercator.y(46.0 + 2999 * 0.0001), last)
     }
 
     @Test
@@ -321,16 +321,16 @@ class RecordingTest {
         val p = RecordedPath()
         p.reset(listOf(List(1000) { GeoPoint(46.0 + it * 0.0001, 14.0) })) // 110 km northwards
         // Only the first ~10 km on screen
-        val minX = MapFrame.mercatorX(13.99); val maxX = MapFrame.mercatorX(14.01)
-        val minY = MapFrame.mercatorY(46.01); val maxY = MapFrame.mercatorY(45.999)
+        val minX = Mercator.x(13.99); val maxX = Mercator.x(14.01)
+        val minY = Mercator.y(46.01); val maxY = Mercator.y(45.999)
         var maxLat = 0.0
         p.visit(17, minX, minY, maxX, maxY, { _, y -> maxLat = maxOf(maxLat, lat(y)) }, { _, y -> maxLat = maxOf(maxLat, lat(y)) })
         assertTrue(maxLat < 46.02, "nothing drawn far outside the view: reached $maxLat")
         // The end of the ride on screen: its newest point is still connected
-        val near = MapFrame.mercatorY(46.0999)
+        val near = Mercator.y(46.0999)
         var last: Double? = null
         p.visit(17, minX, near - 0.001, maxX, near + 0.001, { _, y -> last = y }, { _, y -> last = y })
-        assertEquals(MapFrame.mercatorY(46.0 + 999 * 0.0001), last)
+        assertEquals(Mercator.y(46.0 + 999 * 0.0001), last)
     }
 
     private fun lat(mercY: Double) = Math.toDegrees(kotlin.math.atan(kotlin.math.sinh(Math.PI * (1 - 2 * mercY))))

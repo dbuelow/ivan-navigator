@@ -352,10 +352,6 @@ private fun HeroCard(
 internal fun continuingText(names: List<String>): String =
     if (names.isEmpty()) "No shown track continues at its end" else "At the end, continues on ${names.joinToString(", ")}"
 
-/** "85 m", "1.2 km". */
-internal fun distanceText(m: Double): String =
-    if (m < 1000) "${(m / 5).roundToInt() * 5} m" else String.format(Locale.US, "%.1f km", m / 1000)
-
 /** Label in a pill with a glowing dot ("ON TRACK"). */
 @Composable
 private fun Pill(text: String, color: Color = MaterialTheme.colorScheme.primary) {
@@ -634,6 +630,3 @@ private fun ModuleChip(m: IvanModule) {
         )
     }
 }
-
-/** Kilometers as a large number: one decimal below 10 km. */
-internal fun kmNumber(m: Double): String = String.format(Locale.US, if (m < 10_000) "%.1f" else "%.0f", m / 1000)

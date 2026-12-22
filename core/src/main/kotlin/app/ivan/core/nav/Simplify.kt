@@ -1,5 +1,6 @@
 package app.ivan.core.nav
 
+import app.ivan.core.METERS_PER_DEGREE
 import app.ivan.core.gpx.TrackPoint
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -13,9 +14,9 @@ fun simplifyIndices(points: List<TrackPoint>, toleranceM: Double): IntArray {
     val n = points.size
     if (n <= 2 || toleranceM <= 0.0) return IntArray(n) { it }
     val lat0 = points[n / 2].lat
-    val kx = 111_320.0 * cos(Math.toRadians(lat0))
+    val kx = METERS_PER_DEGREE * cos(Math.toRadians(lat0))
     val xs = DoubleArray(n) { points[it].lon * kx }
-    val ys = DoubleArray(n) { points[it].lat * 111_320.0 }
+    val ys = DoubleArray(n) { points[it].lat * METERS_PER_DEGREE }
     val keep = BooleanArray(n)
     keep[0] = true; keep[n - 1] = true
     val stack = ArrayDeque<IntArray>()

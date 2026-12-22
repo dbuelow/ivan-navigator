@@ -1,5 +1,6 @@
 package app.ivan.core.nav
 
+import app.ivan.core.METERS_PER_DEGREE
 import app.ivan.core.angleDiff
 import app.ivan.core.gpx.Track
 import app.ivan.core.normalizeDegrees
@@ -87,6 +88,10 @@ class TrackMatcher(
         recentDistances.clear()
     }
 
+    /** How often the global search ran (tests). */
+    internal var globalSearches = 0
+        private set
+
     /**
      * @param headingDeg smoothed heading or null (standing/unknown)
      * @param speedMps current speed (for the expected progress), null = unknown
@@ -94,10 +99,6 @@ class TrackMatcher(
      * @param accuracyM horizontal GPS accuracy (68 %), null = unknown
      * @param decide this fix counts for the off-track state (about one per second, see [NavigationEngine])
      */
-    /** How often the global search ran (tests). */
-    internal var globalSearches = 0
-        private set
-
     fun update(
         lat: Double, lon: Double, headingDeg: Double?, speedMps: Double?,
         dtSeconds: Double = 1.0, accuracyM: Double? = null, decide: Boolean = true,
@@ -165,23 +166,23 @@ class TrackMatcher(
 
     private fun nearestWithin(lat: Double, lon: Double, maxM: Double): Candidate? {
         val box = track.boundingBox
-        val padLat = maxM / M_PER_DEG
-        val padLon = maxM / (M_PER_DEG * cos(Math.toRadians(lat)).coerceAtLeast(0.01))
+        val padLat = maxM / METERS_PER_DEGREE
+        val padLon = maxM / (METERS_PER_DEGREE * cos(Math.toRadians(lat)).coerceAtLeast(0.01))
         if (lat < box.minLat - padLat || lat > box.maxLat + padLat || lon < box.minLon - padLon || lon > box.maxLon + padLon) return null
         val cy = floor(lat / cellDeg).toLong(); val cx = floor(lon / cellDeg).toLong()
-        val ry = (maxM / (cellDeg * M_PER_DEG)).toLong() + 1
-        val rx = (maxM / (cellDeg * M_PER_DEG * cos(Math.toRadians(lat)).coerceAtLeast(0.01))).toLong() + 1
+        val ry = (maxM / (cellDeg * METERS_PER_DEGREE)).toLong() + 1
+        val rx = (maxM / (cellDeg * METERS_PER_DEGREE * cos(Math.toRadians(lat)).coerceAtLeast(0.01))).toLong() + 1
         val segs = HashSet<Int>()
-        for (gx in cx - rx..cx + rx) for (gy in cy - ry..cy + ry) grid[key(gx, gy)]?.forEach { segs += it }
+        for (gx in cx - rx..cx + rx) for (gy in cy - ry..cy + ry) grid[cellKey(gx, gy)]?.forEach { segs += it }
         return bestCandidate(segs, Frame(lat, lon), null, null, maxDist = maxM)
     }
 
     /** Local planar frame (meters) centered on the GPS position. */
     private class Frame(val lat0: Double, val lon0: Double) {
-        val kx = M_PER_DEG * cos(Math.toRadians(lat0))
+        val kx = METERS_PER_DEGREE * cos(Math.toRadians(lat0))
         fun x(lon: Double) = (lon - lon0) * kx
-        fun y(lat: Double) = (lat - lat0) * M_PER_DEG
-        fun lat(y: Double) = lat0 + y / M_PER_DEG
+        fun y(lat: Double) = (lat - lat0) * METERS_PER_DEGREE
+        fun lat(y: Double) = lat0 + y / METERS_PER_DEGREE
         fun lon(x: Double) = lon0 + x / kx
     }
 
@@ -275,7 +276,7 @@ class TrackMatcher(
         val result = HashSet<Int>()
         var r = 1
         while (result.isEmpty() && r <= 8) {
-            for (gx in cx - r..cx + r) for (gy in cy - r..cy + r) grid[key(gx, gy)]?.forEach { result += it }
+            for (gx in cx - r..cx + r) for (gy in cy - r..cy + r) grid[cellKey(gx, gy)]?.forEach { result += it }
             r *= 2
         }
         return result
@@ -290,17 +291,14 @@ class TrackMatcher(
         val m = HashMap<Long, MutableList<Int>>()
         for (i in 0 until n - 1) {
             forEachCellOnLine(lons[i] / cellDeg, lats[i] / cellDeg, lons[i + 1] / cellDeg, lats[i + 1] / cellDeg) { gx, gy ->
-                val cell = m.getOrPut(key(gx, gy)) { ArrayList(2) }
+                val cell = m.getOrPut(cellKey(gx, gy)) { ArrayList(2) }
                 if (cell.lastOrNull() != i) cell.add(i)
             }
         }
         return m.mapValues { it.value.toIntArray() }
     }
 
-    private fun key(gx: Long, gy: Long) = (gx shl 32) xor (gy and 0xffffffffL)
-
     private companion object {
-        const val M_PER_DEG = 111_320.0
         /** Most a fresh match pays for lying at the end of the track (see [bestCandidate]). */
         const val START_BIAS_M = 25.0
     }

@@ -1,5 +1,6 @@
 package app.ivan.recording
 
+import app.ivan.core.freeFile
 import android.content.Context
 import android.util.Log
 import app.ivan.core.distanceMeters
@@ -120,7 +121,7 @@ object TrackRecorder {
         synchronized(lock) {
             val now = System.currentTimeMillis()
             val stamp = SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date(now))
-            val file = uniqueFile("Ride_$stamp")
+            val file = freeFile(dir(appContext), "Ride_$stamp", "gpx")
             val title = "Ride " + SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(now))
             val w = open(file)
             try {
@@ -230,11 +231,4 @@ object TrackRecorder {
     }
 
     private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-    private fun uniqueFile(base: String): File {
-        val d = dir(appContext)
-        var f = File(d, "$base.gpx"); var n = 2
-        while (f.exists()) f = File(d, "$base (${n++}).gpx")
-        return f
-    }
 }

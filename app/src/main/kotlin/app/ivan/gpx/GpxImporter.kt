@@ -1,5 +1,6 @@
 package app.ivan.gpx
 
+import app.ivan.core.freeFile
 import android.util.Log
 import app.ivan.core.gpx.GpxFile
 import app.ivan.core.gpx.GpxParser
@@ -81,7 +82,7 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
         dir.listFiles { f -> f.isFile && f.length() == file.length() }.orEmpty().firstOrNull { sha256(it) == hash }?.let { return it to gpx }
         // Under its name only when complete: a full storage or a killed app must not leave half a track in the list
         synchronized(LOCK) {
-            val target = uniqueFile(base)
+            val target = freeFile(dir, base, "gpx")
             val part = File(dir, "import.part")
             try {
                 file.copyTo(part, overwrite = true)
@@ -91,13 +92,6 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
             }
             return target to gpx
         }
-    }
-
-    private fun uniqueFile(base: String): File {
-        var f = File(dir, "$base.gpx")
-        var n = 2
-        while (f.exists()) f = File(dir, "$base (${n++}).gpx")
-        return f
     }
 
     companion object {

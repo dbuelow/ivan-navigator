@@ -1,5 +1,7 @@
 package app.ivan.map
 
+import app.ivan.core.approxMeters
+import app.ivan.core.Mercator
 import android.util.Log
 import androidx.compose.ui.graphics.toArgb
 import app.ivan.ui.IvanColors
@@ -36,11 +38,9 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.tan
 
 /**
  * Draws all GPX content in one layer (below the map labels):
@@ -58,8 +58,8 @@ class TracksLayer(private val density: Float) : Layer() {
 
     private class Prepared(val item: Item) {
         val n = item.track.points.size
-        val mx = DoubleArray(n) { mercX(item.track.points[it].lon) }
-        val my = DoubleArray(n) { mercY(item.track.points[it].lat) }
+        val mx = DoubleArray(n) { Mercator.x(item.track.points[it].lon) }
+        val my = DoubleArray(n) { Mercator.y(item.track.points[it].lat) }
         // Bounding box in Mercator units – tracks completely off screen are skipped per frame
         val minX = mx.min(); val maxX = mx.max(); val minY = my.min(); val maxY = my.max()
         fun visible(size: Double, ox: Double, oy: Double, w: Float, h: Float) =
@@ -146,7 +146,7 @@ class TracksLayer(private val density: Float) : Layer() {
         activeReversed = reversed
         activeAlong = null
         kmMarks = active?.let { buildKmMarks(it.item.track, reversed) }.orEmpty()
-        this.waypoints = waypoints.map { Mark(mercX(it.lon), mercY(it.lat), cleanName(it.name), waypoint = it) }
+        this.waypoints = waypoints.map { Mark(Mercator.x(it.lon), Mercator.y(it.lat), cleanName(it.name), waypoint = it) }
         requestRedraw()
     }
 
@@ -154,7 +154,7 @@ class TracksLayer(private val density: Float) : Layer() {
     fun setTrackData(runs: List<SurfaceRun>?, obs: List<Obstacle>) {
         surfaceRuns = runs
         obstacles = obs.map { o ->
-            Mark(mercX(o.lon), mercY(o.lat), when (o.kind) { ObstacleKind.GATE -> "G"; ObstacleKind.BARRIER -> "B"; ObstacleKind.FORD -> "F" }, kind = o.kind)
+            Mark(Mercator.x(o.lon), Mercator.y(o.lat), when (o.kind) { ObstacleKind.GATE -> "G"; ObstacleKind.BARRIER -> "B"; ObstacleKind.FORD -> "F" }, kind = o.kind)
         }
         requestRedraw()
     }
@@ -176,7 +176,7 @@ class TracksLayer(private val density: Float) : Layer() {
         val ends = doubleArrayOf(fromLat, fromLon, toLat, toLon)
         if (!offTrackLineMoved(offTrackEnds, ends)) return
         offTrackEnds = ends
-        offTrackLine = doubleArrayOf(mercX(fromLon), mercY(fromLat), mercX(toLon), mercY(toLat))
+        offTrackLine = doubleArrayOf(Mercator.x(fromLon), Mercator.y(fromLat), Mercator.x(toLon), Mercator.y(toLat))
         requestRedraw()
     }
 
@@ -192,7 +192,7 @@ class TracksLayer(private val density: Float) : Layer() {
     }
 
     fun setPin(at: LatLong?) {
-        pin = at?.let { doubleArrayOf(mercX(it.longitude), mercY(it.latitude)) }
+        pin = at?.let { doubleArrayOf(Mercator.x(it.longitude), Mercator.y(it.latitude)) }
         requestRedraw()
     }
 
@@ -464,11 +464,7 @@ class TracksLayer(private val density: Float) : Layer() {
     private fun metersPerPixel(lat: Double, zoom: Int) =
         MercatorProjection.calculateGroundResolution(lat, MercatorProjection.getMapSize(zoom.toByte(), displayModel.tileSize))
 
-    private fun distM(a: LatLong, m: Mark): Double {
-        val lat = Math.toDegrees(2 * kotlin.math.atan(kotlin.math.exp((0.5 - m.my) * 2 * PI)) - PI / 2)
-        val lon = m.mx * 360.0 - 180.0
-        return hypot((lat - a.latitude) * 111_320.0, (lon - a.longitude) * 111_320.0 * cos(Math.toRadians(a.latitude)))
-    }
+    private fun distM(a: LatLong, m: Mark): Double = approxMeters(a.latitude, a.longitude, Mercator.lat(m.my), Mercator.lon(m.mx))
 
     private fun dp(v: Float) = v * density
 
@@ -530,12 +526,6 @@ class TracksLayer(private val density: Float) : Layer() {
 
         fun colorFor(fileIndex: Int, trackIndex: Int) = COLORS[(fileIndex * 2 + trackIndex) % COLORS.size]
 
-        private fun mercX(lon: Double) = (lon + 180.0) / 360.0
-        private fun mercY(lat: Double): Double {
-            val r = Math.toRadians(lat.coerceIn(-85.0511, 85.0511))
-            return 0.5 - ln(tan(PI / 4 + r / 2)) / (2 * PI)
-        }
-
         private fun segmentAt(cum: DoubleArray, d: Double): Int {
             var lo = 0; var hi = cum.size - 1
             while (hi - lo > 1) { val mid = (lo + hi) ushr 1; if (cum[mid] <= d) lo = mid else hi = mid }
@@ -554,7 +544,7 @@ class TracksLayer(private val density: Float) : Layer() {
             return (1..(len / 10_000).toInt()).map { k ->
                 val d = if (reversed) len - k * 10_000.0 else k * 10_000.0
                 val p = track.poseAt(d)
-                Mark(mercX(p.lon), mercY(p.lat), "${k * 10}")
+                Mark(Mercator.x(p.lon), Mercator.y(p.lat), "${k * 10}")
             }
         }
 

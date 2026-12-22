@@ -149,4 +149,25 @@ class RecordingPageTest : ScreenTest() {
         compose.onNodeWithText("Recording").assertExists()
         TrackRecorder.stop()
     }
+
+    @Test
+    fun `when the storage takes nothing, start says so and a running recording shows it`() {
+        RecordingModule.onEnable(host)
+        page()
+        // A file where the folder should be: nothing can be written there
+        val dir = TrackRecorder.dir(app)
+        dir.deleteRecursively(); dir.writeText("x")
+        compose.onNodeWithText("Start").performClick()
+        assertEquals("Can't record – storage full?", ShadowToast.getTextOfLatestToast())
+        assertFalse(TrackRecorder.recording.value)
+
+        // An interrupted recording that can't be opened (a folder in its place)
+        dir.delete(); java.io.File(dir, "Ride_x.gpx").mkdirs()
+        app.getSharedPreferences("recording", 0).edit().putString("file", "Ride_x.gpx").putLong("startedAt", 5L).commit()
+        RecordingModule.onEnable(host)
+        waitForText("Can't write – storage full? 0.0 km are saved")
+        compose.waitUntil(3000) { RecordingModule.statusChip.value?.text == "NOT RECORDING" }
+        compose.waitUntil(3000) { RecordingModule.notificationText.value == "Not recording – storage full?" }
+        java.io.File(dir, "Ride_x.gpx").delete()
+    }
 }

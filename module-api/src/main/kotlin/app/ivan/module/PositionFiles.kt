@@ -19,6 +19,11 @@ object PositionFiles {
     /** True when the files are in internal storage – not reachable over USB, only by saving or sharing them. */
     fun isInternal(context: Context): Boolean = base(context) == context.filesDir
 
+    /** Where the files of the folder [name] are and who can reach them; [what] is one of them ("a ride"). */
+    fun hint(internal: Boolean, packageName: String, name: String, what: String): String =
+        if (internal) "Kept in Ivan's internal storage – not reachable over USB or by other apps; save or share $what to get it."
+        else "Folder: Android/data/$packageName/files/$name – reachable over USB, not by other apps."
+
     /** The folder [name] in the other place, if it is there (written by an earlier version or under the other rule). */
     fun leftover(context: Context, name: String): File? {
         val here = File(base(context), name)

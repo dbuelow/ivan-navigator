@@ -155,14 +155,9 @@ internal fun RecordingPage(host: ModuleHost) {
                 RecordingRow(r, actions)
             }
         }
-        Hint(storageHint(PositionFiles.isInternal(context), context.packageName))
+        Hint(PositionFiles.hint(PositionFiles.isInternal(context), context.packageName, "recordings", "a recording"))
     }
 }
-
-/** Where the recordings are and who can reach them. */
-internal fun storageHint(internal: Boolean, packageName: String): String =
-    if (internal) "Kept in Ivan's internal storage – not reachable over USB or by other apps; save or share a recording to get it."
-    else "Folder: Android/data/$packageName/files/recordings – reachable over USB, not by other apps."
 
 private class RowActions(
     val share: (File) -> Unit,

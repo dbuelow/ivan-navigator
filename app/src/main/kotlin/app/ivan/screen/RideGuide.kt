@@ -269,7 +269,7 @@ private fun GuideHeader(nav: NavState?, gps: GpsStatus, settings: Settings, chip
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when {
                 pill -> Box(Modifier.weight(1f)) { GpsPill(gps) }
-                speed && nav != null -> {
+                speed -> {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("${(nav.speedMps * 3.6).roundToInt()}", color = Color.White, fontSize = 40.sp, style = MapNumber)
                         Text(

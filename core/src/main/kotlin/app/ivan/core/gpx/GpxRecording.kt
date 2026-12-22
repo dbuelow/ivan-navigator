@@ -20,8 +20,8 @@ object GpxRecording {
     fun header(name: String): String =
         """<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="Ivan – the navigator" xmlns="http://www.topografix.com/GPX/1/1">
-<metadata><name>${escape(name)}</name></metadata>
-<trk><name>${escape(name)}</name><trkseg>
+<metadata><name>${escapeXml(name)}</name></metadata>
+<trk><name>${escapeXml(name)}</name><trkseg>
 """
 
     fun point(lat: Double, lon: Double, eleM: Double?, timeMs: Long): String = buildString {
@@ -79,8 +79,6 @@ object GpxRecording {
             if (text.startsWith("<trkpt", start)) f.setLength(len - tail.size + start)
         }
     }
-
-    fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     private fun fmt(v: Double, decimals: Int) = String.format(java.util.Locale.US, "%.${decimals}f", v)
 }

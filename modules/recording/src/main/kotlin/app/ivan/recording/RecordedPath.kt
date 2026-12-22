@@ -1,7 +1,7 @@
 package app.ivan.recording
 
+import app.ivan.core.Mercator
 import app.ivan.core.GeoPoint
-import app.ivan.module.MapFrame
 import kotlin.math.abs
 
 /**
@@ -28,7 +28,7 @@ class RecordedPath {
         if (n == mx.size) {
             mx = mx.copyOf(n * 2); my = my.copyOf(n * 2); newSegment = newSegment.copyOf(n * 2)
         }
-        val x = MapFrame.mercatorX(lon); val y = MapFrame.mercatorY(lat)
+        val x = Mercator.x(lon); val y = Mercator.y(lat)
         mx[n] = x; my[n] = y; newSegment[n] = startsSegment || n == 0
         for (l in levels) l.add(n, x, y, newSegment[n])
         n++

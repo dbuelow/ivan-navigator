@@ -13,7 +13,7 @@ data class GeoPoint(val lat: Double, val lon: Double) {
     }
 }
 
-private const val EARTH_RADIUS_M = 6_371_008.8
+internal const val EARTH_RADIUS_M = 6_371_008.8
 
 /** Great-circle distance (haversine) in meters. */
 fun distanceMeters(a: GeoPoint, b: GeoPoint): Double {

@@ -31,3 +31,6 @@ internal inline fun forEachCellOnLine(x0: Double, y0: Double, x1: Double, y1: Do
     }
     if (gx != ex || gy != ey) cell(ex, ey)
 }
+
+/** One number for a grid cell – key of the hash maps that hold the cells. */
+internal fun cellKey(gx: Long, gy: Long): Long = (gx shl 32) xor (gy and 0xffffffffL)

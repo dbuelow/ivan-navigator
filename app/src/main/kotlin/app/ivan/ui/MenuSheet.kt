@@ -82,7 +82,6 @@ import app.ivan.map.MapStorage
 import app.ivan.map.TerrainUsage
 import app.ivan.settings.NightMode
 import app.ivan.settings.Settings
-import kotlin.math.roundToInt
 
 /**
  * Pages of the ☰ menu: the start page ([ROOT], "Ride"), the sections, and the pages below them ([DOWNLOAD] below
@@ -657,13 +656,9 @@ private fun ModulePage(ui: ModulesUi, onBack: () -> Unit) {
 
 // ---------------------------------------------------------------- building blocks
 
-internal fun percent(f: Float) = "${(f * 100).roundToInt()} %"
-
 /** Day map, night map, or switched by the sun. */
 internal fun nightLabel(m: NightMode) = when (m) {
     NightMode.OFF -> "Day"
     NightMode.ON -> "Night"
     NightMode.AUTO -> "Auto"
 }
-
-internal fun plural(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
