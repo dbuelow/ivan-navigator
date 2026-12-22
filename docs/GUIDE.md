@@ -1,6 +1,6 @@
 # Ivan – the navigator: user guide
 
-For version 0.3.7. The menu texts are in English, as in the app.
+For version 0.3.8. The menu texts are in English, as in the app.
 
 **Before you ride:** Ivan is an aid. Maps, tracks and the GPS position can be wrong, outdated or incomplete. Traffic rules,
 signs, closures, nature reserves and private land always come first. Set Ivan up while standing, not while riding. You use
