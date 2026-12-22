@@ -227,7 +227,6 @@ private fun MapArea(
             // Top: speed (optional) – GPS problems are always shown; below it the next curve
             if (!guided && (settings.showSpeed || !gps.gpsOk || gps.justFound)) SpeedCard(nav, gps)
             if (!guided && gps.gpsOk) nav?.nextCurve?.takeIf { it.distanceM <= 1500 }?.let { CurveCard(it, Modifier.fillMaxWidth()) }
-            if (settings.showCompass && camera.compassTurns) CompassNeedle { camera.rotation.floatValue }
 
             Spacer(Modifier.weight(1f))
 
@@ -239,11 +238,15 @@ private fun MapArea(
             }
         }
 
-        // Top right: navigation data
-        nav?.let { s ->
-            if (!guided && tracks.activeKey != null && s.match != null) {
-                NavPanel(s, { -camera.rotation.floatValue }, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge, top = topOffset), minWidth = cardWidth)
+        // Top right: navigation data, below it (or alone in the corner) the compass needle
+        Column(
+            Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge, top = topOffset),
+            horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            nav?.let { s ->
+                if (!guided && tracks.activeKey != null && s.match != null) NavPanel(s, { -camera.rotation.floatValue }, Modifier, minWidth = cardWidth)
             }
+            if (settings.showCompass && camera.compassTurns) CompassNeedle { camera.rotation.floatValue }
         }
 
         if (settings.showZoomLevel) camera.keyZoom?.let { ZoomBadge(it, Modifier.align(Alignment.Center)) { camera.keyZoom = null } }

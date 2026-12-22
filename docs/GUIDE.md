@@ -107,7 +107,7 @@ OpenAndroMaps is free and financed by donations. If you ride with these maps, pl
 ## Display
 
 <img src="screenshots/display.jpg" width="270" alt="Display page: riding view, day and night, options while riding">
-<img src="screenshots/compass.jpg" width="270" alt="Map turned by the compass, with the needle at the top left">
+<img src="screenshots/compass.jpg" width="270" alt="Map turned by the compass, with the needle at the top right">
 
 All switches are off at first.
 
