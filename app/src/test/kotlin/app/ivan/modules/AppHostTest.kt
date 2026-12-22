@@ -29,6 +29,7 @@ import kotlin.test.assertTrue
 /** What Ivan offers the modules: GPS start, track import, map redraw and the replay's "follow this track". */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AppHostTest {
     @get:Rule val tmp = TemporaryFolder()
     private val app: Application = ApplicationProvider.getApplicationContext()

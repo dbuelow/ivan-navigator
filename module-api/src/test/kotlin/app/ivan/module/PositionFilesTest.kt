@@ -43,8 +43,8 @@ class PositionFilesTest {
         assertNull(PositionFiles.leftover(ctx, "logs"))
         PositionFiles.moveIn(ctx, "logs") // nothing to do
         val old = File(tmp, "files/logs")
-        File(old, "a.txt").apply { parentFile.mkdirs(); writeText("a"); setLastModified(1_600_000_000_000L) }
-        File(old, "sub/b.txt").apply { parentFile.mkdirs(); writeText("b") }
+        File(old, "a.txt").apply { parentFile!!.mkdirs(); writeText("a"); setLastModified(1_600_000_000_000L) }
+        File(old, "sub/b.txt").apply { parentFile!!.mkdirs(); writeText("b") }
         File(old, "both.txt").writeText("old")
         val here = PositionFiles.dir(ctx, "logs")
         File(here, "both.txt").writeText("new")

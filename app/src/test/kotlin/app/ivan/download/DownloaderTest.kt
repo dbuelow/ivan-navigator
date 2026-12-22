@@ -43,7 +43,7 @@ class DownloaderTest {
             synchronized(requests) { requests += range to ifRange }
             val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
             val partial = from != null && (ifRange == null || ifRange == etag)
-            val body = if (partial) content.copyOfRange(from!!, content.size) else content
+            val body = if (partial) content.copyOfRange(from, content.size) else content
             ex.responseHeaders.add("ETag", etag)
             ex.sendResponseHeaders(if (partial) 206 else 200, body.size.toLong())
             ex.responseBody.use { out ->

@@ -141,7 +141,7 @@ class NavEngineCasesTest {
                 val p = tr.poseAt(d)
                 val s = e.update(GpsFix(p.lat, p.lon, 10.0, bearing, 4.0, 1_000_000L + (d * 100).toLong()))
                 assertFalse(s.match!!.offTrack)
-                assertEquals(0.0, app.ivan.core.angleDiff(bearing, s.match!!.trackBearingDeg), 0.5)
+                assertEquals(0.0, app.ivan.core.angleDiff(bearing, s.match.trackBearingDeg), 0.5)
             }
         }
         // All points in one place: nothing to head for, but no crash either

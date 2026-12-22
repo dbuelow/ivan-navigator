@@ -11,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ReplayTest {
     private fun fix(i: Int) = GpsFix(46.0 + i * 0.001, 14.0, 10.0, 0.0, 5.0, 1_000_000L + i * 1000L, receivedAtMs = 500L + i * 1000L)
 

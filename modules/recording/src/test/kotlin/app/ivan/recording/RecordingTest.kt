@@ -218,7 +218,7 @@ class RecordingTest {
     }
 
     private fun unfinished(f: File) = f.apply {
-        parentFile.mkdirs()
+        parentFile!!.mkdirs()
         writeText(GpxRecording.header("Ride") + (0 until 3).joinToString("") { GpxRecording.point(46.0 + it * 0.0002, 14.0, null, 1000L * it) })
     }
 
@@ -226,7 +226,7 @@ class RecordingTest {
     fun `recordings of earlier versions move from internal storage, the running one continues there`() {
         val ctx = Ctx(tmp)
         val old = File(tmp, "files/recordings")
-        val done = File(old, "Ride_a.gpx").apply { parentFile.mkdirs(); writeText(GpxRecording.header("A") + GpxRecording.FOOTER); setLastModified(1_700_000_000_000L) }
+        val done = File(old, "Ride_a.gpx").apply { parentFile!!.mkdirs(); writeText(GpxRecording.header("A") + GpxRecording.FOOTER); setLastModified(1_700_000_000_000L) }
         val running = unfinished(File(old, "Ride_b.gpx"))
         ctx.getSharedPreferences("recording", 0).edit().putString("file", running.name).putLong("startedAt", 5L).apply()
         TrackRecorder.init(ctx)
@@ -262,7 +262,7 @@ class RecordingTest {
     @Test
     fun `a running recording that is in neither place is let go`() {
         val ctx = Ctx(tmp)
-        File(tmp, "files/recordings/Ride_other.gpx").apply { parentFile.mkdirs(); writeText(GpxRecording.header("O") + GpxRecording.FOOTER) }
+        File(tmp, "files/recordings/Ride_other.gpx").apply { parentFile!!.mkdirs(); writeText(GpxRecording.header("O") + GpxRecording.FOOTER) }
         ctx.getSharedPreferences("recording", 0).edit().putString("file", "Ride_gone.gpx").putLong("startedAt", 5L).apply()
         TrackRecorder.init(ctx)
         val t0 = System.currentTimeMillis()

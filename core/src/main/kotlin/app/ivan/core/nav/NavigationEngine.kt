@@ -224,7 +224,7 @@ class NavigationEngine {
         var display: DisplayPose
         var predicted: DisplayPose
         if (snapped) {
-            display = trackPose(t!!, match!!.alongM, dir, fallbackHeading = gpsHeading)
+            display = trackPose(t, match.alongM, dir, fallbackHeading = gpsHeading)
             predicted = trackPose(t, match.alongM + dir * speed * horizon, dir, fallbackHeading = gpsHeading)
         } else {
             display = DisplayPose(fix.lat, fix.lon, gpsHeading)
@@ -274,10 +274,10 @@ class NavigationEngine {
         }
 
         val onTrack = match != null && !match.offTrack && !wrongDirection
-        val nextCurve = if (onTrack) curves?.nextCurve(match!!.doneM)?.let { CurveAhead(it, (it.startM - match.doneM).coerceAtLeast(0.0)) } else null
+        val nextCurve = if (onTrack) curves?.nextCurve(match.doneM)?.let { CurveAhead(it, (it.startM - match.doneM).coerceAtLeast(0.0)) } else null
         val nextWaypoint = if (match != null) waypointIndex?.nextAhead(match.alongM, reversed) else null
         val nextFuel = if (match != null) fuelIndex?.nextAhead(match.alongM, reversed, minAheadM = 0.0) else null
-        val nextObstacle = if (onTrack) surface?.obstacles?.nextAhead(match!!.alongM, reversed, minAheadM = 0.0)?.takeIf { it.distanceM <= OBSTACLE_RANGE_M } else null
+        val nextObstacle = if (onTrack) surface?.obstacles?.nextAhead(match.alongM, reversed, minAheadM = 0.0)?.takeIf { it.distanceM <= OBSTACLE_RANGE_M } else null
         val surfaceNow = if (match != null && !match.offTrack) surface?.surfaceAt(match.alongM) else null
         val climb = if (match != null) elevation?.climbAhead(match.alongM, reversed) else null
         val nearEnd = match != null && !match.offTrack && !wrongDirection && match.remainingM < END_M

@@ -42,7 +42,7 @@ class ScreenLogicTest {
         val ahead = summarize(d, reversed = false)
         val back = summarize(d, reversed = true)
         assertEquals(48, ahead.profile!!.size)
-        assertEquals(ahead.profile!!.reversed(), back.profile)
+        assertEquals(ahead.profile.reversed(), back.profile)
         assertEquals(ahead.upM, back.downM); assertEquals(ahead.downM, back.upM)
         assertEquals(200.0, ahead.maxM!!, 1.0)
         val shares = ahead.surface!!.toMap()
