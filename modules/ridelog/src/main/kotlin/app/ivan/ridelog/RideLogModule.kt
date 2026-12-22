@@ -52,7 +52,11 @@ object RideLogModule : IvanModule() {
         if (setting(host.context).on) startRecording(host.context)
     }
 
-    override fun onDisable() = stopRecording()
+    // Off means off: a replay running ends too, GPS and the track ridden before come back
+    override fun onDisable() {
+        if (replaying) host?.stopReplay()
+        stopRecording()
+    }
 
     /** Start/Stop under the module's row. */
     internal fun setRecording(context: Context, on: Boolean) {

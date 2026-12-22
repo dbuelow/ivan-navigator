@@ -124,6 +124,19 @@ class RideLogPageTest : ScreenTest() {
     }
 
     @Test
+    fun `switching the module off ends a running replay, without one GPS is left alone`() {
+        RideLogModule.onEnable(host)
+        host.replay(emptyList(), 1.0)
+        RideLogModule.onDisable()
+        assertEquals(listOf("stopReplay"), host.calls)
+        assertFalse(host.replaying.value)
+        RideLogModule.onEnable(host); RideLogModule.onDisable()
+        assertEquals(listOf("stopReplay"), host.calls)
+        // Both session lines are written in the background: not into the next test's folder
+        compose.waitUntil(5000) { File(app.getExternalFilesDir(null), "ridelog").listFiles().orEmpty().filter { it.name.endsWith(".jsonl") }.sumOf { f -> f.readLines().count { "\"session\"" in it } } >= 2 }
+    }
+
+    @Test
     fun `a log without positions is not replayed, the rider is told`() {
         log("2027-01-16", fixes = 0)
         page()

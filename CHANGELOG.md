@@ -7,6 +7,7 @@ What changed for riders. The full notes are on the [releases page](../../release
 - **Menu:** swipe sideways between the pages; on a sub-page a swipe to the right goes back.
 - **Turning the map with two fingers:** it now follows the fingers. Before, it turned only about half as far.
 - **Dragging the map** always stops following your position, on every device.
+- **Ride log:** switching it off also ends a running replay.
 - **Show compass** (Display): a needle on the map while the compass turns it.
 - **Zoom level** (Display): shown for a moment when you zoom with the keys.
 - **World overview:** zooms out to level 2 instead of 1, and your position stays in the middle.
