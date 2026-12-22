@@ -13,8 +13,8 @@ android {
         applicationId = "app.ivan"
         minSdk = 29
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.3.4"
+        versionCode = 27
+        versionName = "0.3.5"
     }
 
     // Release signing from a local, unversioned file (keystore/keystore.properties)
