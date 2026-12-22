@@ -1,0 +1,72 @@
+# Changelog
+
+What changed for riders. The full notes are on the [releases page](../../releases).
+
+## 0.3.7
+
+- **Menu:** swipe sideways between the pages; on a sub-page a swipe to the right goes back.
+- **Turning the map with two fingers:** it now follows the fingers. Before, it turned only about half as far.
+- **Dragging the map** always stops following your position, on every device.
+- **Show compass** (Display): a needle on the map while the compass turns it.
+- **Zoom level** (Display): shown for a moment when you zoom with the keys.
+- **World overview:** zooms out to level 2 instead of 1, and your position stays in the middle.
+- **Display:** "Map size" and "Text size" (before: "Label size") now say what they do.
+- **About** redesigned: every project Ivan builds on, with license and links, and a part on safety and liability. The safety
+  notice also shows once at the first start.
+- **Documentation:** user guide, architecture and this changelog.
+
+## 0.3.6 – 2026-12-22
+
+- Recording says so when the storage is full and goes on once there is space.
+- The map update check says when it couldn't reach the server.
+- Less CPU and graphics memory for drawing the map.
+- Distances to fuel and waypoints are no longer cut off on narrow screens.
+
+## 0.3.5 – 2026-12-22
+
+- Display page in a new order: what you change on tour comes first.
+
+## 0.3.4 – 2026-12-21
+
+- Optional world overview for zooming far out.
+- The small overview map of the whole track is gone.
+
+## 0.3.3 – 2026-12-21
+
+- Map buttons at the bottom center in every view.
+
+## 0.3.2 – 2026-12-21
+
+- Menu in sections: Ride, Tracks, Maps & terrain, Display, Modules.
+- Modules are switched with their whole row.
+
+## 0.3.1 – 2026-12-20
+
+- Changing map settings keeps the track you ride on.
+- Implausible altitudes and positions right after the GPS start are held back.
+- Calmer auto-zoom. Recordings can be reached over USB (Android 11 and newer).
+
+## 0.3.0 – 2026-12-18
+
+- No more "Follow" button: Ivan picks the shown track you ride on.
+
+## 0.2.3 – 2026-12-17
+
+- Demo ride in the ride log module, a hint when the map for a track is missing, fix for loop tracks.
+
+## 0.2.2 – 2026-12-17
+
+- Progress of the GPS search.
+
+## 0.2.1 – 2026-12-16
+
+- Split riding view with the guide beside the map.
+
+## 0.2.0 – 2026-12-16
+
+- New look for the map screen and the menu, welcome screen for the first start.
+
+## 0.1.0 to 0.1.5 – 2026-12-09 to 2026-12-16
+
+- First releases: offline maps, GPX tracks, ride recording, start with the device; fixes for damaged files and faulty GPS
+  data.

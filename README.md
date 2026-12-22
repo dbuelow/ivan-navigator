@@ -14,6 +14,9 @@ No account, no cloud, no ads, no tracking, no sounds.
 <sub>Screenshots: the Demo ride that comes with the Ride log module (Netherlands; route from OpenStreetMap data,
 © OpenStreetMap contributors, ODbL), map by OpenAndroMaps (CC BY-NC-ND 4.0).</sub>
 
+**Documentation:** [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/ARCHITECTURE.md) ·
+[Modules](MODULES.md) · [Third-party components and licenses](THIRD_PARTY.md)
+
 ## What it does
 
 - **Offline map** – [OpenAndroMaps](https://www.openandromaps.org) (Mapsforge format) with the Elevate theme: track
@@ -38,9 +41,21 @@ source). Ivan needs the location permission; notifications are used for the back
 Ivan goes online only for downloads you start: the map list and maps from the OpenAndroMaps mirror (GWDG) and
 elevation tiles from AWS Open Data. Nothing else is sent anywhere – no analytics, no crash reports.
 
-Ivan is young (0.1.x). It is tested with unit and fuzz tests, on phones, a tablet and real rides. Main test device since
-0.1.5: a HUGEROCK X72 navigation tablet (Android 16, 5 Hz GNSS); the long field test is still ahead. Reports of anything
-odd are welcome (see below).
+Ivan is young (0.3.x). It is tested with unit, screen and fuzz tests, on phones, a tablet and real rides. Main test device:
+a HUGEROCK X72 navigation tablet (Android 16, 5 Hz GNSS); the long field test is still ahead. Reports of anything odd are
+welcome (see below).
+
+## Safety and liability
+
+Ivan is an aid. Maps, tracks and the GPS position can be wrong, outdated or incomplete – a way on the map does not mean that
+you may ride it, or that you can. Traffic rules, signs, closures, nature reserves and private land always come first, and so
+does what you see in front of you. Set Ivan up while standing, not while riding.
+
+You use Ivan at your own risk. It is free software and comes without any warranty, as far as the law permits (sections 15
+and 16 of the [license](LICENSE)).
+
+Ivan is an independent project. The projects it builds on (OpenAndroMaps, OpenStreetMap, Elevate, Mapsforge and others) do
+not run it, do not endorse it and are not responsible for it.
 
 ## Build
 
@@ -68,7 +83,7 @@ Dependencies are checked against the checksums in `gradle/verification-metadata.
 update them with `./gradlew --write-verification-metadata sha256 assembleDebug assembleRelease test lint`.
 
 Project layout: `:core` (pure Kotlin: GPX, track matching, navigation), `:module-api`, `:app`, `:modules:*` –
-details in [MODULES.md](MODULES.md).
+details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [MODULES.md](MODULES.md).
 
 ## Feedback and test data
 
