@@ -216,7 +216,7 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         val dim = view.dimension ?: return
         val zoom = LatLongUtils.zoomForBounds(dim, box, view.model.displayModel.tileSize).coerceIn(5, 16)
         view.setCenter(box.centerPoint)
-        view.setZoomLevel(zoom.toByte())
+        view.setZoomLevel(zoom)
     }
 
     fun zoomIn() = view.model.mapViewPosition.zoomIn()

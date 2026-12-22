@@ -18,20 +18,24 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.ivan.core.GeoPoint
 import app.ivan.core.destination
+import app.ivan.core.gpx.Waypoint
 import app.ivan.core.nav.GpsFix
+import app.ivan.gpx.GpxRepository
+import app.ivan.location.LocationHub
 import app.ivan.location.Navigation
 import app.ivan.map.TracksLayer
-import app.ivan.gpx.GpxRepository
-import app.ivan.core.gpx.Waypoint
-import app.ivan.settings.NightMode
-import app.ivan.location.LocationHub
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.modules.Modules
+import app.ivan.settings.NightMode
 import app.ivan.settings.Settings
 import app.ivan.testing.ScreenTest
 import app.ivan.testing.TestDocs
 import app.ivan.testing.gpxXml
 import app.ivan.testing.writeTinyMap
-import app.ivan.ui.IvanDarkTheme
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -42,10 +46,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
-import java.io.File
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 /** The app's only screen as a whole: map files on the storage, tracks, GPS fixes, menu – wired together as in the app. */
 class WholeScreenTest : ScreenTest() {

@@ -10,18 +10,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import app.ivan.download.CatalogState
 import app.ivan.download.DownloadHub
 import app.ivan.download.DownloadService
 import app.ivan.download.MapDownloads
+import app.ivan.download.catalogKey
 import app.ivan.map.MapStorage
 import app.ivan.map.Terrain
-import app.ivan.ui.CatalogState
 import app.ivan.ui.DownloadUi
-import app.ivan.ui.catalogKey
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Download state and actions for the menu (and the welcome screen, WelcomeScreen.kt). A finished download reloads the

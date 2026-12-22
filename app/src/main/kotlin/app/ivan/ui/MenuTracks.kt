@@ -38,13 +38,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +63,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ivan.core.gpx.Track
 import app.ivan.gpx.GpxRepository
+import app.ivan.module.ui.DangerButton
+import app.ivan.module.ui.Hint
+import app.ivan.module.ui.IvanColors
+import app.ivan.module.ui.IvanIcons
+import app.ivan.module.ui.PageHeader
+import app.ivan.module.ui.TileShape
+import app.ivan.module.ui.accentColors
+import app.ivan.module.ui.km
+import app.ivan.module.ui.tileBorder
 
 /** Search and filter appear from this many tracks on – a short list doesn't need them. */
 private const val SEARCH_FROM_TRACKS = 6

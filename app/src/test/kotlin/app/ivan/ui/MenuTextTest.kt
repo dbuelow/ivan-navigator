@@ -1,6 +1,7 @@
 package app.ivan.ui
 
 import app.ivan.core.nav.ObstacleKind
+import app.ivan.module.ui.km
 import app.ivan.settings.NightMode
 import kotlin.test.Test
 import kotlin.test.assertEquals

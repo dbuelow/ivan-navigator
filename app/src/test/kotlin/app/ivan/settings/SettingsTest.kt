@@ -1,14 +1,14 @@
 package app.ivan.settings
 
+import app.ivan.module.ui.IvanAccent
 import app.ivan.testing.FakeContext
-import app.ivan.ui.IvanAccent
-import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.jupiter.api.io.TempDir
 
 class SettingsTest {
     @TempDir lateinit var tmp: File

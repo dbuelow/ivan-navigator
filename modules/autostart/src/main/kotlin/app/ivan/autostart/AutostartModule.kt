@@ -25,11 +25,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import app.ivan.module.IvanModule
 import app.ivan.module.ModuleHost
-import app.ivan.ui.IvanIcons
+import app.ivan.module.ui.IvanIcons
 import kotlinx.coroutines.delay
-import androidx.core.net.toUri
 
 private const val TAG = "Autostart"
 

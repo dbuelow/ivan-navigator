@@ -50,12 +50,12 @@ import app.ivan.core.download.OamCatalog
 import app.ivan.download.DownloadJob
 import app.ivan.download.DownloadRequest
 import app.ivan.download.Phase
+import app.ivan.module.ui.InterDisplay
+import app.ivan.module.ui.IvanColors
+import app.ivan.module.ui.IvanIcons
+import app.ivan.module.ui.accentColors
 import app.ivan.ui.DownloadPage
 import app.ivan.ui.DownloadUi
-import app.ivan.ui.InterDisplay
-import app.ivan.ui.IvanColors
-import app.ivan.ui.IvanIcons
-import app.ivan.ui.accentColors
 
 /**
  * Welcome screen without any map: one task (get a map), one large primary action (download a region) and one

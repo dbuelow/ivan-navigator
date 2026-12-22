@@ -8,18 +8,18 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.ivan.autostart.AutostartModule
 import app.ivan.autostart.BootReceiver
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.testing.ScreenTest
 import app.ivan.testing.TestHost
-import app.ivan.ui.IvanDarkTheme
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.After
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowSettings
-import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 /** "Start with the device": the start receiver follows the switch, its row asks for the one permission it needs. */
 class AutostartPageTest : ScreenTest() {

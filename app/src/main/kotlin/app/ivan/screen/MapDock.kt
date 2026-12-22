@@ -34,9 +34,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,9 +54,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ivan.map.IvanMap
+import app.ivan.module.ui.IvanColors
+import app.ivan.module.ui.IvanIcons
 import app.ivan.settings.Settings
-import app.ivan.ui.IvanColors
-import app.ivan.ui.IvanIcons
 import kotlinx.coroutines.delay
 
 /** Share of the visible time left, in steps of [step] ms (few redraws instead of an animation every frame). */

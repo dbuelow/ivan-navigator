@@ -1,4 +1,4 @@
-package app.ivan.ui
+package app.ivan.module.ui
 
 import android.os.Build
 import androidx.compose.material3.MaterialTheme
@@ -102,7 +102,7 @@ fun readableAccent(accent: Color, onAccent: Color, heroTop: Color, heroBottom: C
 /** WCAG contrast ratio of two opaque colors (1..21). */
 fun contrast(a: Color, b: Color): Double {
     val la = a.luminance() + 0.05; val lb = b.luminance() + 0.05
-    return (maxOf(la, lb) / minOf(la, lb)).toDouble()
+    return maxOf(la, lb) / minOf(la, lb)
 }
 
 private fun Color.blendWith(other: Color, f: Float) =

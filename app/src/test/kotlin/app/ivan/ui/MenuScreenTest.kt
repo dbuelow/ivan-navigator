@@ -1,6 +1,5 @@
 package app.ivan.ui
 
-import app.ivan.map.MapStorage
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,19 +27,26 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import app.ivan.core.gpx.GpxFile
 import app.ivan.core.gpx.Waypoint
+import app.ivan.download.CatalogState
 import app.ivan.gpx.GpxRepository
+import app.ivan.map.MapStorage
 import app.ivan.module.IvanModule
+import app.ivan.module.ui.IvanDarkTheme
+import app.ivan.module.ui.IvanIcons
+import app.ivan.module.ui.LinkRow
+import app.ivan.module.ui.contrast
+import app.ivan.module.ui.km
 import app.ivan.settings.Settings
 import app.ivan.testing.ScreenTest
 import app.ivan.testing.TestHost
 import app.ivan.testing.straightTrack
+import java.io.File
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
-import java.io.File
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /** The ☰ menu: start page with or without a followed track, the track list, and the modules. */
 class MenuScreenTest : ScreenTest() {

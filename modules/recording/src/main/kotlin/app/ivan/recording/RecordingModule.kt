@@ -7,8 +7,9 @@ import app.ivan.module.MapFrame
 import app.ivan.module.MapOverlay
 import app.ivan.module.ModuleHost
 import app.ivan.module.StatusChip
-import app.ivan.ui.IvanColors
-import app.ivan.ui.IvanIcons
+import app.ivan.module.ui.IvanColors
+import app.ivan.module.ui.IvanIcons
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +22,6 @@ import org.mapsforge.core.graphics.Cap
 import org.mapsforge.core.graphics.Join
 import org.mapsforge.core.graphics.Paint
 import org.mapsforge.core.graphics.Style
-import java.util.Locale
 
 val RecordRed = IvanColors.Record
 

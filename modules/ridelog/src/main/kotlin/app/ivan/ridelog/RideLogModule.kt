@@ -10,7 +10,7 @@ import app.ivan.module.FrameStats
 import app.ivan.module.IvanModule
 import app.ivan.module.ModuleHost
 import app.ivan.module.StatusChip
-import app.ivan.ui.IvanIcons
+import app.ivan.module.ui.IvanIcons
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 

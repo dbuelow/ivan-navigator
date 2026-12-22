@@ -23,25 +23,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
-import app.ivan.ui.IvanDarkTheme
 import app.ivan.core.isNight
+import app.ivan.data.TrackDataCache
 import app.ivan.gpx.GpxRepository
 import app.ivan.location.LocationHub
 import app.ivan.map.IvanMap
 import app.ivan.map.MapLook
 import app.ivan.map.MapStorage
 import app.ivan.map.Terrain
-import app.ivan.data.TrackDataCache
 import app.ivan.map.ThemeLoader
 import app.ivan.module.StatusChip
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.modules.Modules
 import app.ivan.settings.NightMode
 import app.ivan.settings.Settings
+import java.io.Closeable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
-import java.io.Closeable
 
 /** [open] on the IO dispatcher. Cancelled meanwhile (screen gone), nobody gets the result: it is closed here. */
 internal suspend fun <T : Closeable> openOffMain(open: () -> T): T {

@@ -14,9 +14,9 @@ import app.ivan.core.nav.GpsSearchView
 import app.ivan.core.nav.NavState
 import app.ivan.core.nav.NavigationEngine
 import app.ivan.gpx.GpxRepository
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.settings.Settings
 import app.ivan.testing.ScreenTest
-import app.ivan.ui.IvanDarkTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment

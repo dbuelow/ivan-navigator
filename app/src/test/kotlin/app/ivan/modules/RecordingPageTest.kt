@@ -7,21 +7,21 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.ivan.core.nav.GpsFix
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.recording.RecordingModule
 import app.ivan.recording.TrackRecorder
 import app.ivan.testing.ScreenTest
 import app.ivan.testing.TestHost
-import app.ivan.ui.IvanDarkTheme
-import org.junit.After
-import org.junit.Test
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowToast
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.After
+import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 
 /**
  * The ride recording module: start/stop under its row in Menu → Modules, the finished recordings (its list page) and

@@ -20,13 +20,13 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import app.ivan.modules.Modules
-import app.ivan.screen.FrameMonitor
 import app.ivan.location.LocationHub
 import app.ivan.location.NavService
+import app.ivan.module.ui.IvanDarkTheme
+import app.ivan.modules.Modules
+import app.ivan.screen.FrameMonitor
 import app.ivan.screen.MapScreen
 import app.ivan.screen.zoomKeys
-import app.ivan.ui.IvanDarkTheme
 import kotlinx.coroutines.launch
 
 /**

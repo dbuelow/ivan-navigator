@@ -1,39 +1,33 @@
 package app.ivan.screen
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import android.os.SystemClock
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -43,18 +37,17 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -63,10 +56,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -79,16 +72,19 @@ import app.ivan.location.NavService
 import app.ivan.location.ReplayControl
 import app.ivan.map.IvanMap
 import app.ivan.module.StatusChip
+import app.ivan.module.ui.IvanColors
 import app.ivan.settings.Settings
 import app.ivan.ui.CurveCard
 import app.ivan.ui.ElevationCard
-import app.ivan.ui.IvanColors
 import app.ivan.ui.MapNumber
 import app.ivan.ui.NavPanel
-import app.ivan.ui.mapCard
 import app.ivan.ui.StatusLine
-import kotlinx.coroutines.delay
+import app.ivan.ui.mapCard
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** Map buttons stay visible this long after a tap on the map or a button press. */
 private const val CONTROLS_VISIBLE_MS = 10_000L
@@ -283,43 +279,6 @@ private fun StatusLineHost(gps: GpsStatus, nav: NavState?, chips: List<StatusChi
         modifier, chips = chips, chipsOnly = chipsOnly,
     )
 }
-
-/** What a tap on the GPS problem opens: the app's permission settings, or Android's location settings; null = nothing to do. */
-internal fun gpsFixAction(gps: GpsStatus): ((Context) -> Unit)? = when {
-    !gps.hasPermission -> { c -> c.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
-    !gps.locationOn -> { c -> c.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
-    else -> null
-}
-
-/** The GPS problem in a few words – while searching or lost with what is found so far. */
-internal fun gpsProblem(gps: GpsStatus): String = when {
-    !gps.hasPermission -> "no permission – tap"
-    !gps.locationOn -> "location off – tap"
-    else -> gpsSearchLine(lost = gps.lost, gps.search)
-}
-
-/** The GPS pill of the guide in full: "GPS searching · 2 of 4 ready", "GPS position found", "GPS location off – tap". */
-internal fun gpsPillText(gps: GpsStatus): String = if (gps.justFound) "GPS position found" else "GPS ${gpsProblem(gps)}"
-
-/** Its short form where the full one does not fit: "GPS 2 of 4", "GPS found", "GPS off – tap". */
-internal fun gpsPillShort(gps: GpsStatus): String = when {
-    gps.justFound -> "GPS found"
-    !gps.hasPermission -> "GPS – tap"
-    !gps.locationOn -> "GPS off – tap"
-    else -> gpsSearchShort(gps.lost, gps.search)
-}
-
-/** Searching or lost in a few letters: "GPS lost", "GPS weak", "GPS 2 of 4", "GPS 11 found", "GPS searching". */
-internal fun gpsSearchShort(lost: Boolean, v: GpsSearchView): String = when {
-    lost -> "GPS lost"
-    v.found == 0 -> "GPS searching"
-    v.weak -> "GPS weak"
-    v.ready != null -> "GPS ${v.ready} of ${GpsSearch.NEEDED}"
-    else -> "GPS ${v.found} found"
-}
-
-/** Below the signal bars: "11 satellites found", or "11 found" where that does not fit on one line. */
-internal fun satellitesFound(found: Int, short: Boolean): String = if (short) "$found found" else "$found satellites found"
 
 /** True if [text] fits on one line of [widthPx] in [style]. */
 @Composable

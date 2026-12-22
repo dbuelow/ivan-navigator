@@ -1,6 +1,10 @@
-package app.ivan.ui
+package app.ivan.module.ui
 
 import androidx.compose.ui.graphics.Color
+import app.ivan.module.ui.IvanAccent
+import app.ivan.module.ui.IvanColors
+import app.ivan.module.ui.contrast
+import app.ivan.module.ui.readableAccent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

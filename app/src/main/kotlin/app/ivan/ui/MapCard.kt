@@ -9,6 +9,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.ivan.module.ui.InterDisplay
+import app.ivan.module.ui.IvanColors
 
 /** Cards on the map (speed, navigation, curve, elevation, status): dark "Ivan Night", a thin light edge. */
 fun Modifier.mapCard(color: Color = IvanColors.MapCard, radius: Dp = 16.dp): Modifier {

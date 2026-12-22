@@ -1,4 +1,4 @@
-package app.ivan.ui
+package app.ivan.module.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor

@@ -5,14 +5,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import app.ivan.gpx.GpxRepository
 import app.ivan.location.Navigation
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.testing.ScreenTest
 import app.ivan.testing.gpxXml
-import app.ivan.ui.IvanDarkTheme
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
-import java.io.File
 
 /** "Now on: …" on the map after Ivan picked another shown track by itself. */
 class TrackNoticeScreenTest : ScreenTest() {

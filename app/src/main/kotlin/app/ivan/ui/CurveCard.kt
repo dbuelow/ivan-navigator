@@ -22,6 +22,7 @@ import app.ivan.core.nav.Curve
 import app.ivan.core.nav.CurveAhead
 import app.ivan.core.nav.CurveDetector
 import app.ivan.core.nav.CurveSeverity
+import app.ivan.module.ui.IvanColors
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max

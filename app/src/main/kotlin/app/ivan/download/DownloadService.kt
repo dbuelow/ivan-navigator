@@ -18,8 +18,10 @@ import app.ivan.MainActivity
 import app.ivan.R
 import app.ivan.core.download.OamCatalog
 import app.ivan.map.MapStorage
-import app.ivan.map.WorldOverview
 import app.ivan.map.Terrain
+import app.ivan.map.WorldOverview
+import java.io.File
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -29,8 +31,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mapsforge.map.reader.MapFile
-import java.io.File
-import kotlin.coroutines.coroutineContext
 
 /**
  * Downloads maps (OpenAndroMaps ZIPs) and elevation tiles one after the other in the background,
@@ -104,7 +104,7 @@ class DownloadService : Service() {
                 if (e is Stopped) { DownloadHub.put(DownloadJob(req, Phase.FAILED, error = stopReason)); return }
                 coroutineContext.ensureActive()
                 Log.w(TAG, "download failed: ${req.title}", e)
-                DownloadHub.put(DownloadJob(req, Phase.FAILED, error = if (e is Cancelled) "cancelled" else app.ivan.ui.connectionError(e)))
+                DownloadHub.put(DownloadJob(req, Phase.FAILED, error = if (e is Cancelled) "cancelled" else connectionError(e)))
             }
         }
     }

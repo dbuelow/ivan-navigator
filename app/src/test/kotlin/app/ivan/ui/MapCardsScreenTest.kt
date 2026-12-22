@@ -2,6 +2,8 @@ package app.ivan.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,11 +18,11 @@ import app.ivan.core.nav.FuelStation
 import app.ivan.core.nav.GpsFix
 import app.ivan.core.nav.NavState
 import app.ivan.core.nav.NavigationEngine
+import app.ivan.module.ui.IvanDarkTheme
+import app.ivan.module.ui.km
 import app.ivan.testing.ScreenTest
-import org.junit.Test
 import kotlin.test.assertTrue
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import org.junit.Test
 
 /** The cards on the map: navigation panel on and off the track, next curve, elevation ahead, the info dialogs. */
 class MapCardsScreenTest : ScreenTest() {

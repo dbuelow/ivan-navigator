@@ -6,8 +6,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.testing.ScreenTest
-import app.ivan.ui.IvanDarkTheme
 import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.robolectric.annotation.Config

@@ -1,7 +1,7 @@
 package app.ivan.ui
 
-import app.ivan.core.download.OamCatalog
-import app.ivan.map.MapStorage
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -9,21 +9,23 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import app.ivan.core.download.CatalogMap
+import app.ivan.core.download.OamCatalog
+import app.ivan.download.CatalogState
 import app.ivan.download.DownloadJob
 import app.ivan.download.DownloadRequest
 import app.ivan.download.Phase
+import app.ivan.map.MapStorage
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.testing.ScreenTest
+import java.io.IOException
+import java.time.LocalDate
+import java.time.ZoneOffset
+import kotlin.test.assertEquals
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
-import java.io.IOException
-import java.time.LocalDate
-import java.time.ZoneOffset
-import kotlin.test.assertEquals
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /** "Download maps": the catalog by region, the state of each map and the running downloads. */
 class DownloadPageScreenTest : ScreenTest() {

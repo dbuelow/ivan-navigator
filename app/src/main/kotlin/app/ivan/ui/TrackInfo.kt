@@ -45,12 +45,14 @@ import androidx.compose.ui.window.DialogProperties
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.TrackStats
 import app.ivan.gpx.GpxRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import app.ivan.module.ui.IvanIcons
+import app.ivan.module.ui.km
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** What the Info of the Tracks page shows: a file (index null) or one of its tracks. */
 internal data class InfoTarget(val file: String, val index: Int?)

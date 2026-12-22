@@ -1,6 +1,5 @@
 package app.ivan.screen
 
-import app.ivan.map.MapStorage
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -8,23 +7,24 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import app.ivan.core.download.CatalogMap
+import app.ivan.download.CatalogState
 import app.ivan.download.DownloadJob
 import app.ivan.download.DownloadRequest
 import app.ivan.download.Phase
 import app.ivan.location.ReplayControl
+import app.ivan.map.MapStorage
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.testing.ScreenTest
-import app.ivan.ui.CatalogState
 import app.ivan.ui.DownloadUi
-import app.ivan.ui.IvanDarkTheme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import org.junit.Test
-import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** The first start without a map, and the replay bar on the map. */
 class WelcomeAndReplayScreenTest : ScreenTest() {

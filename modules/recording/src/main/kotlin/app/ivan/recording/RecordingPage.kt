@@ -30,27 +30,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.ivan.module.PositionFiles
 import app.ivan.module.ModuleHost
+import app.ivan.module.PositionFiles
 import app.ivan.module.rememberSaveAs
 import app.ivan.module.shareFile
-import app.ivan.ui.Card
-import app.ivan.ui.DangerButton
-import app.ivan.ui.Divider
-import app.ivan.ui.Hint
-import app.ivan.ui.IvanIcons
-import app.ivan.ui.LinkRow
-import app.ivan.ui.RecordControl
-import app.ivan.ui.SectionTitle
-import app.ivan.ui.km
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import app.ivan.module.ui.Card
+import app.ivan.module.ui.DangerButton
+import app.ivan.module.ui.Divider
+import app.ivan.module.ui.Hint
+import app.ivan.module.ui.IvanIcons
+import app.ivan.module.ui.LinkRow
+import app.ivan.module.ui.RecordControl
+import app.ivan.module.ui.SectionTitle
+import app.ivan.module.ui.km
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** A finished ride recording in the list. */
 private class RecordingFile(val file: File, val lengthM: Double, val modifiedMs: Long) {

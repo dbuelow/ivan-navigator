@@ -1,13 +1,10 @@
 package app.ivan.map
 
-import app.ivan.core.approxMeters
-import app.ivan.core.Mercator
 import android.util.Log
 import androidx.compose.ui.graphics.toArgb
-import app.ivan.ui.IvanColors
-import app.ivan.module.MapFrame
-import app.ivan.module.MapOverlay
 import app.ivan.core.GeoPoint
+import app.ivan.core.Mercator
+import app.ivan.core.approxMeters
 import app.ivan.core.distanceMeters
 import app.ivan.core.gpx.Track
 import app.ivan.core.gpx.Waypoint
@@ -17,6 +14,17 @@ import app.ivan.core.nav.SurfaceClass
 import app.ivan.core.nav.SurfaceRun
 import app.ivan.core.nav.poseAt
 import app.ivan.core.nav.simplifyIndices
+import app.ivan.module.MapFrame
+import app.ivan.module.MapOverlay
+import app.ivan.module.ui.IvanColors
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 import org.mapsforge.core.graphics.Align
 import org.mapsforge.core.graphics.Canvas
 import org.mapsforge.core.graphics.Cap
@@ -33,14 +41,6 @@ import org.mapsforge.core.model.Rotation
 import org.mapsforge.core.util.MercatorProjection
 import org.mapsforge.map.android.graphics.AndroidGraphicFactory
 import org.mapsforge.map.layer.Layer
-import kotlin.math.PI
-import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.cos
-import kotlin.math.hypot
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * Draws all GPX content in one layer (below the map labels):

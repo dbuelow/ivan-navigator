@@ -12,21 +12,21 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.ivan.core.ridelog.RideLogFormat
 import app.ivan.module.ReplayStep
+import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.ridelog.RideLogModule
 import app.ivan.testing.ScreenTest
 import app.ivan.testing.TestHost
-import app.ivan.ui.IvanDarkTheme
-import org.junit.After
-import org.junit.Test
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowToast
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.junit.After
+import org.junit.Test
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowToast
 
 /** The ride log module: on = logging (Start/Stop below its row), the logged rides and their replay. */
 class RideLogPageTest : ScreenTest() {

@@ -9,7 +9,7 @@ code and shows nothing.
 ```
 :core               pure Kotlin logic (GPX, matching, geoid) – no Android
 :module-api         what a feature module may use: IvanModule, ModuleHost, MapOverlay/MapFrame,
-                    StatusChip, shared menu building blocks (app.ivan.ui: Card, Tile, TileGrid, SettingRow, LinkRow, Segments, PageHeader, IvanIcons, theme with the Inter font, km)
+                    StatusChip, shared menu building blocks (app.ivan.module.ui: Card, Tile, TileGrid, SettingRow, LinkRow, Segments, PageHeader, IvanIcons, theme with the Inter font, km)
 :app                the core app; Modules.kt lists the built-in modules and switches them
 :modules:recording  ride recording (first module)
 :modules:ridelog    ride log for field tests (debug module)

@@ -1,7 +1,7 @@
 package app.ivan.module
 
 import app.ivan.core.Mercator
-import app.ivan.ui.km
+import app.ivan.module.ui.km
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
