@@ -137,7 +137,8 @@ Extras beyond navigation, all off by default. The whole row is the switch.
   recording goes on after a restart until you stop it.
 - **Start with the device** opens Ivan when the device starts, for tablets wired to the bike. It needs Android's "Display
   over other apps" permission.
-- **Ride log** (in "Developer") is for testing Ivan. It brings a demo ride in the Netherlands you can replay at home.
+- **Ride log** (in "Developer") is for testing Ivan. It brings a demo ride in the Netherlands you can replay at home, and logs your
+  own rides after "Start".
 
 ## Your files
 
@@ -148,7 +149,7 @@ Everything stays on your device, in `Android/data/app.ivan/files` (reachable ove
 | `maps` | Maps and the world overview |
 | `dem` | Elevation data |
 | `recordings` | Recorded rides (from Android 11; before that in Ivan's internal storage) |
-| `ridelog` | Ride logs, if switched on (from Android 11) |
+| `ridelog` | Ride logs, if started (from Android 11) |
 
 Imported tracks are kept in Ivan's internal storage. **Uninstalling Ivan deletes all of this** – save your recordings
 first. An update keeps everything.

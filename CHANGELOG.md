@@ -2,6 +2,10 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
+## Next
+
+- **Ride log** no longer logs as soon as it is switched on, only after "Start" – like the ride recording.
+
 ## 0.3.7 – 2026-12-22
 
 - **Menu:** swipe sideways between the pages; on a sub-page a swipe to the right goes back.

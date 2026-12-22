@@ -53,20 +53,24 @@ class RideLogPageTest : ScreenTest() {
     }
 
     @Test
-    fun `switched on the module records at once, shows LOG, and its row leads to the logs with the demo ride`() {
+    fun `switched on the module waits for Start, then logs and shows LOG, and its row leads to the logs with the demo ride`() {
         RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
-        assertTrue(RideLogModule.recording.value)
-        assertEquals("LOG", RideLogModule.statusChip.value?.text)
+        assertFalse(RideLogModule.recording.value); assertNull(RideLogModule.statusChip.value)
         assertEquals("Logs & replay", RideLogModule.detailTitle)
 
         var detail by mutableStateOf(false)
         compose.setContent {
             IvanDarkTheme { Column { if (detail) RideLogModule.Detail(host) else RideLogModule.Inline(host) { detail = true } } }
         }
+        compose.onNodeWithText("Not logging").assertExists()
+        compose.waitUntil(5000) { shown("1 log ·") } // only the demo ride, nothing written
+        compose.onNodeWithText("Start").performClick()
+        assertTrue(RideLogModule.recording.value)
+        assertEquals("LOG", RideLogModule.statusChip.value?.text)
         compose.onNodeWithText("Logging").assertExists()
         compose.onNodeWithText("While GPS runs", substring = true).assertExists()
         compose.onNodeWithText("Stop").assertExists()
-        // Today's log (started right away) and, switched on the first time, the demo ride (installed in the background)
+        // Today's log (started above) and, switched on the first time, the demo ride (installed in the background)
         compose.waitUntil(5000) { shown("2 logs ·") }
         compose.onNodeWithText("Logs & replay").performClick()
         compose.waitUntil(5000) { shown("Demo ride") }
@@ -85,9 +89,14 @@ class RideLogPageTest : ScreenTest() {
     }
 
     @Test
-    fun `Stop leaves only replay, kept across app starts, logging again when the module is switched on`() {
+    fun `Start and Stop are kept across app starts, switching the module on never starts logging`() {
         RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
         compose.setContent { IvanDarkTheme { Column { RideLogModule.Inline(host) {} } } }
+        compose.onNodeWithText("Start").performClick()
+        // Next app start: still logging
+        RideLogModule.onDisable(); RideLogModule.onEnable(host)
+        assertTrue(RideLogModule.recording.value)
+        compose.waitForIdle()
         compose.onNodeWithText("Stop").performClick()
         compose.waitForIdle()
         assertFalse(RideLogModule.recording.value); assertNull(RideLogModule.statusChip.value)
@@ -97,11 +106,14 @@ class RideLogPageTest : ScreenTest() {
         // Next app start: still off
         RideLogModule.onDisable(); RideLogModule.onEnable(host)
         assertFalse(RideLogModule.recording.value)
-        // Switched on by the user: records
+        // Switched off while logging and on again by the user: waits for Start
+        compose.onNodeWithText("Start").performClick()
         RideLogModule.onDisable(); RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
-        assertTrue(RideLogModule.recording.value)
+        assertFalse(RideLogModule.recording.value)
         compose.waitForIdle()
-        compose.onNodeWithText("Stop").assertExists()
+        compose.onNodeWithText("Start").assertExists()
+        // The session lines are written in the background: not into the next test's folder
+        compose.waitUntil(5000) { File(app.getExternalFilesDir(null), "ridelog").listFiles().orEmpty().filter { it.name.endsWith(".jsonl") }.sumOf { f -> f.readLines().count { "\"session\"" in it } } >= 3 }
     }
 
     @Test
@@ -132,8 +144,6 @@ class RideLogPageTest : ScreenTest() {
         assertFalse(host.replaying.value)
         RideLogModule.onEnable(host); RideLogModule.onDisable()
         assertEquals(listOf("stopReplay"), host.calls)
-        // Both session lines are written in the background: not into the next test's folder
-        compose.waitUntil(5000) { File(app.getExternalFilesDir(null), "ridelog").listFiles().orEmpty().filter { it.name.endsWith(".jsonl") }.sumOf { f -> f.readLines().count { "\"session\"" in it } } >= 2 }
     }
 
     @Test
@@ -195,11 +205,9 @@ class RideLogRecordingTest : ScreenTest() {
         Thread.sleep(100)
         assertFalse(today().exists())
 
-        // Stopped: nothing is written either
+        // Switched on but not started: nothing is written either
         RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
         compose.setContent { IvanDarkTheme { Column { RideLogModule.Inline(host) {} } } }
-        compose.onNodeWithText("Stop").performClick()
-        awaitTypes(1); today().delete() // the session line of the start
         RideLogModule.onTrack(track, false); RideLogModule.onNavigation(nav())
         Thread.sleep(100)
         assertFalse(today().exists())

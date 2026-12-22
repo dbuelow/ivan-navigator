@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 /**
  * Debug module "Ride log": records what happens during a ride – GPS quality, how Ivan matched the
  * track, how smoothly the screen was drawn, battery and temperature – for analysis after a field test,
- * and replays logged rides. Switched on, it logs while GPS runs (also with the screen off) until "Stop" under its row
- * (then replay only; "Start" logs again); its list page offers the logged rides to replay, share, save or delete.
+ * and replays logged rides. Switched on, it offers replay only; after "Start" under its row it logs while GPS runs (also
+ * with the screen off) until "Stop"; its list page offers the logged rides to replay, share, save or delete.
  */
 object RideLogModule : IvanModule() {
     override val id = "ridelog"
@@ -32,7 +32,7 @@ object RideLogModule : IvanModule() {
     override val statusChip: StateFlow<StatusChip?> = chip
 
     private val _recording = MutableStateFlow(false)
-    /** True while rides are logged (module on and not stopped). */
+    /** True while rides are logged (module on and started). */
     val recording: StateFlow<Boolean> = _recording
 
     private var host: ModuleHost? = null

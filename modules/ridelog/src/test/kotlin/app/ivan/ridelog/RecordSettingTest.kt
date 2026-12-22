@@ -7,13 +7,13 @@ import kotlin.test.assertTrue
 
 class RecordSettingTest {
     @Test
-    fun `on unless switched off, on again whenever the module is switched on`() {
+    fun `off until started, off again whenever the module is switched on`() {
         val prefs = MemPrefs()
-        assertTrue(RecordSetting(prefs).on)
-        RecordSetting(prefs).on = false
-        assertFalse(RecordSetting(prefs).on, "kept across app starts")
+        assertFalse(RecordSetting(prefs).on)
+        RecordSetting(prefs).on = true
+        assertTrue(RecordSetting(prefs).on, "kept across app starts")
         RecordSetting(prefs).switchedOn()
-        assertTrue(RecordSetting(prefs).on)
+        assertFalse(RecordSetting(prefs).on)
     }
 
     @Test

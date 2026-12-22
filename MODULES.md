@@ -58,7 +58,7 @@ Subfolders count (the pull above creates `testdata/ridelogs/ridelog/`); each fol
 It reports, per result field (off-track, wrong direction, snapping, curves, distances …), where the current
 code now decides differently than on the road.
 
-Switched on, the ride log records right away (while GPS runs); Start/Stop under its row pauses and resumes it (a
+Switched on, the ride log writes nothing until "Start" under its row; then it records while GPS runs, until "Stop" (a
 replay works either way), "Logs & replay" opens the list. To *watch*
 a logged ride, that list has a Replay button per file (1×/5×/20×): `ModuleHost.replay()` plays the
 fixes instead of GPS (marked simulated, not recorded or logged) and follows the logged tracks – found in the track list

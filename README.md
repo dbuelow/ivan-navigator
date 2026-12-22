@@ -91,7 +91,7 @@ Ivan is tested on real rides, but every rider, bike and region is different – 
 bug reports and ideas as [issues](../../issues), improvements as pull requests (for larger changes please open an
 issue first: Ivan stays a lean offline track navigator).
 
-Especially helpful are **GPX tracks** you ride and **ride logs** (Menu → Modules → Developer → Ride log, see
+Especially helpful are **GPX tracks** you ride and **ride logs** (Menu → Modules → Developer → Ride log → Start, see
 [MODULES.md](MODULES.md)): they let me replay your ride and check track matching, warnings and performance on other
 devices and in other terrain. These files contain your positions, so please don't attach them to a public issue –
 open an issue saying what you have, and we agree on a private way to send it. Your data is treated confidentially:
