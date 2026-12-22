@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -46,23 +47,40 @@ class MapCardsScreenTest : ScreenTest() {
     fun `on the track the panel shows the distance left and what comes next`() {
         panel(nav(46.002, waypoints = listOf(Waypoint(46.1, 14.0, "Pass_Top", null)), fuel = listOf(FuelStation(46.05, 14.0003, "Petrol"))))
         compose.onNodeWithText("left").assertExists()
-        compose.onNodeWithText("Pass Top · ", substring = true).assertExists()
-        compose.onNodeWithText("⛽ Petrol · ", substring = true).assertExists()
+        compose.onNodeWithText("Pass Top").assertExists()
+        compose.onNodeWithText("⛽ Petrol").assertExists()
         compose.onNodeWithText("↑ ", substring = true).assertExists()
+    }
+
+    @Test
+    fun `on a narrow panel the name is shortened, not the distance`() {
+        val n = nav(46.002, fuel = listOf(FuelStation(46.05, 14.0003, "A very long name of a petrol station")))
+        compose.setContent { IvanDarkTheme { Box(Modifier.size(300.dp, 300.dp)) { NavPanel(n, { 0f }, minWidth = 150.dp) } } }
+        val name = compose.onNodeWithText("⛽ A very", substring = true).getUnclippedBoundsInRoot()
+        val distance = compose.onNodeWithText(" · ${km(n.nextFuel!!.distanceM)}", substring = true).getUnclippedBoundsInRoot()
+        assertTrue(name.right <= distance.left + 1.dp && distance.right <= 137.dp && distance.right - distance.left > 30.dp, "$name $distance")
+    }
+
+    @Test
+    fun `a fuel station beside the track shows its distance and the detour`() {
+        val n = nav(46.002, fuel = listOf(FuelStation(46.05, 14.01, "Petrol")))
+        val f = n.nextFuel!!
+        panel(n)
+        compose.onNodeWithText("⛽ ${km(f.distanceM)} (+${km(f.offsetM)})".replace(' ', '\u00A0').replace("\u00A0(", " (")).assertExists()
     }
 
     @Test
     fun `off the track it shows the way back, far off only that`() {
         panel(nav(46.002, lon = 14.004, fuel = listOf(FuelStation(46.05, 14.0, "Petrol"))))
         compose.onNodeWithText("to track").assertExists()
-        compose.onNodeWithText("⛽ Petrol · ", substring = true).assertExists()
+        compose.onNodeWithText("⛽ Petrol").assertExists()
     }
 
     @Test
     fun `far off the track the rows ahead are left out`() {
         panel(nav(46.002, lon = 14.1, fuel = listOf(FuelStation(46.05, 14.0, "Petrol"))))
         compose.onNodeWithText("to track").assertExists()
-        compose.onNodeWithText("⛽ Petrol · ", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("⛽ Petrol").assertDoesNotExist()
     }
 
     @Test

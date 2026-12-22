@@ -37,7 +37,7 @@ internal fun DisplayPage(s: Settings, hasCompass: Boolean, onReload: () -> Unit,
         SectionTitle("View & light")
         Card {
             Segments(
-                "Riding view", listOf(false, true), s.splitView, { if (it) "Split · guide + map" else "Full map" },
+                "Riding view", listOf(false, true), s.splitView, { if (it) "Guide + map" else "Full map" },
                 note = if (s.splitView) "On a track: the guide beside the map in landscape, above it in portrait – curve, off-track " +
                     "arrow, gates, fuel, waypoints, speed and status line move into it"
                 else "The map fills the screen; the cards sit on the map",
