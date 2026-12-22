@@ -13,6 +13,15 @@ internal fun menuParent(page: MenuPage): MenuPage = when (page) {
     else -> MenuPage.ROOT
 }
 
+/** The pages a sideways swipe goes through, left to right. */
+private val SWIPE_ORDER = listOf(MenuPage.ROOT, MenuPage.TRACKS, MenuPage.MAPS, MenuPage.DISPLAY, MenuPage.MODULES)
+
+/** Where a swipe leads: the page beside it; from a sub-page only back ([forward] = finger to the left). Null = nowhere. */
+internal fun swipeTarget(page: MenuPage, forward: Boolean): MenuPage? {
+    val i = SWIPE_ORDER.indexOf(page)
+    return if (i < 0) menuParent(page).takeIf { !forward } else SWIPE_ORDER.getOrNull(if (forward) i + 1 else i - 1)
+}
+
 /** Day/night shortcut: day → night → auto (sunset/sunrise) → day. */
 internal fun nextNightMode(m: NightMode): NightMode = when (m) {
     NightMode.OFF -> NightMode.ON

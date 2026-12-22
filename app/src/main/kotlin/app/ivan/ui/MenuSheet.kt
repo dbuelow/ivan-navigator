@@ -60,6 +60,7 @@ import app.ivan.settings.Settings
  * Maps, [MODULE] – a module's own list page – below Modules). An enum is saveable, so a map reload (activity
  * recreate) keeps the page open.
  */
+/** In the order they lie side by side (slide direction): a sub-page right of its parent. */
 enum class MenuPage { ROOT, TRACKS, MAPS, DOWNLOAD, DISPLAY, MODULES, MODULE, ABOUT }
 
 /**
@@ -127,13 +128,15 @@ fun MenuSheet(
     // A phone in landscape: the start page in two columns
     val wide = window.width > window.height && widthDp >= 600.dp
 
+    val swipe = menuSwipe(page, onPage)
     val pages: @Composable () -> Unit = {
         // Beside the section list, a section has no back button
         val back: (() -> Unit)? = if (twoPane) null else ({ onPage(MenuPage.ROOT) })
         AnimatedContent(
             targetState = page,
+            modifier = Modifier.fillMaxSize().then(swipe.follow),
             transitionSpec = {
-                val dir = if (targetState != MenuPage.ROOT) 1 else -1
+                val dir = if (targetState > initialState) 1 else -1
                 (slideInHorizontally(tween(240)) { dir * it / 4 } + fadeIn(tween(240))) togetherWith
                     (slideOutHorizontally(tween(200)) { -dir * it / 4 } + fadeOut(tween(160)))
             },
@@ -160,7 +163,7 @@ fun MenuSheet(
 
     // Colors: the "Ivan Night" theme around it (NavigationScreen: accent color, high contrast)
     BackHandler { if (page == MenuPage.ROOT) onDismiss() else onPage(menuParent(page)) }
-    FullScreenMenu {
+    FullScreenMenu(swipe.touch) {
         if (twoPane) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 SectionList(
@@ -179,10 +182,10 @@ private val SECTION_LIST_WIDTH = 280.dp
 
 /** The menu over the whole screen (no map beside or behind it), content width capped on large tablets. */
 @Composable
-private fun FullScreenMenu(content: @Composable () -> Unit) {
+private fun FullScreenMenu(modifier: Modifier, content: @Composable () -> Unit) {
     val shown = remember { MutableTransitionState(false) }.apply { targetState = true }
     AnimatedVisibility(shown, enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 12 }) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 1100.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)) { content() }
             }
@@ -211,13 +214,3 @@ internal fun MenuItem(icon: ImageVector, title: String, subtitle: String, onClic
         }
     }
 }
-
-// ---------------------------------------------------------------- maps & terrain
-
-// ---------------------------------------------------------------- display
-
-// ---------------------------------------------------------------- about
-
-// ---------------------------------------------------------------- modules
-
-// ---------------------------------------------------------------- building blocks

@@ -28,7 +28,7 @@ class SettingsTest {
     @Test
     fun `all switches are off by default`() {
         val s = Settings(FakeContext(tmp))
-        for (on in listOf(s.highContrast, s.hidePois, s.colorBySurface, s.autoZoom, s.compassWhenStanding, s.showSpeed, s.showStatusLine, s.elevationCard, s.splitView)) assertFalse(on)
+        for (on in listOf(s.highContrast, s.hidePois, s.colorBySurface, s.autoZoom, s.compassWhenStanding, s.showCompass, s.showZoomLevel, s.safetyNoticeSeen, s.showSpeed, s.showStatusLine, s.elevationCard, s.splitView)) assertFalse(on)
         assertEquals(NightMode.OFF, s.nightMode)
         assertEquals(IvanAccent.ICE, s.accent)
         assertEquals(1.0f, s.mapScale); assertEquals(1.0f, s.labelScale)
@@ -47,10 +47,12 @@ class SettingsTest {
     fun `changes are kept for the next start`() {
         val ctx = FakeContext(tmp)
         Settings(ctx).apply {
+            showCompass = true; showZoomLevel = true; safetyNoticeSeen = true
             autoZoom = true; nightMode = NightMode.AUTO; accent = IvanAccent.entries.last(); mapScale = 1.4f
             saveLastPosition(46.5, 14.2, 12)
         }
         val s = Settings(ctx)
+        assertTrue(s.showCompass && s.showZoomLevel && s.safetyNoticeSeen)
         assertEquals(true, s.autoZoom); assertEquals(NightMode.AUTO, s.nightMode); assertEquals(IvanAccent.entries.last(), s.accent)
         assertEquals(1.4f, s.mapScale)
         val (lat, lon, z) = s.lastPosition()!!

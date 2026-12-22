@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /** Follow mode and auto-zoom resume this long after the last touch/manual zoom (like DMD2). */
 private const val RESUME_AFTER_MS = 10_000L
@@ -67,6 +69,15 @@ internal class MapCamera(context: Context, private val map: IvanMap) {
     /** Pose currently shown. */
     val shown: DisplayPose? get() = animation.shown
     val compass = CompassHeading(context)
+    /** The device compass turns the map right now (standing, track-up) – for the needle on the map. */
+    var compassTurns by mutableStateOf(false)
+    /** Last zoom with the device's keys – for the zoom level shown for a moment; null once it was shown. */
+    var keyZoom by mutableStateOf<KeyZoom?>(null)
+
+    fun zoomByKey(d: Int) {
+        manualZoom(d)
+        keyZoom = KeyZoom(map.zoomLevel, zoomTicks)
+    }
 
     fun manualZoom(d: Int) {
         zoomPausedUntil = SystemClock.elapsedRealtime() + RESUME_AFTER_MS
@@ -98,6 +109,9 @@ internal class MapCamera(context: Context, private val map: IvanMap) {
         if (!follow && resumesFollow(s?.speedMps, gpsOk, elapsed - lastTouch)) follow = true
     }
 }
+
+/** Zoom [level] reached with a key; [tick] differs for every press, also at the end of the zoom range. */
+internal data class KeyZoom(val level: Int, val tick: Int)
 
 /** Follow mode comes back by itself: riding (GPS fine, faster than walking) some time after the last touch. */
 internal fun resumesFollow(speedMps: Double?, gpsOk: Boolean, sinceTouchMs: Long): Boolean =
@@ -132,9 +146,13 @@ internal class AppliedCamera {
 internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Settings, paused: Boolean) {
     // Panning or turning the map by hand pauses follow mode (resumes automatically)
     DisposableEffect(map) {
+        val slop = ViewConfiguration.get(map.view.context).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
         map.view.setOnTouchListener { _, ev ->
             camera.lastTouch = SystemClock.elapsedRealtime()
-            if (ev.actionMasked == MotionEvent.ACTION_MOVE && ev.historySize > 0) camera.follow = false
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) { downX = ev.x; downY = ev.y }
+            if (ev.actionMasked == MotionEvent.ACTION_MOVE && (ev.pointerCount > 1 || hypot(ev.x - downX, ev.y - downY) > slop)) camera.follow = false
             if (ev.actionMasked == MotionEvent.ACTION_MOVE || ev.actionMasked == MotionEvent.ACTION_UP) {
                 camera.rotation.floatValue = map.currentRotation
             }
@@ -142,7 +160,7 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
         }
         onDispose { map.view.setOnTouchListener(null) }
     }
-    LaunchedEffect(map) { zoomKeys.collect { camera.manualZoom(it) } }
+    LaunchedEffect(map) { zoomKeys.collect { camera.zoomByKey(it) } }
 
     // Start at the last map position (until the first fix) and always at the last zoom level –
     // also after a map reload, as auto-zoom is optional
@@ -161,7 +179,7 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
     val compassOn = settings.compassWhenStanding && camera.trackUp && camera.follow && compass.available && !paused
     DisposableEffect(compassOn) {
         if (compassOn) compass.start()
-        onDispose { compass.stop() }
+        onDispose { compass.stop(); camera.compassTurns = false }
     }
     // After a replayed ride the shown pose is the ride's: start again from the next real fix – otherwise
     // the replay's last direction stays (arrow, turned map) until the rider moves
@@ -185,6 +203,7 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
                 coroutineScope {
                     val turning = if (compassOn) launch {
                         compass.heading.collect { h ->
+                            camera.compassTurns = h != null
                             if (h != null && abs(angleDiff(map.currentRotation.toDouble(), -h)) > 0.3) {
                                 map.rotateTo(-h.toFloat()); camera.rotation.floatValue = map.currentRotation
                             }
@@ -207,7 +226,9 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
             if (t - lastFrame < FRAME_NS) continue
             lastFrame = t
             var pose = animation.at(t)
-            if (useCompass) compass.heading.value?.let { pose = pose.copy(headingDeg = it) }
+            val compassHeading = if (useCompass) compass.heading.value else null
+            compassHeading?.let { pose = pose.copy(headingDeg = it) }
+            camera.compassTurns = compassHeading != null
             val zoom = if (settings.autoZoom && camera.zoomPausedUntil == 0L) s.autoZoom else null
             // Redraw only on a real change – standing still, the engine keeps the pose identical
             if (applied.changed(pose, follow, trackUp, zoom, map.zoomLevel)) map.update(pose, follow, trackUp, zoom)

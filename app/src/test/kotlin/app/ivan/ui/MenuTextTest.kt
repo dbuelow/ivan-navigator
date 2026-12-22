@@ -21,6 +21,26 @@ class MenuTextTest {
     }
 
     @Test
+    fun `a swipe goes to the page beside, from a sub-page only back`() {
+        val order = listOf(MenuPage.ROOT, MenuPage.TRACKS, MenuPage.MAPS, MenuPage.DISPLAY, MenuPage.MODULES)
+        order.zipWithNext { a, b ->
+            assertEquals(b, swipeTarget(a, forward = true)); assertEquals(a, swipeTarget(b, forward = false))
+        }
+        assertNull(swipeTarget(MenuPage.ROOT, forward = false)); assertNull(swipeTarget(MenuPage.MODULES, forward = true))
+        for ((sub, parent) in listOf(MenuPage.DOWNLOAD to MenuPage.MAPS, MenuPage.MODULE to MenuPage.MODULES, MenuPage.ABOUT to MenuPage.ROOT)) {
+            assertEquals(parent, swipeTarget(sub, forward = false)); assertNull(swipeTarget(sub, forward = true))
+        }
+    }
+
+    @Test
+    fun `a swipe turns the page when long enough, or short and fast, not when flung back`() {
+        fun turns(dx: Float, v: Float) = swipeTurns(dx, v, distance = 72f, flingDistance = 24f, flingSpeed = 500f)
+        assertTrue(turns(72f, 0f)); assertTrue(turns(-72f, 0f)); assertFalse(turns(71f, 499f))
+        assertTrue(turns(24f, 500f)); assertTrue(turns(-24f, -500f)); assertFalse(turns(23f, 5000f))
+        assertFalse(turns(200f, -500f)); assertTrue(turns(200f, -499f))
+    }
+
+    @Test
     fun `info figures read right`() {
         val climb = app.ivan.core.nav.TrackStats(91_000.0, 1438, 1906.6, 1815.6, 791.2, 51_000.0)
         assertEquals("↑ 1907 m  ↓ 1816 m · top 791 m", climbText(climb))

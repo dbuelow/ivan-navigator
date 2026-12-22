@@ -58,6 +58,11 @@ internal fun DisplayPage(s: Settings, hasCompass: Boolean, onReload: () -> Unit,
                 "Compass when standing", if (hasCompass) "Track-up also while stopped" else "This device has no compass",
                 s.compassWhenStanding && hasCompass, IvanIcons.Compass, enabled = hasCompass,
             ) { s.compassWhenStanding = it }
+            Divider()
+            SettingRow(
+                "Show compass", if (s.compassWhenStanding || !hasCompass) "Needle on the map while the compass turns it" else "Needs “Compass when standing”",
+                s.showCompass && s.compassWhenStanding && hasCompass, IvanIcons.NorthUp, enabled = hasCompass && s.compassWhenStanding,
+            ) { s.showCompass = it }
         }
     }
     val onMap = @Composable {
@@ -69,14 +74,16 @@ internal fun DisplayPage(s: Settings, hasCompass: Boolean, onReload: () -> Unit,
             Divider()
             SettingRow("Elevation", "Profile ahead, bottom left", s.elevationCard, IvanIcons.Chart) { s.elevationCard = it }
             Divider()
+            SettingRow("Zoom level", "For a moment when zooming with the keys", s.showZoomLevel, IvanIcons.Search) { s.showZoomLevel = it }
+            Divider()
             SettingRow("Track by surface", "Paved · gravel · unpaved · trail", s.colorBySurface, IvanIcons.Layers) { s.colorBySurface = it }
         }
     }
     val setup = @Composable {
         SectionTitle("Set up once")
         Card {
-            Segments("Map size", listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f), s.mapScale, ::percent) { s.mapScale = it; onReload() }
-            Segments("Label size", listOf(0.85f, 1.0f, 1.2f, 1.4f), s.labelScale, ::percent) { s.labelScale = it; onReload() }
+            Segments("Map size", listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f), s.mapScale, ::percent, note = "Roads, symbols, names and tracks – larger shows less area") { s.mapScale = it; onReload() }
+            Segments("Text size", listOf(0.85f, 1.0f, 1.2f, 1.4f), s.labelScale, ::percent, note = "Only the names on the map, on top of the map size") { s.labelScale = it; onReload() }
         }
         Card {
             SettingRow("Hide POI symbols", "Fuel, parking, food … – roads, barriers and names stay", s.hidePois, IvanIcons.Hidden) {

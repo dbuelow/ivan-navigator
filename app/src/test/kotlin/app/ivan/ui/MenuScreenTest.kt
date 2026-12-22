@@ -21,10 +21,14 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
 import app.ivan.core.gpx.GpxFile
 import app.ivan.core.gpx.Waypoint
 import app.ivan.download.CatalogState
@@ -42,11 +46,13 @@ import app.ivan.testing.TestHost
 import app.ivan.testing.straightTrack
 import java.io.File
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 /** The ☰ menu: start page with or without a followed track, the track list, and the modules. */
 class MenuScreenTest : ScreenTest() {
@@ -416,5 +422,60 @@ class MenuScreenTest : ScreenTest() {
         summary = summary(0.99)
         compose.onNodeWithText("No map for this track").assertDoesNotExist()
         compose.onNodeWithText("The maps cover", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a sideways swipe turns the menu pages, scrolling and short drags don't`() {
+        menu()
+        fun swipe(left: Boolean) { compose.onRoot().performTouchInput { if (left) swipeLeft() else swipeRight() }; compose.waitForIdle() }
+        for (p in listOf(MenuPage.TRACKS, MenuPage.MAPS, MenuPage.DISPLAY, MenuPage.MODULES, MenuPage.MODULES)) { swipe(left = true); assertEquals(p, page) }
+        swipe(left = false); assertEquals(MenuPage.DISPLAY, page)
+        compose.onRoot().performTouchInput { swipeUp() }; compose.waitForIdle()
+        assertEquals(MenuPage.DISPLAY, page)
+        compose.onRoot().performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(-90f, 0f)); advanceEventTime(500); up() }
+        compose.waitForIdle(); assertEquals(MenuPage.DISPLAY, page)
+        page = MenuPage.DOWNLOAD
+        swipe(left = true); assertEquals(MenuPage.DOWNLOAD, page)
+        swipe(left = false); assertEquals(MenuPage.MAPS, page)
+    }
+
+    @Test
+    fun `About names every project with its license and link, and says what Ivan is not liable for`() {
+        page = MenuPage.ABOUT
+        menu()
+        for (name in listOf("OpenAndroMaps", "OpenStreetMap", "Elevate", "Mapsforge")) compose.onNodeWithText(name).assertExists()
+        for (license in listOf("CC BY-NC-ND 4.0 (creative", "ODbL)", "CC BY-NC-SA 4.0 (non", "LGPL-3.0")) {
+            assertTrue(compose.onAllNodesWithText(license, substring = true).fetchSemanticsNodes().isNotEmpty(), license)
+        }
+        compose.onNodeWithText("Donate").performScrollTo().performClick()
+        compose.onNodeWithText("openandromaps.org/en/donate").assertExists()
+        compose.onNodeWithText("at your own risk", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("do not endorse it", substring = true).assertExists()
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w1280dp-h800dp-xhdpi")
+    fun `About in two columns on a wide screen, without a back button`() {
+        page = MenuPage.ABOUT
+        menu()
+        val ivan = compose.onNodeWithText("Ivan – the navigator").fetchSemanticsNode().boundsInRoot
+        val maps = compose.onNodeWithText("OpenAndroMaps").fetchSemanticsNode().boundsInRoot
+        assertTrue(maps.left > ivan.right, "$ivan $maps")
+    }
+
+    @Test
+    fun `the compass needle can only be switched on with the compass`() {
+        val sensors = shadowOf(app.getSystemService(android.hardware.SensorManager::class.java))
+        sensors.addSensor(org.robolectric.shadows.SensorBuilder.newBuilder().setType(android.hardware.Sensor.TYPE_ROTATION_VECTOR).build())
+        Settings(app).apply { compassWhenStanding = false; showCompass = false }
+        page = MenuPage.DISPLAY
+        menu()
+        compose.onNodeWithText("Show compass").performScrollTo().performClick()
+        assertFalse(Settings(app).showCompass)
+        compose.onNodeWithText("Compass when standing").performClick()
+        compose.onNodeWithText("Show compass").performClick()
+        assertTrue(Settings(app).showCompass)
+        compose.onNodeWithText("Zoom level").performScrollTo().performClick()
+        assertTrue(Settings(app).showZoomLevel)
     }
 }

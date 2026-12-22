@@ -39,6 +39,12 @@ class Settings(context: Context) {
     var autoZoom by pref(prefs.getBoolean("autoZoom", false)) { putBoolean("autoZoom", it) }
     /** Track-up while standing: turn the map with the device compass (the GPS course needs movement). */
     var compassWhenStanding by pref(prefs.getBoolean("compassWhenStanding", false)) { putBoolean("compassWhenStanding", it) }
+    /** A needle on the map while the device compass turns it ([compassWhenStanding]). */
+    var showCompass by pref(prefs.getBoolean("showCompass", false)) { putBoolean("showCompass", it) }
+    /** The zoom level for a moment after zooming with the device's keys. */
+    var showZoomLevel by pref(prefs.getBoolean("showZoomLevel", false)) { putBoolean("showZoomLevel", it) }
+    /** The safety notice of the first start was confirmed. */
+    var safetyNoticeSeen by pref(prefs.getBoolean("safetyNoticeSeen", false)) { putBoolean("safetyNoticeSeen", it) }
     var showSpeed by pref(prefs.getBoolean("showSpeed", false)) { putBoolean("showSpeed", it) }
     /** Clock, battery and GPS altitude at the top (the system status bar is hidden). */
     var showStatusLine by pref(prefs.getBoolean("showStatusLine", false)) { putBoolean("showStatusLine", it) }

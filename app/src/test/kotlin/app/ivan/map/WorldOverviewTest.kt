@@ -114,8 +114,8 @@ class WorldOverviewTest {
     @Test
     fun `with an overview the map zooms out as far as the file goes`() {
         assertEquals(5, minZoomFor(null))
-        assertEquals(1, minZoomFor(1))
-        assertEquals(1, minZoomFor(0), "zoom 0 would be one tile – not offered")
+        assertEquals(2, minZoomFor(1), "zoom 1 shows less than the screen can hold")
+        assertEquals(2, minZoomFor(2))
         assertEquals(3, minZoomFor(3))
         assertEquals(5, minZoomFor(8), "a file starting further in: the vector maps keep their limit")
     }

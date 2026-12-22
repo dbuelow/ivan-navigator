@@ -37,6 +37,7 @@ import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.modules.Modules
 import app.ivan.settings.NightMode
 import app.ivan.settings.Settings
+import app.ivan.ui.SafetyNotice
 import java.io.Closeable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -84,6 +85,8 @@ internal fun MapScreen(incomingGpx: MutableState<Uri?>) {
         }
         else -> NavigationScreen(m, storage, addMaps, incomingGpx)
     }
+    val settings = remember { Settings(context) }
+    if (m != null && !settings.safetyNoticeSeen) SafetyNotice { settings.safetyNoticeSeen = true }
 }
 
 /**

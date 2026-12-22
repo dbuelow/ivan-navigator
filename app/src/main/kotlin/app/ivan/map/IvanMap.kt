@@ -9,25 +9,26 @@ import app.ivan.core.GeoPoint
 import app.ivan.core.angleDiff
 import app.ivan.core.destination
 import app.ivan.core.nav.DisplayPose
+import kotlin.math.abs
 import org.mapsforge.core.model.BoundingBox
 import org.mapsforge.core.model.LatLong
 import org.mapsforge.core.model.Rotation
 import org.mapsforge.core.util.LatLongUtils
 import org.mapsforge.core.util.MercatorProjection
 import org.mapsforge.map.android.graphics.AndroidGraphicFactory
+import org.mapsforge.map.android.input.TouchGestureHandler
 import org.mapsforge.map.android.mbtiles.TileMBTilesLayer
-import org.mapsforge.map.layer.cache.InMemoryTileCache
-import org.mapsforge.map.layer.hills.DemFolder
 import org.mapsforge.map.android.util.AndroidUtil
 import org.mapsforge.map.android.view.MapView
 import org.mapsforge.map.datastore.MapDataStore
+import org.mapsforge.map.layer.cache.InMemoryTileCache
 import org.mapsforge.map.layer.hills.AdaptiveClasyHillShading
+import org.mapsforge.map.layer.hills.DemFolder
 import org.mapsforge.map.layer.hills.HillsRenderConfig
 import org.mapsforge.map.layer.hills.MemoryCachingHgtReaderTileSource
 import org.mapsforge.map.layer.labels.LabelLayer
 import org.mapsforge.map.layer.renderer.TileRendererLayer
 import org.mapsforge.map.rendertheme.XmlRenderTheme
-import kotlin.math.abs
 
 /** Appearance options that need a map reload when changed. */
 data class MapLook(val mapScale: Float, val labelScale: Float, val dem: DemFolder?, val hidePois: Boolean = false)
@@ -55,6 +56,9 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         model.frameBufferModel.overdrawFactor = 1.2
         // Two-finger twist rotates the map (off by default in Mapsforge)
         touchGestureHandler.isRotationEnabled = true
+        // Mapsforge drops the turn of every touch event less than this (25 ms) after the last one – at 60 events a second
+        // about every other, so the map turned less far than the fingers. Below 0: every event counts
+        TouchGestureHandler.DELTA_TIME = -1
     }
 
     /** All map files as one data store (also used to read fuel stations/surfaces along tracks). */
@@ -178,7 +182,8 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
             view.rotate(Rotation(rotationDeg.toFloat(), w / 2f, h / 2f))
         }
 
-        if (trackUp && heading != null && h > 0) {
+        // Not on the overview: it is north up, and a share of the screen is thousands of kilometers there
+        if (trackUp && heading != null && h > 0 && !overviewShowing) {
             // Map center is LOOK_AHEAD (fraction of the height) ahead of the own position
             val mapSize = MercatorProjection.getMapSize(position.zoomLevel, view.model.displayModel.tileSize)
             val metersPerPixel = MercatorProjection.calculateGroundResolution(pose.lat, mapSize)

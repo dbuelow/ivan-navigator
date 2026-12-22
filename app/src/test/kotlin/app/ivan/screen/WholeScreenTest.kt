@@ -2,6 +2,7 @@ package app.ivan.screen
 
 import android.Manifest
 import android.net.Uri
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.runtime.MutableState
@@ -24,6 +25,7 @@ import app.ivan.gpx.GpxRepository
 import app.ivan.location.LocationHub
 import app.ivan.location.Navigation
 import app.ivan.map.TracksLayer
+import app.ivan.map.writeTinyOverview
 import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.modules.Modules
 import app.ivan.settings.NightMode
@@ -59,6 +61,7 @@ class WholeScreenTest : ScreenTest() {
 
     @Before fun setUp() {
         AndroidGraphicFactory.createInstance(app)
+        Settings(app).safetyNoticeSeen = true
         Modules.init(app)
         shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.POST_NOTIFICATIONS)
         writeTinyMap(File(File(app.getExternalFilesDir(null), "maps"), "Tiny.map"), 45.9, 13.9, 46.2, 14.2)
@@ -166,6 +169,87 @@ class WholeScreenTest : ScreenTest() {
         waitFor("Track up")
         assertEquals("Track-up turns the map once you ride (GPS course)", ShadowToast.getTextOfLatestToast())
         compose.onNodeWithText("Center").performClick()
+    }
+
+    @Test
+    fun `zooming with the keys shows the level for a moment, only if switched on`() {
+        show { showZoomLevel = true }
+        val before = mapView.model.mapViewPosition.zoomLevel.toInt()
+        compose.mainClock.autoAdvance = false // the time shown is over at once otherwise
+        zoomKeys.tryEmit(-1)
+        compose.mainClock.advanceTimeBy(300)
+        compose.onNodeWithText("Zoom").assertExists()
+        compose.onNodeWithText("${before - 1}").assertExists()
+        compose.mainClock.advanceTimeBy(ZOOM_BADGE_MS)
+        compose.onNodeWithText("Zoom").assertDoesNotExist()
+    }
+
+    @Test
+    fun `without the switch zooming with the keys shows nothing`() {
+        show()
+        val before = mapView.model.mapViewPosition.zoomLevel.toInt()
+        zoomKeys.tryEmit(-1)
+        compose.waitUntil(5_000) { mapView.model.mapViewPosition.zoomLevel.toInt() == before - 1 }
+        compose.waitForIdle()
+        compose.onNodeWithText("Zoom").assertDoesNotExist()
+    }
+
+    @Test
+    fun `turning with two fingers turns the map as far as the fingers`() {
+        show()
+        val map = mapView
+        val r = 200.0
+        fun event(action: Int, deg: Double): MotionEvent {
+            val rad = Math.toRadians(deg); val cx = map.width / 2f; val cy = map.height / 2f
+            val props = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i } }
+            val at = Array(2) { i -> MotionEvent.PointerCoords().apply { val s = if (i == 0) 1 else -1; x = cx + (s * r * Math.cos(rad)).toFloat(); y = cy + (s * r * Math.sin(rad)).toFloat() } }
+            return MotionEvent.obtain(0, 0, action, 2, props, at, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        }
+        compose.runOnIdle {
+            map.touchGestureHandler.onTouchEvent(event(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0.0))
+            for (d in 1..75) map.touchGestureHandler.onTouchEvent(event(MotionEvent.ACTION_MOVE, d.toDouble()))
+        }
+        // Mapsforge starts turning after 15°, from then on degree by degree – however quickly the events follow
+        assertEquals(60f, map.mapRotation.degrees, 1.5f)
+    }
+
+    @Test
+    fun `dragging the map stops following, a shaky tap does not`() {
+        show(); rideOnto()
+        fun touch(action: Int, x: Float) = compose.runOnIdle { MotionEvent.obtain(0, 0, action, x, 300f, 0).let { mapView.dispatchTouchEvent(it); it.recycle() } }
+        fun centre() = mapView.model.mapViewPosition.center.latitude
+        touch(MotionEvent.ACTION_DOWN, 300f); touch(MotionEvent.ACTION_MOVE, 303f); touch(MotionEvent.ACTION_UP, 303f)
+        val before = centre()
+        ride(1000, 1300)
+        assertTrue(centre() > before + 0.001, "still following")
+        touch(MotionEvent.ACTION_DOWN, 300f); touch(MotionEvent.ACTION_MOVE, 420f)
+        compose.waitForIdle()
+        val held = centre()
+        ride(1312, 1600)
+        assertEquals(held, centre(), 0.0005, "the map stays where the finger holds it")
+        touch(MotionEvent.ACTION_UP, 420f)
+    }
+
+    @Test
+    fun `zoomed out to the overview the position is in the middle, zoomed in it leaves room ahead`() {
+        writeTinyOverview(File(File(app.getExternalFilesDir(null), "maps"), "World.mbtiles"))
+        show()
+        val at = rideOnto()
+        fun ahead() = mapView.model.mapViewPosition.center.latitude - LocationHub.state.value!!.display.lat
+        compose.waitUntil(5_000) { ahead() > 0.0005 }
+        repeat(20) { zoomKeys.tryEmit(-1); compose.waitForIdle() }
+        compose.waitUntil(5_000) { mapView.model.mapViewPosition.zoomLevel.toInt() == 2 }
+        ride(at + 12, at + 60)
+        assertEquals(0.0, ahead(), 0.01)
+    }
+
+    @Test
+    fun `the safety notice shows once`() {
+        show { safetyNoticeSeen = false }
+        waitFor("Before you ride")
+        compose.onNodeWithText("Understood").performClick()
+        compose.waitUntil(5_000) { !has("Before you ride") }
+        assertTrue(Settings(app).safetyNoticeSeen)
     }
 
     @Test

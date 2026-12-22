@@ -3,6 +3,7 @@ package app.ivan.screen
 import android.os.SystemClock
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +51,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -224,6 +227,7 @@ private fun MapArea(
             // Top: speed (optional) – GPS problems are always shown; below it the next curve
             if (!guided && (settings.showSpeed || !gps.gpsOk || gps.justFound)) SpeedCard(nav, gps)
             if (!guided && gps.gpsOk) nav?.nextCurve?.takeIf { it.distanceM <= 1500 }?.let { CurveCard(it, Modifier.fillMaxWidth()) }
+            if (settings.showCompass && camera.compassTurns) CompassNeedle { camera.rotation.floatValue }
 
             Spacer(Modifier.weight(1f))
 
@@ -241,6 +245,8 @@ private fun MapArea(
                 NavPanel(s, { -camera.rotation.floatValue }, Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(end = edge, top = topOffset), minWidth = cardWidth)
             }
         }
+
+        if (settings.showZoomLevel) camera.keyZoom?.let { ZoomBadge(it, Modifier.align(Alignment.Center)) { camera.keyZoom = null } }
 
         Dock(dock, camera, map, settings, compact, CONTROLS_VISIBLE_MS, onMenu, Modifier.align(Alignment.BottomCenter))
 
@@ -279,6 +285,37 @@ private fun StatusLineHost(gps: GpsStatus, nav: NavState?, chips: List<StatusChi
         modifier, chips = chips, chipsOnly = chipsOnly,
     )
 }
+
+/** Where north is while the device compass turns the map; [rotation] of the map is read in the draw phase only. */
+@Composable
+internal fun CompassNeedle(rotation: () -> Float) {
+    Box(
+        Modifier.size(56.dp).mapCard(radius = 28.dp).semantics { contentDescription = "Compass turns the map" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(40.dp).graphicsLayer { rotationZ = rotation() }) {
+            val c = size.width / 2
+            val half = size.width * 0.2f
+            for ((tip, color) in listOf(0f to NORTH_RED, size.height to Color.White)) {
+                drawPath(Path().apply { moveTo(c, tip); lineTo(c + half, size.height / 2); lineTo(c - half, size.height / 2); close() }, color)
+            }
+        }
+    }
+}
+
+private val NORTH_RED = Color(0xFFFF5252)
+
+/** The zoom level in the middle of the map for [ZOOM_BADGE_MS] after the last key press. */
+@Composable
+internal fun ZoomBadge(zoom: KeyZoom, modifier: Modifier, onDone: () -> Unit) {
+    LaunchedEffect(zoom) { delay(ZOOM_BADGE_MS); onDone() }
+    Column(modifier.mapCard().padding(horizontal = 22.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("${zoom.level}", color = Color.White, fontSize = 40.sp, style = MapNumber)
+        Text("Zoom", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+    }
+}
+
+internal const val ZOOM_BADGE_MS = 1_500L
 
 /** True if [text] fits on one line of [widthPx] in [style]. */
 @Composable
