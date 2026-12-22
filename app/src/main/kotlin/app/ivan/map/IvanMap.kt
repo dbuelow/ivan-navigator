@@ -50,8 +50,9 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         model.displayModel.setUserScaleFactor(look.mapScale)
         model.mapViewPosition.zoomLevelMin = minZoomFor(overview?.minZoom).toByte()
         model.mapViewPosition.zoomLevelMax = 20
-        // Track-up: larger buffer so rotating doesn't leave empty corners
-        model.frameBufferModel.overdrawFactor = 1.5
+        // The buffer edge is the screen diagonal times this: corners are covered at any rotation, 1.2 leaves room for
+        // panning. Every map frame draws all of it (1.5 cost half as much CPU again, Review 21 A3)
+        model.frameBufferModel.overdrawFactor = 1.2
         // Two-finger twist rotates the map (off by default in Mapsforge)
         touchGestureHandler.isRotationEnabled = true
     }
