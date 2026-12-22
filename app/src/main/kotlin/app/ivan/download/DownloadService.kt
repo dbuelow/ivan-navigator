@@ -30,7 +30,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.mapsforge.map.reader.MapFile
 import java.io.File
-import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -42,7 +41,6 @@ class DownloadService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var worker: Job? = null
-    @Volatile private var cancelId: String? = null
     /**
      * Android stopped the service (time limit) or it is being destroyed. The transfer runs blocking on its own
      * thread – cancelling the coroutine doesn't end it – so it checks this with every block.
@@ -71,11 +69,9 @@ class DownloadService : Service() {
     }
 
     private fun cancel(id: String) {
-        queue.removeAll { it.id == id }.also { removed -> if (removed) DownloadHub.put(DownloadJob(requestFor(id) ?: return, Phase.FAILED, error = "cancelled")) }
-        cancelId = id
+        val waiting = queue.cancel(id) ?: return
+        DownloadHub.put(DownloadJob(waiting, Phase.FAILED, error = "cancelled"))
     }
-
-    private fun requestFor(id: String) = DownloadHub.jobs.value.firstOrNull { it.id == id }?.request
 
     private suspend fun drain() {
         cleanUpOldPartials(this)
@@ -95,8 +91,7 @@ class DownloadService : Service() {
 
     private suspend fun processQueue() {
         while (true) {
-            val req = queue.poll() ?: break
-            cancelId = null
+            val req = queue.next() ?: break
             try {
                 when (req) {
                     is DownloadRequest.OamMap -> downloadMap(req)
@@ -137,7 +132,7 @@ class DownloadService : Service() {
     /** Ends the transfer: Android stopped the service ([Stopped], partial kept) or the rider cancelled ([Cancelled]). */
     private fun checkCancel(req: DownloadRequest) {
         if (stopping) throw Stopped()
-        if (cancelId == req.id) throw Cancelled()
+        if (queue.isCancelled(req.id)) throw Cancelled()
     }
 
     // ---------------------------------------------------------------- maps
@@ -283,12 +278,13 @@ class DownloadService : Service() {
         }
 
         /** Hand-over within the process (requests are plain objects). */
-        private val queue = ConcurrentLinkedQueue<DownloadRequest>()
+        private val queue = DownloadQueue()
 
         fun enqueue(context: Context, request: DownloadRequest) {
             if (DownloadHub.jobs.value.any { it.id == request.id && it.active }) return
-            queue += request
+            // Shown first: the running worker may take it from the queue at once
             DownloadHub.put(DownloadJob(request, Phase.QUEUED))
+            queue.add(request)
             context.startForegroundService(Intent(context, DownloadService::class.java))
         }
 

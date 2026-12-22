@@ -60,7 +60,7 @@ class RecordingTest {
     @TempDir lateinit var tmp: File
 
     @BeforeEach fun sdk() { PositionFiles.sdkInt = 36 }
-    @AfterEach fun reset() { TrackRecorder.stop(); PositionFiles.sdkInt = 36 }
+    @AfterEach fun reset() { TrackRecorder.openWriter = ::FileRecordingWriter; TrackRecorder.stop(); PositionFiles.sdkInt = 36 }
 
     private fun fix(i: Int, accuracy: Double = 5.0) = GpsFix(46.0 + i * 0.0002, 14.0, 10.0, 0.0, accuracy, 1_000_000L + i * 2000L, altitudeM = 300.0 + i)
 
@@ -373,5 +373,119 @@ class RecordingTest {
         TrackRecorder.init(ctx)
         assertFalse(TrackRecorder.recording.value)
         assertNull(prefs.getString("file", null), "and forgotten for good")
+    }
+
+    /** A storage with [free] bytes left; writes beyond that fail like a full disk. */
+    private class Storage(var free: Int) {
+        var broken = false
+        fun open(f: File): RecordingWriter {
+            if (broken) throw java.io.IOException("ENOSPC")
+            val w = FileRecordingWriter(f)
+            return object : RecordingWriter {
+                override fun write(text: String) {
+                    if (text.length > free) throw java.io.IOException("ENOSPC")
+                    w.write(text); free -= text.length
+                }
+                override fun close() = w.close()
+            }
+        }
+    }
+
+    private fun points(f: File) = f.inputStream().use { GpxParser.parse(it, "x") }.tracks.flatMap { it.points }.size
+
+    @Test
+    fun `a full storage is shown, and the recording goes on in a new segment when there is space (Review 21 A1)`() {
+        val ctx = Ctx(tmp)
+        val storage = Storage(Int.MAX_VALUE)
+        TrackRecorder.openWriter = storage::open
+        TrackRecorder.init(ctx)
+        assertTrue(TrackRecorder.start())
+        gpsRunning()
+        for (i in 0 until 5) TrackRecorder.onFix(fix(i))
+        storage.free = 10
+        for (i in 5 until 10) TrackRecorder.onFix(fix(i))
+        val full = TrackRecorder.stats.value!!
+        assertTrue(full.failed); assertTrue(TrackRecorder.recording.value, "still wanted")
+        assertEquals(5, full.points); assertEquals(4 * 22.2, full.distanceM, 1.0)
+        storage.free = Int.MAX_VALUE
+        for (i in 10 until 13) TrackRecorder.onFix(fix(i))
+        val s = TrackRecorder.stats.value!!
+        assertFalse(s.failed); assertEquals(8, s.points)
+        assertEquals(6 * 22.2, s.distanceM, 1.0, "nothing counted across the gap")
+        val file = assertNotNull(TrackRecorder.stop())
+        assertEquals(listOf(5, 3), file.bufferedReader().useLines { GpxRecording.readSegments(it) }.map { it.size })
+        assertEquals(8, points(file), "valid GPX")
+    }
+
+    @Test
+    fun `stopped on a full storage the file is still valid GPX, or is finished later`() {
+        val ctx = Ctx(tmp)
+        val storage = Storage(Int.MAX_VALUE)
+        TrackRecorder.openWriter = storage::open
+        TrackRecorder.init(ctx); TrackRecorder.start(); gpsRunning()
+        for (i in 0 until 5) TrackRecorder.onFix(fix(i))
+        var tries = 0
+        TrackRecorder.openWriter = { if (tries++ == 0) throw java.io.IOException("ENOSPC") else FileRecordingWriter(it) }
+        assertEquals(4, points(assertNotNull(TrackRecorder.stop())), "the last point made room for the footer")
+
+        // Not even that fits: finished when the recordings are listed with space again
+        TrackRecorder.openWriter = storage::open
+        TrackRecorder.start()
+        for (i in 5 until 10) TrackRecorder.onFix(fix(i))
+        storage.broken = true
+        val file = assertNotNull(TrackRecorder.stop())
+        assertFalse(isFinished(file))
+        assertTrue(file in TrackRecorder.list(ctx)); assertFalse(isFinished(file))
+        storage.broken = false
+        assertTrue(file in TrackRecorder.list(ctx)); assertTrue(isFinished(file))
+        assertEquals(4, points(file))
+    }
+
+    @Test
+    fun `listing the recordings leaves the running one alone`() {
+        val ctx = Ctx(tmp)
+        TrackRecorder.init(ctx); TrackRecorder.start(); gpsRunning()
+        for (i in 0 until 3) TrackRecorder.onFix(fix(i))
+        assertTrue(TrackRecorder.list(ctx).isEmpty())
+        assertFalse(isFinished(TrackRecorder.stats.value!!.file))
+        for (i in 3 until 5) TrackRecorder.onFix(fix(i))
+        assertEquals(5, points(TrackRecorder.stop()!!))
+    }
+
+    @Test
+    fun `without space a recording does not start`() {
+        val ctx = Ctx(tmp)
+        TrackRecorder.openWriter = Storage(10)::open
+        TrackRecorder.init(ctx)
+        assertFalse(TrackRecorder.start())
+        assertFalse(TrackRecorder.recording.value)
+        assertTrue(TrackRecorder.dir(ctx).list()!!.isEmpty(), "no empty file left")
+    }
+
+    @Test
+    fun `an interrupted recording that can not be opened says so and goes on later (Review 21 B3)`() {
+        val ctx = Ctx(tmp)
+        val file = unfinished(File(TrackRecorder.dir(ctx), "Ride_x.gpx"))
+        ctx.getSharedPreferences("recording", 0).edit().putString("file", file.name).putLong("startedAt", 5L).apply()
+        val storage = Storage(Int.MAX_VALUE).apply { broken = true }
+        TrackRecorder.openWriter = storage::open
+        TrackRecorder.init(ctx); waitResumed()
+        val s = TrackRecorder.stats.value!!
+        assertTrue(s.failed); assertFalse(s.resuming); assertEquals(3, s.points)
+        storage.broken = false
+        gpsRunning(10)
+        for (i in 10 until 13) TrackRecorder.onFix(fix(i))
+        assertFalse(TrackRecorder.stats.value!!.failed)
+        val done = TrackRecorder.stop()!!
+        assertEquals(listOf(3, 3), done.bufferedReader().useLines { GpxRecording.readSegments(it) }.map { it.size })
+        assertEquals(6, points(done))
+    }
+
+    @Test
+    fun `a write that fails on the device leaves no half line`() {
+        // /dev/full takes nothing, like a full disk
+        val w = FileRecordingWriter(File("/dev/full"))
+        kotlin.test.assertFailsWith<java.io.IOException> { w.write("x") }
+        w.close()
     }
 }

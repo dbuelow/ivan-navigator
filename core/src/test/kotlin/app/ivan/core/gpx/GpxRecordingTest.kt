@@ -2,6 +2,7 @@ package app.ivan.core.gpx
 
 import app.ivan.core.GeoPoint
 import app.ivan.core.destination
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -184,5 +185,32 @@ class GpxRecordingTest {
         r.resume(listOf(listOf(GeoPoint(46.0, 14.0), GeoPoint(46.001, 14.0)), listOf(GeoPoint(47.0, 14.0))))
         assertTrue(r.startsSegment)
         assertEquals(111.2, r.distanceM, 0.5)
+    }
+
+    @Test
+    fun `the last point can make room for the footer`() {
+        val f = File.createTempFile("ride", ".gpx")
+        try {
+            val head = GpxRecording.header("Ride") + GpxRecording.point(46.0, 14.0, 300.0, 0L)
+            f.writeText(head + GpxRecording.point(46.1, 14.0, 300.0, 1000L))
+            GpxRecording.dropLastPoint(f)
+            assertEquals(head, f.readText())
+            // Not a point: left alone
+            f.writeText(head + GpxRecording.SEGMENT_BREAK)
+            GpxRecording.dropLastPoint(f)
+            assertEquals(head + GpxRecording.SEGMENT_BREAK, f.readText())
+        } finally { f.delete() }
+    }
+
+    @Test
+    fun `after a point that could not be written a new segment starts at the old distance`() {
+        val f = RecordingFilter()
+        f.accept(46.0, 14.0, 5.0, 0); f.accept(46.001, 14.0, 5.0, 10_000)
+        val d = f.distanceM
+        f.accept(46.002, 14.0, 5.0, 20_000)
+        f.interrupt(d)
+        assertEquals(d, f.distanceM); assertTrue(f.startsSegment)
+        assertTrue(f.accept(46.01, 14.0, 5.0, 20_100))
+        assertEquals(d, f.distanceM, "no distance across the gap")
     }
 }

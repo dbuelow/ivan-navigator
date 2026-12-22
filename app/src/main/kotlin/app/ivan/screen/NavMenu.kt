@@ -14,6 +14,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import app.ivan.BuildConfig
@@ -34,6 +35,7 @@ import app.ivan.ui.TrackActions
 import app.ivan.ui.TrackProgress
 import app.ivan.ui.TrackSummary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -94,6 +96,7 @@ internal fun NavMenu(
     val menuMaps by produceState(emptyList<MapStorage.MapEntry>()) {
         value = withContext(Dispatchers.IO) { storage.entries() }
     }
+    val scope = rememberCoroutineScope()
     val downloadUi = rememberDownloadUi(storage, menuMaps, reload)
     val enabledModules by Modules.enabled.collectAsState()
 
@@ -133,7 +136,12 @@ internal fun NavMenu(
             ?.let { n -> n.match?.let { TrackProgress(it.doneM, it.remainingM, n.nextFuel?.distanceM, n.nextFuel?.item?.name, it.distanceToTrackM.takeIf { _ -> it.offTrack }) } },
         maps = menuMaps,
         onAddMaps = addMaps,
-        onRemoveMap = { entry -> storage.remove(entry); MapDownloads(context).forget(entry.name); reload() },
+        onRemoveMap = { entry ->
+            scope.launch {
+                withContext(Dispatchers.IO) { storage.remove(entry); MapDownloads(context).forget(entry.name) }
+                reload()
+            }
+        },
         settings = settings,
         onReload = reload,
         onPickDem = { pickDem.launch(null) },

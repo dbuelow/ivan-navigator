@@ -69,8 +69,12 @@ class CatalogState(
         data class Failed(val message: String) : Group()
     }
     val groups = mutableStateMapOf<String, Group>()
+    /** Result of "Check for updates": newer maps found, the regions that couldn't be checked, and why. */
+    data class UpdateCheck(val updates: Int, val failedRegions: List<String> = emptyList(), val error: String? = null)
+
     /** Result of the last "Check for updates" (null = not checked yet). */
-    var updates by mutableStateOf<Int?>(null)
+    var lastCheck by mutableStateOf<UpdateCheck?>(null)
+        private set
     /** "Check for updates" is running. */
     var checking by mutableStateOf(false)
         private set
@@ -101,20 +105,34 @@ class CatalogState(
     fun checkUpdates(installed: Map<String, Long>) {
         if (checking) return
         checking = true
-        updates = null
+        lastCheck = null
         scope.launch {
             try {
-                val found = withContext(io) {
-                    OamCatalog.ALL_GROUPS.flatMap { (f, _) ->
-                        runCatching { fetch(f) }.getOrNull().orEmpty().also { if (it.isNotEmpty()) groups[f] = Group.Loaded(it) }
+                val results = withContext(io) {
+                    OamCatalog.ALL_GROUPS.map { (f, label) ->
+                        label to runCatching { fetch(f) }.onSuccess { if (it.isNotEmpty()) groups[f] = Group.Loaded(it) }
                     }
                 }
-                updates = found.count { isUpdate(it, installed[catalogKey(it)]) }
+                lastCheck = UpdateCheck(
+                    updates = results.flatMap { it.second.getOrNull().orEmpty() }.count { isUpdate(it, installed[catalogKey(it)]) },
+                    failedRegions = results.filter { it.second.isFailure }.map { it.first },
+                    error = results.firstNotNullOfOrNull { it.second.exceptionOrNull() }?.let(::connectionError),
+                )
             } finally {
                 checking = false
             }
         }
     }
+}
+
+/** "All maps up to date" only if every region could be asked. */
+internal fun updateText(c: CatalogState.UpdateCheck): String {
+    val found = "${c.updates} update${if (c.updates == 1) "" else "s"} available"
+    val failed = c.failedRegions
+    if (failed.isEmpty()) return if (c.updates == 0) "All maps up to date" else found
+    if (failed.size == OamCatalog.ALL_GROUPS.size) return "Couldn't check. ${c.error}"
+    val where = if (failed.size <= 3) failed.joinToString() else "${failed.size} regions"
+    return (if (c.updates == 0) "No updates found" else found) + " – couldn't check $where"
 }
 
 /** Everything the download parts of the menu need. */
@@ -196,10 +214,10 @@ internal fun DownloadPage(d: DownloadUi, open: Set<String> = emptySet(), onBack:
                 enabled = !catalog.checking,
                 onClick = { catalog.checkUpdates(d.installed) },
             ) { Text(if (catalog.checking) "Checking …" else "Check for updates") }
-            d.catalog.updates?.let { n ->
+            d.catalog.lastCheck?.let { c ->
                 Text(
-                    if (n == 0) "All maps up to date" else "$n update${if (n == 1) "" else "s"} available",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                    updateText(c), style = MaterialTheme.typography.bodyMedium,
+                    color = if (c.failedRegions.isEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(start = 12.dp),
                 )
             }

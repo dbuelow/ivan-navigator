@@ -37,9 +37,22 @@ import app.ivan.module.StatusChip
 import app.ivan.modules.Modules
 import app.ivan.settings.NightMode
 import app.ivan.settings.Settings
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
+import java.io.Closeable
+
+/** [open] on the IO dispatcher. Cancelled meanwhile (screen gone), nobody gets the result: it is closed here. */
+internal suspend fun <T : Closeable> openOffMain(open: () -> T): T {
+    var opened: T? = null
+    try {
+        return withContext(Dispatchers.IO) { open().also { opened = it } }
+    } catch (e: CancellationException) {
+        opened?.close()
+        throw e
+    }
+}
 
 /** Opens the map files; without any map it shows the welcome screen, otherwise the navigation screen. */
 @Composable
@@ -49,7 +62,7 @@ internal fun MapScreen(incomingGpx: MutableState<Uri?>) {
 
     // Open the map files in the background (several GB, header reading takes a moment)
     var maps by remember { mutableStateOf<MapStorage.OpenMaps?>(null) }
-    LaunchedEffect(Unit) { maps = withContext(Dispatchers.IO) { storage.openAll() } }
+    LaunchedEffect(Unit) { maps = openOffMain { storage.openAll() } }
     DisposableEffect(maps) { val m = maps; onDispose { m?.close() } }
 
     // Add maps, then recreate the activity so the map is reloaded

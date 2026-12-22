@@ -79,9 +79,18 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
         val gpx = file.inputStream().buffered().use { GpxParser.parse(it, base) }
         val hash = sha256(file)
         dir.listFiles { f -> f.isFile && f.length() == file.length() }.orEmpty().firstOrNull { sha256(it) == hash }?.let { return it to gpx }
-        val target = uniqueFile(base)
-        file.copyTo(target)
-        return target to gpx
+        // Under its name only when complete: a full storage or a killed app must not leave half a track in the list
+        synchronized(LOCK) {
+            val target = uniqueFile(base)
+            val part = File(dir, "import.part")
+            try {
+                file.copyTo(part, overwrite = true)
+                if (!part.renameTo(target)) throw IOException("cannot save ${target.name}")
+            } finally {
+                part.delete()
+            }
+            return target to gpx
+        }
     }
 
     private fun uniqueFile(base: String): File {
@@ -93,6 +102,7 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
 
     companion object {
         private const val TAG = "GpxImporter"
+        private val LOCK = Any()
         /** Largest single GPX (TET country files are a few MB, ACT ≈ 2.5 MB). */
         const val MAX_GPX_BYTES = 50_000_000L
         /** Largest file to import at all (GPX or ZIP). */

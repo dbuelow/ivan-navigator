@@ -163,7 +163,8 @@ internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, tracksNeedGps: B
     }
     LaunchedEffect(Unit) {
         val wanted = buildList {
-            if (!gps.hasPermission) add(Manifest.permission.ACCESS_FINE_LOCATION)
+            // Both together: some releases of Android 12 ignore a request for the precise location alone
+            if (!gps.hasPermission) { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION) }
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) add(Manifest.permission.POST_NOTIFICATIONS)

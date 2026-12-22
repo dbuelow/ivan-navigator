@@ -77,9 +77,17 @@ private fun RecordingControl(host: ModuleHost, idleTitle: String) {
     val s = c
     RecordControl(
         running = s != null, idleTitle = idleTitle, idleNote = "Records the ridden track as GPX – also with the screen off",
-        activeTitle = "Recording",
-        activeNote = if (s == null) "" else if (s.resuming) "continuing …" else "${km(s.distanceM)} · ${duration(nowMs - s.startedAtMs)}",
-        onStart = { TrackRecorder.start(); host.startGps(); host.redrawMap() },
+        activeTitle = if (s?.failed == true) "Not recording" else "Recording",
+        activeNote = when {
+            s == null -> ""
+            s.resuming -> "continuing …"
+            s.failed -> "Can't write – storage full? ${km(s.distanceM)} are saved, it goes on as soon as there is space."
+            else -> "${km(s.distanceM)} · ${duration(nowMs - s.startedAtMs)}"
+        },
+        onStart = {
+            if (TrackRecorder.start()) { host.startGps(); host.redrawMap() }
+            else Toast.makeText(context, "Can't record – storage full?", Toast.LENGTH_LONG).show()
+        },
         onStop = {
             val f = TrackRecorder.stop()
             host.redrawMap()

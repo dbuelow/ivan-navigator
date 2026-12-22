@@ -57,13 +57,13 @@ object RecordingModule : IvanModule() {
     // A replayed ride (ride log) is not ridden now – not even in debug builds, which record simulated rides
     override fun onFix(fix: GpsFix) { if (host?.replaying?.value != true) TrackRecorder.onFix(fix) }
 
-    override val statusChip: StateFlow<StatusChip?> = TrackRecorder.recording
-        .map { if (it) StatusChip("● REC", RecordRed) else null }
+    override val statusChip: StateFlow<StatusChip?> = TrackRecorder.stats
+        .map { s -> if (s == null) null else if (s.failed) StatusChip("NOT RECORDING", IvanColors.Warn) else StatusChip("● REC", RecordRed) }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     // Updated every 100 m
     override val notificationText: StateFlow<String?> = TrackRecorder.stats
-        .map { s -> s?.let { if (it.resuming) "Recording ride" else "Recording ride · " + String.format(Locale.US, "%.1f km", it.distanceM / 1000) } }
+        .map { s -> s?.let { if (it.failed) "Not recording – storage full?" else if (it.resuming) "Recording ride" else "Recording ride · " + String.format(Locale.US, "%.1f km", it.distanceM / 1000) } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     override val keepsGpsRunning: StateFlow<Boolean> = TrackRecorder.recording

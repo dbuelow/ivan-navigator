@@ -29,7 +29,7 @@ class Settings(context: Context) {
     /** Text size of map labels on top of [mapScale]. Needs a map reload. */
     var labelScale by pref(prefs.getFloat("labelScale", 1.0f)) { putFloat("labelScale", it) }
     var highContrast by pref(prefs.getBoolean("highContrast", false)) { putBoolean("highContrast", it) }
-    var nightMode by pref(NightMode.entries[prefs.getInt("nightMode", if (prefs.getBoolean("night", false)) 1 else 0)]) { putInt("nightMode", it.ordinal) }
+    var nightMode by pref(NightMode.entries.getOrElse(prefs.getInt("nightMode", if (prefs.getBoolean("night", false)) 1 else 0)) { NightMode.OFF }) { putInt("nightMode", it.ordinal) }
     /** Hide POI symbols on the map (fuel, camping, food, water, emergency). Needs a map reload. */
     var hidePois by pref(prefs.getBoolean("hidePois", false)) { putBoolean("hidePois", it) }
     /** Accent color of the menu and the map cards (ice blue or trail lime). */

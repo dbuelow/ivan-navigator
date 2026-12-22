@@ -82,7 +82,6 @@ import app.ivan.map.MapStorage
 import app.ivan.map.TerrainUsage
 import app.ivan.settings.NightMode
 import app.ivan.settings.Settings
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -368,7 +367,7 @@ private fun MapRow(map: MapStorage.MapEntry, onRemove: (MapStorage.MapEntry) -> 
                 mapTitle(map),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(String.format(Locale.US, "%.1f GB", map.sizeBytes / 1e9), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(mb(map.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (confirm) {
             TextButton(onClick = { confirm = false }) { Text("Cancel") }

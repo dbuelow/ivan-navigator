@@ -9,6 +9,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GpxImporterTest {
@@ -115,5 +116,18 @@ class GpxImporterTest {
         val out = ByteArrayOutputStream()
         assertEquals(5, GpxImporter.copyLimited("hello".byteInputStream(), out, 5, "x"))
         assertFailsWith<IllegalArgumentException> { GpxImporter.copyLimited("hello!".byteInputStream(), ByteArrayOutputStream(), 5, "x") }
+    }
+
+    @Test
+    fun `an import that can not be saved leaves nothing in the track folder (Review 21 B2)`() {
+        val src = File(tmp, "src.gpx").apply { writeText(gpxXml("One")) }
+        File(dir, "import.part").writeText("half a track of a killed import")
+        assertEquals("a.gpx", importer.importFile(src, "a.gpx").first.name)
+        assertEquals(listOf("a.gpx"), dir.list()!!.toList())
+        // The partial file can't be written
+        File(dir, "import.part").apply { mkdirs(); File(this, "x").writeText("x") }
+        src.writeText(gpxXml("Two"))
+        assertTrue(runCatching { importer.importFile(src, "b.gpx") }.isFailure)
+        assertFalse(File(dir, "b.gpx").exists())
     }
 }

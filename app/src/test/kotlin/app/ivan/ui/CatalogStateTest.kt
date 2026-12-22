@@ -72,9 +72,29 @@ class CatalogStateTest {
         assertTrue(c.checking)
         advanceUntilIdle()
         assertFalse(c.checking)
-        assertEquals(1, c.updates, "Slovenia is newer, Austria only by less than a day, Italy not installed")
+        assertEquals(CatalogState.UpdateCheck(1), c.lastCheck, "Slovenia is newer, Austria only by less than a day, Italy not installed")
         assertIs<CatalogState.Group.Loaded>(c.groups["europe"])
         assertEquals(OamCatalog.ALL_GROUPS.size - 1, OamCatalog.ALL_GROUPS.count { c.groups[it.first] == null }, "empty folders stay unloaded")
+    }
+
+    @Test
+    fun `without a connection the check says so instead of up to date (Review 21 A2)`() = runTest {
+        val c = CatalogState(this, { throw UnknownHostException("x") }, StandardTestDispatcher(testScheduler))
+        c.checkUpdates(mapOf("Slovenia" to 1L)); advanceUntilIdle()
+        val text = updateText(c.lastCheck!!)
+        assertTrue(text.startsWith("Couldn't check. No connection to the map server"), text)
+        assertFalse(c.checking)
+    }
+
+    @Test
+    fun `regions that could not be checked are named`() = runTest {
+        val day = 86_400_000L
+        val c = CatalogState(this, { f -> if (f == "world") error("HTTP 500") else listOf(map("Slovenia", 10 * day)).filter { f == "europe" } }, StandardTestDispatcher(testScheduler))
+        c.checkUpdates(mapOf("Slovenia" to day)); advanceUntilIdle()
+        assertEquals("1 update available – couldn't check World overview", updateText(c.lastCheck!!))
+        assertEquals("All maps up to date", updateText(CatalogState.UpdateCheck(0)))
+        assertEquals("2 updates available", updateText(CatalogState.UpdateCheck(2)))
+        assertEquals("No updates found – couldn't check 4 regions", updateText(CatalogState.UpdateCheck(0, listOf("a", "b", "c", "d"), "x")))
     }
 
     @Test

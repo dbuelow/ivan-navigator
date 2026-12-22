@@ -36,6 +36,14 @@ class SettingsTest {
     }
 
     @Test
+    fun `an unknown night mode or colour (older version installed again) falls back to the default`() {
+        val ctx = FakeContext(tmp)
+        ctx.getSharedPreferences("ui", 0).edit().putInt("nightMode", 99).putInt("accent", 99).apply()
+        assertEquals(NightMode.OFF, Settings(ctx).nightMode)
+        assertEquals(IvanAccent.ICE, Settings(ctx).accent)
+    }
+
+    @Test
     fun `changes are kept for the next start`() {
         val ctx = FakeContext(tmp)
         Settings(ctx).apply {
