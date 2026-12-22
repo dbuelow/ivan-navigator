@@ -38,6 +38,9 @@ class RecordingPageTest : ScreenTest() {
 
     private var opened = 0
 
+    private fun waitForText(text: String) =
+        compose.waitUntil(3000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
     /** Its row's content in Menu → Modules above its list page. */
     private fun page() = compose.setContent {
         IvanDarkTheme { Column { RecordingModule.Inline(host) { opened++ }; RecordingModule.Detail(host) } }
@@ -64,7 +67,7 @@ class RecordingPageTest : ScreenTest() {
         assertEquals(listOf("redraw"), host.calls, "the map draws the breadcrumb layer")
         page()
         compose.onNodeWithText("Not recording").assertExists()
-        compose.onNodeWithText("No recordings yet", substring = true).assertExists()
+        waitForText("No recordings yet") // the list is read in the background
         compose.onNodeWithText("None yet").assertExists()
         assertEquals("Recordings", RecordingModule.detailTitle)
         assertNull(RecordingModule.disableWarning())
@@ -107,7 +110,7 @@ class RecordingPageTest : ScreenTest() {
         page()
         record(0)
         assertEquals("Nothing recorded yet – discarded", ShadowToast.getTextOfLatestToast())
-        compose.onNodeWithText("No recordings yet", substring = true).assertExists()
+        waitForText("No recordings yet") // the list is read in the background
     }
 
     @Test
@@ -132,7 +135,7 @@ class RecordingPageTest : ScreenTest() {
         compose.onNodeWithContentDescription("Delete recording").performClick()
         compose.onNodeWithText("Delete").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("No recordings yet", substring = true).assertExists()
+        waitForText("No recordings yet") // the list is read in the background
         assertTrue(TrackRecorder.list(app).isEmpty())
     }
 

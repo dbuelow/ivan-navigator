@@ -162,4 +162,16 @@ class GpxParserTest {
         assertEquals(listOf("Test 1", "Test 2", "Day 3"), gpx.tracks.map { it.name })
         assertEquals(listOf(false, false, true), gpx.tracks.map { it.hasOwnName })
     }
+
+    @Test
+    fun `the first description of a waypoint counts, empty ones are left out`() {
+        val gpx = parse(
+            """
+            <gpx version="1.1"><wpt lat="46.0" lon="14.0"><cmt>first</cmt><desc>second</desc></wpt>
+            <wpt lat="46.1" lon="14.0"><cmt></cmt><desc>only</desc></wpt>
+            <trk><trkseg><trkpt lat="46.0" lon="14.0"/><trkpt lat="46.1" lon="14.0"/></trkseg></trk></gpx>
+            """,
+        )
+        assertEquals(listOf<String?>("first", "only"), gpx.waypoints.map { it.description })
+    }
 }

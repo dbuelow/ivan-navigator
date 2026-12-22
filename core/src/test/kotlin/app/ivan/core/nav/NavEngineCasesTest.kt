@@ -119,4 +119,34 @@ class NavEngineCasesTest {
         val dir = app.ivan.core.bearingDegrees(GeoPoint(s.display.lat, s.display.lon), GeoPoint(s.predicted.lat, s.predicted.lon))
         assertEquals(90.0, dir, 2.0)
     }
+
+    @Test
+    fun `gentle bends count as easy curves`() {
+        assertEquals(CurveSeverity.EASY, Curve(0.0, 40.0, -35.0, emptyList()).severity)
+        assertEquals(CurveSeverity.MEDIUM, Curve(0.0, 40.0, 60.0, emptyList()).severity)
+        assertEquals(CurveSeverity.HARD, Curve(0.0, 40.0, -110.0, emptyList()).severity)
+    }
+
+    @Test
+    fun `points recorded twice, exact north-south and east-west tracks keep their bearing`() {
+        fun track(vararg p: Pair<Double, Double>) = app.ivan.core.gpx.Track("t", p.map { app.ivan.core.gpx.TrackPoint(it.first, it.second) })
+        val cases = listOf(
+            0.0 to track(46.0 to 14.0, 46.0 to 14.0, 46.01 to 14.0, 46.01 to 14.0),
+            90.0 to track(0.0 to 14.0, 0.0 to 14.0, 0.0 to 14.01, 0.0 to 14.01),
+        )
+        for ((bearing, tr) in cases) {
+            val e = NavigationEngine().apply { setTrack(tr, false, emptyList()) }
+            assertSame(tr, e.followedTrack)
+            for (d in listOf(0.0, tr.lengthMeters / 2, tr.lengthMeters)) {
+                val p = tr.poseAt(d)
+                val s = e.update(GpsFix(p.lat, p.lon, 10.0, bearing, 4.0, 1_000_000L + (d * 100).toLong()))
+                assertFalse(s.match!!.offTrack)
+                assertEquals(0.0, app.ivan.core.angleDiff(bearing, s.match!!.trackBearingDeg), 0.5)
+            }
+        }
+        // All points in one place: nothing to head for, but no crash either
+        val spot = track(46.0 to 14.0, 46.0 to 14.0, 46.0 to 14.0)
+        val s = NavigationEngine().apply { setTrack(spot, false, emptyList()) }.update(GpsFix(46.0, 14.0, 10.0, 45.0, 4.0, 0L))
+        assertNotNull(s.match)
+    }
 }

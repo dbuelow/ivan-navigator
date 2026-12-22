@@ -245,4 +245,13 @@ class TrackSelectorTest {
             assertTrue(share > 0.98, "${f.name}: on the ridden track only ${"%.1f".format(share * 100)} %")
         }
     }
+
+    @Test
+    fun `a clock set back does not stop the picking`() {
+        val s = selector("a" to a)
+        repeat(3) { s.ride(a, 100.0 + it * 12) }
+        t -= 3_600_000
+        s.ride(a, 136.0)
+        assertEquals(TrackSelector.Decision.Pick("a", false), s.ride(a, 148.0))
+    }
 }
