@@ -2,11 +2,12 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
-## Next
+## 0.4.0 – 2026-12-23
 
 - **Engine data** (new module): coolant temperature, battery voltage, intake air temperature, engine speed and the bike's own
   speed on the map, from an OBD adapter with classic Bluetooth. Every value has its switch in Display, and you can
   set a coolant temperature from which it turns red. Read only.
+- Buttons such as "Map size" are no longer cut off on small screens with a large font.
 
 ## 0.3.8 – 2026-12-22
 

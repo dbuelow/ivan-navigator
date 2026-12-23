@@ -1,6 +1,6 @@
 # Ivan – the navigator: user guide
 
-For version 0.3.8. The menu texts are in English, as in the app.
+For version 0.4.0. The menu texts are in English, as in the app.
 
 **Before you ride:** Ivan is an aid. Maps, tracks and the GPS position can be wrong, outdated or incomplete. Traffic rules,
 signs, closures, nature reserves and private land always come first. Set Ivan up while standing, not while riding. You use
@@ -140,7 +140,7 @@ Extras beyond navigation, all off by default. The whole row is the switch.
 - **Start with the device** opens Ivan when the device starts, for tablets wired to the bike. It needs Android's "Display
   over other apps" permission.
 - **Ride log** (in "Developer") is for testing Ivan. It brings a demo ride in the Netherlands you can replay at home, and logs your
-  own rides after "Start".
+  own rides after "Start" – in the background only while a track is shown.
 
 ### Engine data
 
