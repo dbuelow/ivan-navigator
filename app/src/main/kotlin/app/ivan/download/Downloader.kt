@@ -6,6 +6,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.util.zip.CRC32
+import java.util.zip.CheckedOutputStream
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -51,6 +53,8 @@ class Downloader(
             val failure: IOException = try {
                 val code = c.responseCode
                 val append = code == 206
+                // The server is busy or has a hiccup: worth another attempt, unlike "not found"
+                if (code >= 500 || code == 408 || code == 429) throw IOException("HTTP $code")
                 require(code == 200 || code == 206) { "HTTP $code" }
                 val total = if (append) have + c.contentLengthLong else c.contentLengthLong
                 if (expected > 0 && total > 0) require(total == expected) { "the map changed on the server – open the download page again" }
@@ -80,18 +84,35 @@ class Downloader(
     /**
      * Unpacks the map files ([extension]: Mapsforge *.map or overview *.mbtiles) from a downloaded ZIP into [mapsDir].
      * Each one must pass [verify] (a readable map) before it replaces anything. Only the file name of an entry is
-     * used, never its path. Returns the names.
+     * used, never its path. An archive can lie about its sizes: what it really unpacks to is limited ([MAX_RATIO]) and
+     * never fills the storage; damaged entries are found by their checksum (ZipFile doesn't compare it). Returns the names.
      */
     fun unpackMaps(zipFile: File, mapsDir: File, extension: String = ".map", verify: (File) -> Unit): List<String> = ZipFile(zipFile).use { zip ->
         val entries = zip.entries().toList().filter { !it.isDirectory && it.name.endsWith(extension, ignoreCase = true) }
         require(entries.isNotEmpty()) { "no map in the archive" }
+        var left = maxOf(zipFile.length() * MAX_RATIO, MIN_UNPACK_LIMIT)
         entries.map { e ->
             check()
             val name = safeName(e.name.substringAfterLast('/'))
             require(e.size < 0 || freeBytes(mapsDir) > e.size + UNPACK_RESERVE) { "not enough free storage to unpack" }
             val tmp = File(mapsDir, "$name.tmp")
             try {
-                zip.getInputStream(e).use { input -> tmp.outputStream().use { copy(input, it) } }
+                val crc = CRC32()
+                var size = 0L
+                var sinceFreeCheck = 0L
+                zip.getInputStream(e).use { input ->
+                    CheckedOutputStream(tmp.outputStream(), crc).use { out ->
+                        copy(input, out) { n ->
+                            size += n; left -= n; sinceFreeCheck += n
+                            if (left < 0) throw IOException("the archive unpacks to far more than a map")
+                            if (sinceFreeCheck >= FREE_CHECK_BYTES) {
+                                sinceFreeCheck = 0
+                                if (freeBytes(mapsDir) < UNPACK_RESERVE) throw IOException("not enough free storage to unpack")
+                            }
+                        }
+                    }
+                }
+                if (e.size >= 0 && size != e.size || e.crc >= 0 && crc.value != e.crc) throw IOException("the download is damaged")
                 try { verify(tmp) } catch (x: Exception) { throw IOException("downloaded map is not readable", x) }
                 val target = File(mapsDir, name)
                 if (!tmp.renameTo(target)) throw IOException("cannot store $name")
@@ -165,6 +186,12 @@ class Downloader(
         private const val BLOCK = 256 * 1024
         /** Free space kept when unpacking. */
         const val UNPACK_RESERVE = 50_000_000L
+        /** Unpacked size at most this many times the archive's: maps have about 1.3, overviews up to 1.7. */
+        const val MAX_RATIO = 5L
+        /** Small archives may always unpack to this much. */
+        const val MIN_UNPACK_LIMIT = 20_000_000L
+        /** Free storage is looked at again each time this much was written. */
+        private const val FREE_CHECK_BYTES = 16_000_000L
 
         /** A file name from a URL or archive, reduced to safe characters. */
         fun safeName(name: String) = name.replace(Regex("[^A-Za-z0-9._()+-]"), "_")

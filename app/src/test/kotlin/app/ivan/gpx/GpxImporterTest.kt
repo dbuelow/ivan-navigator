@@ -130,4 +130,30 @@ class GpxImporterTest {
         assertTrue(runCatching { importer.importFile(src, "b.gpx") }.isFailure)
         assertFalse(File(dir, "b.gpx").exists())
     }
+
+    @Test
+    fun `an archive may hold many other files, but not too many tracks`() {
+        val others = Array(GpxImporter.MAX_ZIP_ENTRIES + 100) { "photo$it.jpg" to ByteArray(1) }
+        val file = importer.import(zip(*others, "day.gpx" to gpxXml("Day").toByteArray()).inputStream(), "a.zip").single().first
+        assertEquals("day.gpx", file.name)
+        val many = Array(GpxImporter.MAX_ZIP_ENTRIES + 1) { "t$it.gpx" to ByteArray(1) }
+        val e = assertFailsWith<IllegalArgumentException> { importer.import(zip(*many).inputStream(), "b.zip") }
+        assertTrue("more than" in e.message!!, e.message)
+    }
+
+    @Test
+    fun `the same file imported several times at once is one track`() {
+        val src = File(tmp, "src.gpx").apply { writeText(gpxXml("One")) }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            repeat(10) { round ->
+                dir.listFiles()!!.forEach { it.delete() }
+                val start = java.util.concurrent.CountDownLatch(1)
+                val done = List(8) { pool.submit<String> { start.await(); importer.importFile(src, "a.gpx").first.name } }
+                start.countDown()
+                assertEquals(setOf("a.gpx"), done.map { it.get() }.toSet(), "round $round")
+                assertEquals(listOf("a.gpx"), dir.list()!!.toList())
+            }
+        } finally { pool.shutdownNow() }
+    }
 }

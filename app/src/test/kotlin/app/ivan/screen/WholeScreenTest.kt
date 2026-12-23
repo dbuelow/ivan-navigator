@@ -280,6 +280,17 @@ class WholeScreenTest : ScreenTest() {
     }
 
     @Test
+    fun `a place opened before the ride reaches the track shows the way along it once it does`() {
+        show()
+        val layer = trackLayer
+        compose.runOnIdle { layer.onLongPress(LatLong(46.018, 14.0), null, null) }
+        waitFor("Close")
+        compose.onNodeWithText("Along the track:", substring = true).assertDoesNotExist()
+        rideOnto()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Along the track:", substring = true).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
     fun `a shared GPX is imported and shown, a broken one says why not`() {
         val docs = File(app.cacheDir, "docs").apply { mkdirs() }
         TestDocs.register(docs)
@@ -306,7 +317,7 @@ class WholeScreenTest : ScreenTest() {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithText("Maps & terrain").performClick()
         waitFor("Tiny")
-        compose.onNodeWithText("0 MB").assertExists()
+        compose.onNodeWithText(" kB", substring = true).assertExists()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.onNodeWithContentDescription("Close menu").performClick()
         dock()

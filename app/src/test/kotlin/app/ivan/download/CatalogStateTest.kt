@@ -110,6 +110,7 @@ class CatalogStateTest {
         assertEquals("OAM-World-1-8-J80", catalogKey("OAM-World-1-8-J80.mbtiles"))
         assertFalse(isUpdate(map("A", 5), null))
         assertEquals("28 MB", mb(28_400_000)); assertEquals("1.2 GB", mb(1_234_000_000))
+        assertEquals("500 kB", mb(500_000)); assertEquals("1 kB", mb(12)); assertEquals("1 MB", mb(1_000_000)); assertEquals("0 MB", mb(0))
         assertTrue(connectionError(java.net.SocketTimeoutException()).startsWith("No connection"))
         assertEquals("Couldn't load: HTTP 500", connectionError(IllegalStateException("HTTP 500")))
     }

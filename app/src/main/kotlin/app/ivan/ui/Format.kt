@@ -23,8 +23,12 @@ internal fun curveDistance(m: Double) = when {
 /** "240 m", "1.2 km", "12 km". */
 fun distance(m: Double): String = if (m < 1000) "${(m / 10).roundToInt() * 10} m" else km(m)
 
-/** File size: "28 MB", "1.2 GB". */
-internal fun mb(bytes: Long) = if (bytes >= 1_000_000_000) String.format(Locale.US, "%.1f GB", bytes / 1e9) else "${bytes / 1_000_000} MB"
+/** File size: "500 kB", "28 MB", "1.2 GB". */
+internal fun mb(bytes: Long) = when {
+    bytes >= 1_000_000_000 -> String.format(Locale.US, "%.1f GB", bytes / 1e9)
+    bytes >= 1_000_000 || bytes <= 0 -> "${bytes / 1_000_000} MB"
+    else -> "${(bytes / 1_000).coerceAtLeast(1)} kB"
+}
 
 internal fun percent(f: Float): String = "${(f * 100).roundToInt()} %"
 

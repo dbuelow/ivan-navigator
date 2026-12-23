@@ -33,6 +33,8 @@ class DownloaderTest {
     /** The first n requests break off after this many bytes. */
     @Volatile var breakAfter: Int? = null
     @Volatile var breaks = 0
+    /** The first requests are answered with these codes. */
+    val failures = ArrayDeque<Int>()
     val requests = mutableListOf<Pair<String?, String?>>() // Range, If-Range
     val tiles = HashMap<String, ByteArray>()
 
@@ -41,6 +43,7 @@ class DownloaderTest {
             val range = ex.requestHeaders.getFirst("Range")
             val ifRange = ex.requestHeaders.getFirst("If-Range")
             synchronized(requests) { requests += range to ifRange }
+            failures.removeFirstOrNull()?.let { ex.sendResponseHeaders(it, -1); ex.close(); return@createContext }
             val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
             val partial = from != null && (ifRange == null || ifRange == etag)
             val body = if (partial) content.copyOfRange(from, content.size) else content
@@ -142,6 +145,22 @@ class DownloaderTest {
     fun `a connection that brings nothing gives up after a few attempts`() {
         breakAfter = 0; breaks = 100
         assertFailsWith<IOException> { downloader().fetchResumable("$base/map.zip", File(tmp, "p"), content.size.toLong()) }
+        assertEquals(Downloader.MAX_ATTEMPTS + 1, requests.size)
+    }
+
+    @Test
+    fun `a busy server is asked again, a missing file is not`() {
+        failures += listOf(500, 503, 429, 408)
+        val file = File(tmp, "map.zip.part")
+        downloader().fetchResumable("$base/map.zip", file, content.size.toLong())
+        assertContentEquals(content, file.readBytes())
+        assertEquals(5, requests.size)
+        requests.clear(); failures += 404
+        val e = assertFailsWith<IllegalArgumentException> { downloader().fetchResumable("$base/map.zip", File(tmp, "q"), content.size.toLong()) }
+        assertEquals("HTTP 404", e.message)
+        assertEquals(1, requests.size)
+        requests.clear(); failures += List(50) { 503 }
+        assertEquals("HTTP 503", assertFailsWith<IOException> { downloader().fetchResumable("$base/map.zip", File(tmp, "r"), content.size.toLong()) }.message)
         assertEquals(Downloader.MAX_ATTEMPTS + 1, requests.size)
     }
 
@@ -256,5 +275,46 @@ class DownloaderTest {
         assertContentEquals(byteArrayOf(1, 2), Http.readLimited(byteArrayOf(1, 2).inputStream(), 2))
         assertFailsWith<IllegalStateException> { Http.readLimited(ByteArray(3).inputStream(), 2) }
         assertEquals("a_b_..__c.zip", Downloader.safeName("a b/..\\:c.zip"))
+    }
+
+    @Test
+    fun `an archive that unpacks to far more than a map is refused`() {
+        val maps = File(tmp, "maps").apply { mkdirs() }
+        val zeros = ByteArray(Downloader.MIN_UNPACK_LIMIT.toInt() / 2 + 1)
+        // Each entry stays below the limit, together they don't
+        val e = assertFailsWith<IOException> { downloader().unpackMaps(mapZip("A.map" to zeros, "B.map" to zeros), maps) {} }
+        assertTrue("far more" in e.message!!, e.message)
+        assertEquals(listOf("A.map"), maps.list()!!.toList(), "no temp file left")
+        assertEquals(listOf("A.map"), downloader().unpackMaps(mapZip("A.map" to zeros), maps) {})
+    }
+
+    @Test
+    fun `the storage is watched while unpacking`() {
+        val maps = File(tmp, "maps").apply { mkdirs() }
+        var asked = 0
+        val d = Downloader(check = {}, freeBytes = { if (asked++ == 0) Long.MAX_VALUE else Downloader.UNPACK_RESERVE - 1 })
+        val e = assertFailsWith<IOException> { d.unpackMaps(mapZip("A.map" to ByteArray(17_000_000)), maps) {} }
+        assertTrue("free storage" in e.message!!, e.message)
+        assertTrue(maps.list()!!.isEmpty(), "no temp file left")
+    }
+
+    @Test
+    fun `a damaged map is found by its checksum and replaces nothing`() {
+        val maps = File(tmp, "maps").apply { mkdirs() }
+        File(maps, "A.map").writeText("old")
+        val data = Random(3).nextBytes(5000)
+        val zip = File(tmp, "stored.zip")
+        ZipOutputStream(zip.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("A.map").apply {
+                method = ZipEntry.STORED; size = data.size.toLong(); crc = java.util.zip.CRC32().apply { update(data) }.value
+            })
+            z.write(data); z.closeEntry()
+        }
+        val bytes = zip.readBytes()
+        bytes[2500] = (bytes[2500].toInt() xor 1).toByte()
+        zip.writeBytes(bytes)
+        assertEquals("the download is damaged", assertFailsWith<IOException> { downloader().unpackMaps(zip, maps) {} }.message)
+        assertEquals("old", File(maps, "A.map").readText())
+        assertEquals(listOf("A.map"), maps.list()!!.toList())
     }
 }

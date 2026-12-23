@@ -11,6 +11,7 @@ import app.ivan.core.GeoPoint
 import app.ivan.core.distanceMeters
 import app.ivan.core.gpx.Waypoint
 import app.ivan.core.nav.NavState
+import app.ivan.core.nav.TrackMatch
 import app.ivan.core.nav.TrackMatcher
 import app.ivan.map.IvanMap
 import app.ivan.ui.LocationInfoDialog
@@ -45,21 +46,19 @@ internal fun MapDialogsHost(dialogs: MapDialogs, map: IvanMap, dock: DockState, 
     dialogs.location?.let { ll ->
         val fix = nav?.fix
         val straight = fix?.let { distanceMeters(GeoPoint(it.lat, it.lon), GeoPoint(ll.latitude, ll.longitude)) }
-        // Distance along the active track: from the current position to the point projected onto the track.
-        // Projecting onto a long track takes a moment – in the background, the dialog fills in
+        // Distance along the active track: from the current position (which moves on, or comes only later) to the point
+        // projected onto the track. Projecting onto a long track takes a moment – in the background, the dialog fills in
         val curAlong = nav?.match?.alongM
         val activeTrack = tracks.activeTrack
         val reversed = tracks.activeReversed
-        val projection by produceState<Pair<Double?, Double?>>(null to null, ll, activeTrack, reversed) {
-            val t = activeTrack
-            if (t == null || curAlong == null) return@produceState
-            value = withContext(Dispatchers.Default) {
-                TrackMatcher(t).update(ll.latitude, ll.longitude, null, null).let { m ->
-                    (if (reversed) curAlong - m.alongM else m.alongM - curAlong) to m.distanceToTrackM
-                }
-            }
+        val projection by produceState<TrackMatch?>(null, ll, activeTrack) {
+            value = null
+            val t = activeTrack ?: return@produceState
+            value = withContext(Dispatchers.Default) { TrackMatcher(t).update(ll.latitude, ll.longitude, null, null) }
         }
-        val (along, off) = projection
+        val point = projection
+        val off = point?.distanceToTrackM
+        val along = if (point == null || curAlong == null) null else if (reversed) curAlong - point.alongM else point.alongM - curAlong
         LocationInfoDialog(ll.latitude, ll.longitude, straight, along?.takeIf { (off ?: 0.0) < 500 }, off) {
             dialogs.location = null; map.tracks.setPin(null)
         }

@@ -90,6 +90,16 @@ class GpxFieldsTest {
     }
 
     @Test
+    fun `markup inside a text is kept as its text`() {
+        fun name(xml: String) = parse(gpx("""<wpt lat="1" lon="1"><ele>5</ele><name>$xml</name><desc>d</desc></wpt>""")).waypoints[0].also {
+            assertEquals("d", it.description)
+        }.name
+        assertEquals("AB", name("A<b/>B"))
+        assertEquals("AXB", name("A<b>X</b>B"))
+        assertEquals("AXB", name("A<name>X</name>B"))
+    }
+
+    @Test
     fun `bounding box of tracks and waypoints`() {
         val f = parse(
             gpx(

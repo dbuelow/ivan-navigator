@@ -147,6 +147,18 @@ class RideLogPageTest : ScreenTest() {
     }
 
     @Test
+    fun `a log that can not be read says so`() {
+        val f = log("2027-01-16", fixes = 2)
+        page()
+        // Gone since the list was read, a folder in its place: reading fails
+        f.delete(); f.mkdirs()
+        compose.onNodeWithText("Replay").performClick()
+        compose.waitUntil(5000) { ShadowToast.getTextOfLatestToast() != null }
+        assertNull(host.replayed)
+        assertEquals("This log can't be read", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
     fun `a log without positions is not replayed, the rider is told`() {
         log("2027-01-16", fixes = 0)
         page()
