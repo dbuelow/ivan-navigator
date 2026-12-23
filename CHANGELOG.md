@@ -2,7 +2,7 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
-## Next
+## 0.4.1 – 2026-12-23
 
 - Downloads try again when the map server is busy, and a map damaged on the way is refused instead of installed.
 - A GPX file imported twice at the same moment is one track.
