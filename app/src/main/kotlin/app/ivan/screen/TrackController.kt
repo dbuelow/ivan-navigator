@@ -28,6 +28,8 @@ import app.ivan.settings.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -144,11 +146,20 @@ internal class TrackController(private val repo: GpxRepository) {
     }
 
     /** Re-read the GPX files from disk (unchanged ones are kept, see [GpxRepository.loadAll]). */
-    suspend fun reload() {
-        val known = entries
-        entries = withContext(Dispatchers.IO) { repo.loadAll(known) }
+    suspend fun reload() = reading.withLock { // one after the other: the last one has the newest list
+        do {
+            val before = deletions
+            val known = entries
+            val read = withContext(Dispatchers.IO) { repo.loadAll(known) }
+            // A file deleted meanwhile may still be in what was read
+            if (before == deletions) entries = read
+        } while (before != deletions)
         loaded = true
     }
+
+    private val reading = Mutex()
+    /** Files deleted so far ([reload] compares). */
+    private var deletions = 0
 
     /** Ride on a track (null = none) – Reverse, a replay, the track of the last session; Ivan goes on picking by itself. */
     fun follow(key: String?, reversed: Boolean = false) {
@@ -181,6 +192,7 @@ internal class TrackController(private val repo: GpxRepository) {
 
     fun delete(entry: GpxRepository.Entry) {
         repo.delete(entry)
+        deletions++
         entries = entries - entry
         hidden = repo.hiddenKeys()
         if (activeKey?.startsWith("${entry.file.name}#") == true) follow(null)

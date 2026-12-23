@@ -12,8 +12,8 @@ import app.ivan.module.ui.IvanIcons
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Module "Engine data": coolant temperature, voltage, … from an OBD adapter (ELM327-compatible, paired in Android's
@@ -142,17 +143,27 @@ object EngineModule : IvanModule() {
                 launch {
                     _data.map { it.maxCoolant }.distinctUntilChanged().collect { t -> if (t != null) prefs(c).edit { putFloat(MAX_COOLANT, t.toFloat()) } }
                 }
-                EngineReader(_data, ::wanted, { _warnAt.value }) { open(c, a.address) }.run()
+                val r = EngineReader(_data, ::wanted, { _warnAt.value }) { open(c, a.address) }
+                reader = r
+                r.run()
             }
         }
     }
+
+    /** The reader of the newest connection – only one runs at a time. */
+    @Volatile private var reader: EngineReader? = null
 
     /** Set while the connection runs on for a moment after Ivan was left. */
     private var endingSoon = false
     private var ending: Job? = null
 
     private suspend fun end(running: Job?) {
-        running?.cancelAndJoin()
+        // Also when another restart came meanwhile: two connections at a time would disturb each other
+        withContext(NonCancellable) {
+            running?.cancel()
+            reader?.interrupt()
+            running?.join()
+        }
         _data.update { it.copy(state = EngineState.OFF, values = emptyMap(), hot = false) }
     }
 

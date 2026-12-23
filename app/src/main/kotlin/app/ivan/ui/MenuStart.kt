@@ -411,8 +411,6 @@ private fun NoTrackCard(noTracks: Boolean, onTracks: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- figures of the followed track
-
 // ---------------------------------------------------------------- shortcuts
 
 /**

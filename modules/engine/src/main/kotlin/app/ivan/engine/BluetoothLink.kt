@@ -36,12 +36,11 @@ internal object Bluetooth {
 
     fun looksLikeObd(name: String): Boolean = OBD_NAME.containsMatchIn(name)
 
+    /** Not connected yet: [AdapterLink.connect]. */
     fun open(context: Context, address: String): AdapterLink {
         val adapter = adapter(context)
         if (adapter == null || !adapter.isEnabled || !allowed(context)) throw IOException("Bluetooth not available")
-        val socket = adapter.getRemoteDevice(address).createInsecureRfcommSocketToServiceRecord(SERIAL_PORT)
-        try { socket.connect() } catch (e: IOException) { socket.close(); throw e }
-        return SocketLink(socket)
+        return SocketLink(adapter.getRemoteDevice(address).createInsecureRfcommSocketToServiceRecord(SERIAL_PORT))
     }
 
     /** Brands only at the start of a word: a "Helmet" is no ELM327. */
@@ -51,8 +50,11 @@ internal object Bluetooth {
 }
 
 private class SocketLink(private val socket: BluetoothSocket) : AdapterLink {
-    private val input = socket.inputStream
-    private val output = socket.outputStream
+    private val input by lazy { socket.inputStream }
+    private val output by lazy { socket.outputStream }
+    @Volatile private var closed = false
+
+    override fun connect() = socket.connect()
 
     override fun write(text: String) {
         while (input.available() > 0) input.read() // left over from an answer that came too late
@@ -64,6 +66,7 @@ private class SocketLink(private val socket: BluetoothSocket) : AdapterLink {
         val end = SystemClock.elapsedRealtime() + timeoutMs
         val text = StringBuilder()
         while (true) {
+            if (closed) throw IOException("closed")
             while (input.available() > 0) {
                 val c = input.read()
                 if (c == '>'.code) return text.toString()
@@ -74,7 +77,7 @@ private class SocketLink(private val socket: BluetoothSocket) : AdapterLink {
         }
     }
 
-    override fun close() = socket.close()
+    override fun close() { closed = true; socket.close() }
 
     private companion object { const val POLL_MS = 15L }
 }

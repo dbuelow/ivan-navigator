@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -42,6 +43,7 @@ import java.io.Closeable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** [open] on the IO dispatcher. Cancelled meanwhile (screen gone), nobody gets the result: it is closed here. */
@@ -66,12 +68,16 @@ internal fun MapScreen(incomingGpx: MutableState<Uri?>) {
     LaunchedEffect(Unit) { maps = openOffMain { storage.openAll() } }
     DisposableEffect(maps) { val m = maps; onDispose { m?.close() } }
 
+    val scope = rememberCoroutineScope()
     // Add maps, then recreate the activity so the map is reloaded
     val pickMaps = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        val (ok, bad) = storage.add(uris)
-        if (bad.isNotEmpty()) Toast.makeText(context, "Not usable as map (no Mapsforge file or no lasting access): ${bad.joinToString()}", Toast.LENGTH_LONG).show()
-        if (ok.isNotEmpty()) (context as Activity).recreate()
+        scope.launch {
+            // Opens every file: with a cloud provider that can take long
+            val (ok, bad) = withContext(Dispatchers.IO) { storage.add(uris) }
+            if (bad.isNotEmpty()) Toast.makeText(context, "Not usable as map (no Mapsforge file or no lasting access): ${bad.joinToString()}", Toast.LENGTH_LONG).show()
+            if (ok.isNotEmpty()) (context as Activity).recreate()
+        }
     }
     val addMaps = { pickMaps.launch(arrayOf("application/octet-stream", "*/*")) }
 

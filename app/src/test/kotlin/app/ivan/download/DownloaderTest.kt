@@ -37,6 +37,7 @@ class DownloaderTest {
     val failures = ArrayDeque<Int>()
     val requests = mutableListOf<Pair<String?, String?>>() // Range, If-Range
     val tiles = HashMap<String, ByteArray>()
+    val tileFailures = ArrayDeque<Int>()
 
     init {
         server.createContext("/map.zip") { ex ->
@@ -57,6 +58,7 @@ class DownloaderTest {
         }
         server.createContext("/skadi/") { ex ->
             val name = ex.requestURI.path.substringAfterLast('/').removeSuffix(".hgt.gz")
+            tileFailures.removeFirstOrNull()?.let { ex.sendResponseHeaders(it, -1); ex.close(); return@createContext }
             val data = tiles[name]
             if (data == null) { ex.sendResponseHeaders(404, -1); ex.close(); return@createContext }
             ex.sendResponseHeaders(200, data.size.toLong())
@@ -219,7 +221,7 @@ class DownloaderTest {
     @Test
     fun `unpacking needs free space`() {
         val d = Downloader(check = {}, freeBytes = { 10L })
-        assertFailsWith<IllegalArgumentException> { d.unpackMaps(mapZip("A.map" to byteArrayOf(1)), File(tmp, "m").apply { mkdirs() }) {} }
+        assertFailsWith<NoStorage> { d.unpackMaps(mapZip("A.map" to byteArrayOf(1)), File(tmp, "m").apply { mkdirs() }) {} }
     }
 
     @Test
@@ -263,6 +265,34 @@ class DownloaderTest {
     }
 
     @Test
+    fun `an elevation tile is tried again when the server is busy, not without end`() {
+        tiles["N46E013"] = gz(ByteArray(1201 * 1201 * 2))
+        tileFailures += listOf(503, 429)
+        assertTrue(downloader().fetchTile("N46E013", tmp))
+        tileFailures += List(20) { 503 }
+        assertFailsWith<IOException> { downloader().fetchTile("N46E013", tmp) }
+        assertEquals(20 - 1 - Downloader.MAX_ATTEMPTS, tileFailures.size)
+        // Cancelled meanwhile: ends at once
+        var n = 0
+        assertFailsWith<Cancelled> { downloader(check = { if (++n == 2) throw Cancelled() }).fetchTile("N46E013", tmp) }
+        assertEquals(20 - 2 - Downloader.MAX_ATTEMPTS, tileFailures.size)
+    }
+
+    @Test
+    fun `a complete download stays when only storage or time was missing to unpack it`() {
+        assertTrue(Downloader.keepsDownload(NoStorage())); assertTrue(Downloader.keepsDownload(Stopped()))
+        assertFalse(Downloader.keepsDownload(Cancelled())); assertFalse(Downloader.keepsDownload(IOException("the download is damaged")))
+    }
+
+    @Test
+    fun `the storage needed covers the rest of the ZIP and the unpacked map`() {
+        assertEquals(2_500, Downloader.neededBytes(1_000, 0, overview = false, bare = false))
+        assertEquals(1_500, Downloader.neededBytes(1_000, 1_000, overview = false, bare = false))
+        assertEquals(2_100, Downloader.neededBytes(1_000, 600, overview = true, bare = false))
+        assertEquals(400, Downloader.neededBytes(1_000, 600, overview = true, bare = true))
+    }
+
+    @Test
     fun `tiles the server doesn't have are skipped, wrong sizes refused`() {
         assertFalse(downloader().fetchTile("N00W030", tmp))
         tiles["N46E014"] = gz(ByteArray(1000))
@@ -293,8 +323,10 @@ class DownloaderTest {
         val maps = File(tmp, "maps").apply { mkdirs() }
         var asked = 0
         val d = Downloader(check = {}, freeBytes = { if (asked++ == 0) Long.MAX_VALUE else Downloader.UNPACK_RESERVE - 1 })
-        val e = assertFailsWith<IOException> { d.unpackMaps(mapZip("A.map" to ByteArray(17_000_000)), maps) {} }
+        val e = assertFailsWith<NoStorage> { d.unpackMaps(mapZip("A.map" to ByteArray(17_000_000)), maps) {} }
         assertTrue("free storage" in e.message!!, e.message)
+        // Too little from the start
+        assertFailsWith<NoStorage> { Downloader(freeBytes = { Downloader.UNPACK_RESERVE }).unpackMaps(mapZip("A.map" to ByteArray(10)), maps) {} }
         assertTrue(maps.list()!!.isEmpty(), "no temp file left")
     }
 

@@ -4,10 +4,12 @@ import android.app.Application
 import android.content.Context
 import android.location.GnssStatus
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Looper
 import app.ivan.core.nav.GpsFix
 import app.ivan.core.nav.SatelliteReport
+import app.ivan.screen.hasGps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -17,6 +19,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowLocationManager
 
 /** The GNSS glue in Robolectric: fixes are converted and cleaned, satellites reported, start/stop idempotent. */
 @RunWith(RobolectricTestRunner::class)
@@ -61,6 +66,27 @@ class GpsLocationTest {
         send(location(46.0, 14.0) { verticalAccuracyMeters = 9f })
         assertEquals(listOf(24.0, null, 9.0, null, null), fixes.map { it.verticalAccuracyM })
         gps.stop()
+    }
+
+    @Test
+    @Config(shadows = [NoGpsReceiver::class])
+    fun `a device without a GPS receiver doesn't end Ivan`() {
+        val gps = GpsLocation(app)
+        gps.start { fixes += it }
+        gps.start { fixes += it } // coming back to the front
+        gps.stop()
+        assertTrue(fixes.isEmpty())
+        shadowOf(manager).removeProvider(LocationManager.GPS_PROVIDER)
+        assertEquals(false, hasGps(manager))
+    }
+
+    /** What Android does there (LocationManagerService) – Robolectric's own shadow accepts any provider. */
+    @Implements(LocationManager::class)
+    class NoGpsReceiver : ShadowLocationManager() {
+        @Implementation
+        override fun requestLocationUpdates(provider: String, minTime: Long, minDistance: Float, listener: LocationListener, looper: Looper?) {
+            throw IllegalArgumentException("provider \"$provider\" does not exist")
+        }
     }
 
     @Test

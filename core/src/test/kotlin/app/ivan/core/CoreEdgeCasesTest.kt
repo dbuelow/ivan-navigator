@@ -111,8 +111,8 @@ class CoreEdgeCasesTest {
 
     @Test
     fun `elevation tiles at the date line and the poles`() {
-        assertEquals(listOf("N59E179"), DemTiles.tilesFor(59.5, 179.5, 70.0, 181.0))
-        assertEquals(listOf("S60W180"), DemTiles.tilesFor(-75.0, -181.0, -59.5, -179.5))
+        assertEquals(listOf("N89E179"), DemTiles.tilesFor(89.5, 179.5, 90.0, 181.0))
+        assertEquals(listOf("S90W180"), DemTiles.tilesFor(-95.0, -181.0, -89.5, -179.5))
         assertEquals(listOf<String>(), DemTiles.tilesFor(46.0, 15.5, 46.5, 14.5), "an empty box (west edge east of the east edge)")
     }
 

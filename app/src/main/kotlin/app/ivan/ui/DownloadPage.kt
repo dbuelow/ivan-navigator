@@ -52,6 +52,7 @@ import app.ivan.module.ui.Divider
 import app.ivan.module.ui.Hint
 import app.ivan.module.ui.IvanIcons
 import app.ivan.module.ui.PageHeader
+import app.ivan.module.ui.fileSize
 import java.text.DateFormat
 import java.util.Date
 
@@ -201,7 +202,7 @@ private fun CatalogRow(m: CatalogMap, d: DownloadUi) {
                 Text("RECOMMENDED", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
             Text(
-                "${mb(m.sizeBytes)} · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(m.modifiedMs))}",
+                "${fileSize(m.sizeBytes)} · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(m.modifiedMs))}",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -210,7 +211,7 @@ private fun CatalogRow(m: CatalogMap, d: DownloadUi) {
                 if (job.phase == Phase.UNPACKING) "unpacking …" else if (job.total > 0) "${job.done * 100 / job.total} %" else "queued",
                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold,
             )
-            partial != null -> FilledTonalButton(onClick = { d.onDownload(DownloadRequest.OamMap(m)) }) { Text("Resume (${mb(partial)})") }
+            partial != null -> FilledTonalButton(onClick = { d.onDownload(DownloadRequest.OamMap(m)) }) { Text("Resume (${fileSize(partial)})") }
             isUpdate(m, installedMs) -> FilledTonalButton(onClick = { d.onDownload(DownloadRequest.OamMap(m)) }) { Text("Update") }
             installedMs != null -> Text("Installed", color = MaterialTheme.colorScheme.onSurfaceVariant)
             else -> FilledTonalButton(onClick = { d.onDownload(DownloadRequest.OamMap(m)) }) { Text("Download") }
@@ -230,7 +231,7 @@ private fun PartialsCard(d: DownloadUi) {
         )
         stray.forEach { (key, bytes) ->
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${key.replace('_', ' ')} · ${mb(bytes)}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text("${key.replace('_', ' ')} · ${fileSize(bytes)}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = { d.onDeletePartial(key) }) { Text("Delete") }
             }
         }
@@ -252,7 +253,7 @@ internal fun JobsCard(d: DownloadUi) {
                         Text(
                             when (job.phase) {
                                 Phase.QUEUED -> "waiting"
-                                Phase.DOWNLOADING -> if (isTerrain) "tile ${job.done + 1} of ${job.total}" else "${mb(job.done)} of ${mb(job.total)}"
+                                Phase.DOWNLOADING -> if (isTerrain) "tile ${job.done + 1} of ${job.total}" else "${fileSize(job.done)} of ${fileSize(job.total)}"
                                 Phase.UNPACKING -> "unpacking and checking …"
                                 Phase.DONE -> "installed"
                                 Phase.FAILED -> if (job.error == "cancelled") "cancelled" else "failed: ${job.error}"
@@ -287,19 +288,19 @@ internal fun TerrainAction(map: MapStorage.MapEntry, d: DownloadUi) {
     if (tiles.isEmpty()) return
     val name = catalogKey(map.name).replace('_', ' ')
     val job = d.job("dem:$name")
-    val missing = tiles.count { it !in d.terrainTiles }
+    val absent = tiles.filter { it !in d.terrainTiles }
     when {
         job != null && job.active -> Text(
             if (job.total > 0) "${job.done}/${job.total}" else "…",
             color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 8.dp),
         )
-        missing == 0 -> Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        absent.isEmpty() -> Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(IvanIcons.Terrain, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(4.dp))
             Text("Terrain ✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         }
         else -> TextButton(onClick = { d.onDownload(DownloadRequest.Terrain(name, tiles)) }) {
             Icon(IvanIcons.Terrain, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
-            Text("Terrain · ${mb(missing * 9_000_000L)}")
+            Text("Terrain · ${fileSize(absent.sumOf(DemTiles::estimatedBytes))}")
         }
     }
 }

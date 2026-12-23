@@ -48,8 +48,8 @@ import app.ivan.module.ui.LinkRow
 import app.ivan.module.ui.RecordControl
 import app.ivan.module.ui.SectionTitle
 import app.ivan.module.ui.Segments
+import app.ivan.module.ui.fileSize
 import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,16 +72,18 @@ private fun rememberLogs(version: Int): List<Pair<File, Long>>? {
 internal val LogColor = Color(0xFF9FB4BD)
 
 /**
- * Under the module's row while it is on: logging with Start/Stop (as the ride recording; logging starts when the module
- * is switched on) and the way to the logs.
+ * Under the module's row while it is on: logging with Start/Stop (as the ride recording: only "Start" starts it) and the
+ * way to the logs.
  */
 @Composable
 internal fun RideLogInline(openDetail: () -> Unit) {
     val context = LocalContext.current
     val recording by RideLogModule.recording.collectAsState()
+    val failed by RideLogModule.failed.collectAsState()
     val files = rememberLogs(if (recording) 1 else 0)
     RecordControl(
-        running = recording, idleTitle = "Not logging", idleNote = NOT_LOGGING_NOTE, activeTitle = "Logging", activeNote = LOGGING_NOTE,
+        running = recording, idleTitle = "Not logging", idleNote = NOT_LOGGING_NOTE,
+        activeTitle = if (failed) "Not logging" else "Logging", activeNote = if (failed) FAILED_NOTE else LOGGING_NOTE,
         onStart = { RideLogModule.setRecording(context, true) }, onStop = { RideLogModule.setRecording(context, false) },
     )
     Divider()
@@ -89,6 +91,7 @@ internal fun RideLogInline(openDetail: () -> Unit) {
 }
 
 internal const val LOGGING_NOTE = "While GPS runs: positions, track matching, battery, screen smoothness – one file per day, 30 days kept"
+internal const val FAILED_NOTE = "Can't write – storage full? It goes on as soon as there is space."
 internal const val NOT_LOGGING_NOTE = "Nothing is written – Replay still works"
 
 /** The module's list page: the logged rides – each to replay, share, save or delete – and the replay speed. */
@@ -159,12 +162,12 @@ private fun RidesCard(
 }
 
 /** "2 logs · 1.6 MB". */
-internal fun ridesSummary(logs: Int, bytes: Long): String = (if (logs == 1) "1 log" else "$logs logs") + " · " + size(bytes)
+internal fun ridesSummary(logs: Int, bytes: Long): String = (if (logs == 1) "1 log" else "$logs logs") + " · " + fileSize(bytes)
 
 /** Second line of a log in the list: its size; for the demo ride also what it is and what it needs. */
 internal fun logNote(f: File, bytes: Long): String =
-    if (DemoRide.isDemo(f)) "${size(bytes)} · sample ride in the Netherlands, needs the Netherlands map · route © OpenStreetMap contributors"
-    else size(bytes)
+    if (DemoRide.isDemo(f)) "${fileSize(bytes)} · sample ride in the Netherlands, needs the Netherlands map · route © OpenStreetMap contributors"
+    else fileSize(bytes)
 
 /** No log yet: what to do. */
 internal fun emptyLogHint(recording: Boolean): String =
@@ -192,11 +195,6 @@ private fun LogRow(f: File, bytes: Long, onReplay: () -> Unit, onShare: () -> Un
             }
         }
     }
-}
-
-internal fun size(bytes: Long): String = when {
-    bytes >= 1_000_000 -> String.format(Locale.US, "%.1f MB", bytes / 1e6)
-    else -> String.format(Locale.US, "%d kB", (bytes + 999) / 1000)
 }
 
 /** Where the logs are and who can reach them (internal on Android 10, see [RideLog.dir]). */

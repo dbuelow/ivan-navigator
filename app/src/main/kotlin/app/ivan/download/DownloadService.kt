@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.ivan.MainActivity
 import app.ivan.R
+import app.ivan.core.download.DemTiles
 import app.ivan.core.download.OamCatalog
 import app.ivan.map.MapStorage
 import app.ivan.map.Terrain
@@ -151,10 +152,7 @@ class DownloadService : Service() {
         val mapsDir = MapStorage(this).mapsDir
         val overview = OamCatalog.isOverview(m)
         val bare = fileName.endsWith(WorldOverview.EXTENSION)
-        // ZIP + unpacked map need space at the same time (a map is a bit larger than its ZIP, an overview up to 1.7×);
-        // a bare overview file is only moved
-        val unpacked = when { bare -> 0L; overview -> (m.sizeBytes * 1.7).toLong(); else -> (m.sizeBytes * 1.3).toLong() }
-        val need = (m.sizeBytes - part.length()) + unpacked
+        val need = Downloader.neededBytes(m.sizeBytes, part.length(), overview, bare)
         require(StatFs(dir.path).availableBytes > need) { "not enough free storage (needs ${need / 1_000_000} MB)" }
         val d = downloader(req)
         try {
@@ -172,10 +170,9 @@ class DownloadService : Service() {
                 else -> d.unpackMaps(part, mapsDir) { MapFile(it, null).close() }
             }
             for (name in names) MapDownloads(this).record(name, m)
-        } catch (e: Stopped) {
-            throw e // the complete ZIP stays: "Resume" unpacks it without loading it again
         } catch (e: Exception) {
-            deletePartial(part); throw e
+            if (!Downloader.keepsDownload(e)) deletePartial(part)
+            throw e
         }
         deletePartial(part)
     }
@@ -198,13 +195,17 @@ class DownloadService : Service() {
         val dir = Terrain.downloadDir(this)
         val have = Terrain.downloaded(this).keys
         val todo = req.tiles.filter { it !in have }
-        require(StatFs(dir.path).availableBytes > todo.size * 20_000_000L) { "not enough free storage" }
+        val need = todo.sumOf(DemTiles::estimatedBytes)
+        require(StatFs(dir.path).availableBytes > need + TILE_RESERVE) { "not enough free storage (needs about ${need / 1_000_000} MB)" }
         val d = downloader(req)
         req.tiles.forEachIndexed { i, tile ->
             checkCancel(req)
             DownloadHub.put(DownloadJob(req, Phase.DOWNLOADING, i.toLong(), req.tiles.size.toLong()))
             notify("${req.title}: tile ${i + 1} / ${req.tiles.size}", i * 100 / req.tiles.size, 100)
-            if (tile !in have) d.fetchTile(tile, dir)
+            if (tile in have) return@forEachIndexed
+            // The estimate can be too low for mountains
+            require(StatFs(dir.path).availableBytes > TILE_RESERVE) { "not enough free storage" }
+            d.fetchTile(tile, dir)
         }
     }
 
@@ -248,6 +249,8 @@ class DownloadService : Service() {
         private const val TAG = "DownloadService"
         private const val CHANNEL_ID = "downloads"
         private const val NOTIFICATION_ID = 2
+        /** Always kept free while loading elevation tiles. */
+        private const val TILE_RESERVE = 50_000_000L
         private const val ACTION_CANCEL = "app.ivan.download.CANCEL"
         private const val EXTRA_ID = "id"
 

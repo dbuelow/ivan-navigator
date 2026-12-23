@@ -385,7 +385,7 @@ internal fun SpeedCard(nav: NavState?, gps: GpsStatus) {
             )
         } else {
             Text("GPS", color = IvanColors.Night, fontSize = 32.sp, style = MapNumber)
-            if (fixAction != null) {
+            if (fixAction != null || !gps.hasReceiver) {
                 Text(gpsProblem(gps), color = IvanColors.Night, fontSize = 14.sp)
             } else {
                 Text(if (gps.lost) "lost" else "searching …", color = IvanColors.Night, fontSize = 14.sp)

@@ -46,6 +46,7 @@ import app.ivan.core.gpx.Track
 import app.ivan.core.nav.TrackStats
 import app.ivan.gpx.GpxRepository
 import app.ivan.module.ui.IvanIcons
+import app.ivan.module.ui.fileSize
 import app.ivan.module.ui.km
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -80,10 +81,6 @@ internal fun climbText(s: TrackStats): String {
     else "↑ ${up.roundToInt()} m  ↓ ${down.roundToInt()} m · top ${top.roundToInt()} m"
 }
 
-/** "640 kB", "12.3 MB". */
-internal fun sizeText(bytes: Long): String =
-    if (bytes < 1_000_000) "${(bytes / 1000.0).roundToInt().coerceAtLeast(1)} kB" else String.format(Locale.US, "%.1f MB", bytes / 1e6)
-
 /** "12 Dec 2026". */
 internal fun dateText(ms: Long): String = SimpleDateFormat("d MMM yyyy", Locale.US).format(Date(ms))
 
@@ -98,7 +95,7 @@ internal fun fileFacts(entry: GpxRepository.Entry, shown: Int, stats: TrackStats
             add(InfoFact("Climb", climbText(stats), wide = true))
             add(InfoFact("Track points", stats.points.toString()))
         }
-        add(InfoFact("File size", sizeText(sizeBytes)))
+        add(InfoFact("File size", fileSize(sizeBytes)))
         add(InfoFact("Added", dateText(addedMs)))
     }
 }

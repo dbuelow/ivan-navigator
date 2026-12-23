@@ -46,6 +46,9 @@ internal class GpsStatus(context: Context) {
     /** Location switched on in Android. */
     var locationOn by mutableStateOf(true)
         internal set
+    /** The device has a GPS receiver. */
+    var hasReceiver by mutableStateOf(true)
+        internal set
     /** A fix arrived recently (taken from the hub at once, so a running GPS shows no "searching" flash). */
     var gpsOk by mutableStateOf(gpsReceiving(LocationHub.state.value != null, LocationHub.publishedAtMs, SystemClock.elapsedRealtime()))
         internal set
@@ -143,6 +146,9 @@ internal fun keepGpsInBackground(tracksNeedGps: Boolean, simulating: Boolean, mo
 /** A fix was published less than [GPS_TIMEOUT_MS] ago (elapsed realtime) – otherwise GPS counts as lost. */
 internal fun gpsReceiving(hasFix: Boolean, publishedAtMs: Long, nowMs: Long): Boolean = hasFix && nowMs - publishedAtMs < GPS_TIMEOUT_MS
 
+/** False only if the device says so: without a GPS receiver Android has no GPS provider. */
+internal fun hasGps(manager: LocationManager?): Boolean = manager == null || LocationManager.GPS_PROVIDER in manager.allProviders
+
 private fun locationGranted(c: Context) =
     ContextCompat.checkSelfPermission(c, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -202,6 +208,7 @@ internal fun rememberGpsStatus(map: IvanMap, camera: MapCamera, tracksNeedGps: B
             gps.nowMs = System.currentTimeMillis()
             // Location switched off in Android / permission granted later in the system settings
             gps.locationOn = locationManager?.isLocationEnabled != false
+            gps.hasReceiver = hasGps(locationManager)
             if (!gps.hasPermission) gps.hasPermission = locationGranted(context)
             val elapsed = SystemClock.elapsedRealtime()
             val s = LocationHub.state.value

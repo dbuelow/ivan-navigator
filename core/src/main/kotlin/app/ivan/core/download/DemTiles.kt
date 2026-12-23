@@ -21,16 +21,22 @@ object DemTiles {
         return (if (la >= 0) "N" else "S") + "%02d".format(Locale.ROOT, abs(la)) + (if (lo >= 0) "E" else "W") + "%03d".format(Locale.ROOT, abs(lo))
     }
 
-    /** All tiles touching the bounding box (SRTM covers 60°S..60°N; beyond that nothing is returned). */
+    /** All tiles touching the bounding box – the server has the whole world (checked 2026-12-23, 71° N and beyond as well). */
     fun tilesFor(minLat: Double, minLon: Double, maxLat: Double, maxLon: Double): List<String> {
         val out = ArrayList<String>()
-        for (la in floor(minLat).toInt().coerceAtLeast(-60)..(floor(maxLat).toInt().coerceAtMost(59))) {
+        for (la in floor(minLat).toInt().coerceAtLeast(-90)..(floor(maxLat).toInt().coerceAtMost(89))) {
             for (lo in floor(minLon).toInt().coerceAtLeast(-180)..floor(maxLon).toInt().coerceAtMost(179)) {
                 out += nameFor(la + 0.5, lo + 0.5)
             }
         }
         return out
     }
+
+    /**
+     * About how much a tile takes: 9 MB; from 60° N or S on, where a tile is narrower and the source coarser, 4 MB
+     * (60 tiles over Scandinavia, 2026-12-23: 2.5 MB on average).
+     */
+    fun estimatedBytes(name: String): Long = if (name.substring(1, 3).toInt() >= 60) 4_000_000L else 9_000_000L
 
     fun url(name: String) = "$BASE_URL${name.substring(0, 3)}/$name.hgt.gz"
 }

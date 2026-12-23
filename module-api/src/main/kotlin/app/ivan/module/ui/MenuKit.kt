@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlin.math.roundToInt
 
 // Building blocks of Ivan's menu pages – shared by the app and the modules, so module pages look the same.
 
@@ -268,3 +269,12 @@ fun DangerButton(text: String, onClick: () -> Unit) {
 }
 
 fun km(m: Double): String = String.format(Locale.US, if (m < 10_000) "%.1f km" else "%.0f km", m / 1000)
+
+/** File size: "640 kB", "2.4 MB", "28 MB", "1.2 GB". */
+fun fileSize(bytes: Long): String = when {
+    bytes <= 0 -> "0 kB"
+    bytes < 999_500 -> "${(bytes / 1e3).roundToInt().coerceAtLeast(1)} kB"
+    bytes < 9_950_000 -> String.format(Locale.US, "%.1f MB", bytes / 1e6)
+    bytes < 999_500_000 -> "${(bytes / 1e6).roundToInt()} MB"
+    else -> String.format(Locale.US, "%.1f GB", bytes / 1e9)
+}

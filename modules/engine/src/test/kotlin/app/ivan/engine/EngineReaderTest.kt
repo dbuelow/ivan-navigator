@@ -43,6 +43,35 @@ class EngineReaderTest {
     }
 
     @Test
+    fun `a failure of Android's Bluetooth counts as adapter not reached`() = runTest {
+        var first = true
+        backgroundScope.launch {
+            EngineReader(data, { wanted }, { null }) { if (first) { first = false; throw SecurityException("BLUETOOTH_CONNECT") }; bike }.run()
+        }
+        advanceTimeBy(100); assertEquals(EngineState.NO_ADAPTER, data.value.state)
+        advanceTimeBy(2_000); assertEquals(EngineState.CONNECTED, data.value.state)
+    }
+
+    @Test
+    fun `interrupted, it ends without waiting for an answer`() = kotlinx.coroutines.runBlocking {
+        val slow = object : AdapterLink {
+            val asked = java.util.concurrent.CountDownLatch(1)
+            val closed = java.util.concurrent.CountDownLatch(1)
+            override fun write(text: String) = Unit
+            override fun readToPrompt(timeoutMs: Long): String {
+                asked.countDown(); closed.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS); throw IOException("closed")
+            }
+            override fun close() = closed.countDown()
+        }
+        val r = EngineReader(data, { wanted }, { null }) { slow }
+        val job = launch(kotlinx.coroutines.Dispatchers.IO) { r.run() }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { slow.asked.await() }
+        val start = System.nanoTime()
+        job.cancel(); r.interrupt(); job.join()
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 1_000)
+    }
+
+    @Test
     fun `remembers the highest coolant temperature, also over a lost connection`() = runTest {
         bike.coolant = 96; reader(); advanceTimeBy(100)
         bike.coolant = 80; advanceTimeBy(3_000)

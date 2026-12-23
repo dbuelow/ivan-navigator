@@ -8,6 +8,11 @@ What changed for riders. The full notes are on the [releases page](../../release
 - A GPX file imported twice at the same moment is one track.
 - A place opened on the map keeps its distance along the track up to date while you ride.
 - Names and descriptions with formatting in a GPX file are read completely.
+- When the storage runs out while a map is unpacked, the download stays: free some space, tap Resume.
+- Elevation data also north of 60° (Norway, Sweden, Finland), and its download goes on after a short failure of the server.
+- The ride log says when it can't write (storage full) and goes on by itself.
+- Engine data: another adapter connects at once.
+- Ivan also starts on devices without a GPS receiver.
 - A ride log that can't be read says so, and small downloads show their size in kB.
 
 ## 0.4.0 – 2026-12-23

@@ -37,6 +37,7 @@ import app.ivan.module.ui.Hint
 import app.ivan.module.ui.IvanIcons
 import app.ivan.module.ui.PageHeader
 import app.ivan.module.ui.SectionTitle
+import app.ivan.module.ui.fileSize
 import app.ivan.settings.Settings
 
 @Composable
@@ -122,8 +123,8 @@ private fun TerrainByMap(maps: List<MapStorage.MapEntry>, downloads: DownloadUi)
             Text(
                 when (u.have) {
                     0 -> "not downloaded"
-                    u.needed -> "${plural(u.have, "tile")} · ${mb(u.bytes)}"
-                    else -> "${u.have} of ${u.needed} tiles · ${mb(u.bytes)}"
+                    u.needed -> "${plural(u.have, "tile")} · ${fileSize(u.bytes)}"
+                    else -> "${u.have} of ${u.needed} tiles · ${fileSize(u.bytes)}"
                 },
                 style = MaterialTheme.typography.bodySmall, color = note, modifier = Modifier.padding(start = 8.dp, end = 8.dp),
             )
@@ -131,7 +132,7 @@ private fun TerrainByMap(maps: List<MapStorage.MapEntry>, downloads: DownloadUi)
         if (usage.unused.isNotEmpty()) Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Not used by any map", style = MaterialTheme.typography.bodyMedium)
-                Text("${plural(usage.unused.size, "tile")} · ${mb(usage.unused.values.sum())}", style = MaterialTheme.typography.bodySmall, color = note)
+                Text("${plural(usage.unused.size, "tile")} · ${fileSize(usage.unused.values.sum())}", style = MaterialTheme.typography.bodySmall, color = note)
             }
             var confirm by remember { mutableStateOf(false) }
             if (confirm) DangerButton("Delete") { confirm = false; downloads.onDeleteTerrainTiles(usage.unused.keys) }
@@ -152,7 +153,7 @@ private fun MapRow(map: MapStorage.MapEntry, onRemove: (MapStorage.MapEntry) -> 
                 mapTitle(map),
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(mb(map.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(fileSize(map.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (confirm) {
             TextButton(onClick = { confirm = false }) { Text("Cancel") }
@@ -172,7 +173,7 @@ private fun OverviewRow(o: MapStorage.OverviewEntry, inUse: Boolean, onRemove: (
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(overviewTitle(o), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "${mb(o.sizeBytes)} · " + if (inUse) "in use" else "not used (another one goes further in)",
+                "${fileSize(o.sizeBytes)} · " + if (inUse) "in use" else "not used (another one goes further in)",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

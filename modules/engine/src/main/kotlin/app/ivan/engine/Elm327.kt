@@ -2,8 +2,12 @@ package app.ivan.engine
 
 import java.io.IOException
 
-/** The open connection to an adapter. */
+/** The connection to an adapter. */
 interface AdapterLink : AutoCloseable {
+    /** Connects; [close] from another thread ends it at once, as it does with [readToPrompt]. */
+    @Throws(IOException::class)
+    fun connect() {}
+
     @Throws(IOException::class)
     fun write(text: String)
 

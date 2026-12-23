@@ -91,6 +91,9 @@ class DownloadCatalogTest {
         assertEquals(20, t.size)
         assertEquals("N44E013", t.first()); assertEquals("N47E017", t.last())
         assertEquals(DemTiles.BASE_URL + "N46/N46E013.hgt.gz", DemTiles.url("N46E013"))
-        assertEquals(0, DemTiles.tilesFor(70.0, 10.0, 72.0, 12.0).size) // beyond SRTM
+        // Norway's north: the server has it
+        assertEquals(listOf("N70E025", "N71E025"), DemTiles.tilesFor(70.2, 25.1, 71.2, 25.9))
+        assertEquals(9_000_000, DemTiles.estimatedBytes("N59E010")); assertEquals(4_000_000, DemTiles.estimatedBytes("N60E010"))
+        assertEquals(4_000_000, DemTiles.estimatedBytes("S75E010"))
     }
 }

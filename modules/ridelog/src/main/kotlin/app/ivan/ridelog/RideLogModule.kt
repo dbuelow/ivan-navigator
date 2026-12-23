@@ -10,6 +10,7 @@ import app.ivan.module.FrameStats
 import app.ivan.module.IvanModule
 import app.ivan.module.ModuleHost
 import app.ivan.module.StatusChip
+import app.ivan.module.ui.IvanColors
 import app.ivan.module.ui.IvanIcons
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,10 @@ object RideLogModule : IvanModule() {
     private val _recording = MutableStateFlow(false)
     /** True while rides are logged (module on and started). */
     val recording: StateFlow<Boolean> = _recording
+
+    private val _failed = MutableStateFlow(false)
+    /** Started, but the log can't be written at the moment (storage full). */
+    val failed: StateFlow<Boolean> = _failed
 
     private var host: ModuleHost? = null
     /** A replayed ride is not a ride: nothing of it goes into the log. */
@@ -71,15 +76,23 @@ object RideLogModule : IvanModule() {
     }
 
     private fun startRecording(context: Context) {
+        RideLog.onFailedChange = ::showState
         RideLog.start(context)
         _recording.value = true
-        chip.value = StatusChip("LOG", LogColor)
+        showState()
     }
 
     private fun stopRecording() {
         RideLog.stop()
         _recording.value = false
-        chip.value = null
+        showState()
+    }
+
+    /** Also called from the log thread. */
+    @Synchronized
+    private fun showState() {
+        _failed.value = _recording.value && RideLog.failed
+        chip.value = if (!_recording.value) null else if (_failed.value) StatusChip("NOT LOGGING", IvanColors.Warn) else StatusChip("LOG", LogColor)
     }
 
     /** Last fix of a replay (elapsed realtime) – drawing statistics of a period with replay frames are dropped. */

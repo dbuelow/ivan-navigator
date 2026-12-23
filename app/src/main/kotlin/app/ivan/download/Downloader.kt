@@ -16,6 +16,9 @@ import java.util.zip.ZipOutputStream
 /** The rider cancelled this download: its partial file is not needed any more. */
 class Cancelled : IOException("cancelled")
 
+/** Not enough free storage to unpack: the complete download is kept, "Resume" unpacks it once there is space. */
+class NoStorage : IOException("not enough free storage to unpack – free some, then tap Resume")
+
 /** Android stopped the download service (time limit): the partial file is kept for "Resume". */
 class Stopped : IOException("stopped")
 
@@ -54,7 +57,7 @@ class Downloader(
                 val code = c.responseCode
                 val append = code == 206
                 // The server is busy or has a hiccup: worth another attempt, unlike "not found"
-                if (code >= 500 || code == 408 || code == 429) throw IOException("HTTP $code")
+                if (busy(code)) throw IOException("HTTP $code")
                 require(code == 200 || code == 206) { "HTTP $code" }
                 val total = if (append) have + c.contentLengthLong else c.contentLengthLong
                 if (expected > 0 && total > 0) require(total == expected) { "the map changed on the server – open the download page again" }
@@ -94,7 +97,7 @@ class Downloader(
         entries.map { e ->
             check()
             val name = safeName(e.name.substringAfterLast('/'))
-            require(e.size < 0 || freeBytes(mapsDir) > e.size + UNPACK_RESERVE) { "not enough free storage to unpack" }
+            if (e.size >= 0 && freeBytes(mapsDir) <= e.size + UNPACK_RESERVE) throw NoStorage()
             val tmp = File(mapsDir, "$name.tmp")
             try {
                 val crc = CRC32()
@@ -107,7 +110,7 @@ class Downloader(
                             if (left < 0) throw IOException("the archive unpacks to far more than a map")
                             if (sinceFreeCheck >= FREE_CHECK_BYTES) {
                                 sinceFreeCheck = 0
-                                if (freeBytes(mapsDir) < UNPACK_RESERVE) throw IOException("not enough free storage to unpack")
+                                if (freeBytes(mapsDir) < UNPACK_RESERVE) throw NoStorage()
                             }
                         }
                     }
@@ -137,13 +140,27 @@ class Downloader(
 
     /**
      * One elevation tile: .hgt.gz from the server → checked → stored as `<tile>.zip` (Mapsforge reads zipped hgt).
-     * Returns false if the server has no data for it (e.g. open sea).
+     * Returns false if the server has no data for it. A busy server or a broken connection is tried again.
      */
     fun fetchTile(tile: String, dir: File): Boolean {
+        var attempts = 0
+        while (true) {
+            check()
+            try {
+                return fetchTileOnce(tile, dir)
+            } catch (e: IOException) {
+                if (e is Cancelled || e is Stopped || ++attempts > MAX_ATTEMPTS) throw e
+                sleep(RETRY_PAUSE_MS * attempts)
+            }
+        }
+    }
+
+    private fun fetchTileOnce(tile: String, dir: File): Boolean {
         val c = open(DemTiles.url(tile), 0)
         try {
             val code = c.responseCode
             if (code == 404 || code == 403) return false
+            if (busy(code)) throw IOException("HTTP $code")
             require(code == 200) { "HTTP $code" }
             val tmp = File(dir, "$tile.zip.tmp")
             try {
@@ -169,6 +186,8 @@ class Downloader(
         }
     }
 
+    private fun busy(code: Int) = code >= 500 || code == 408 || code == 429
+
     /** Copies block by block, checking [check] before each block. */
     private fun copy(input: InputStream, out: OutputStream, onBlock: (Int) -> Unit = {}) {
         val buf = ByteArray(BLOCK)
@@ -181,6 +200,19 @@ class Downloader(
     }
 
     companion object {
+        /**
+         * Whether the complete download stays after unpacking failed with [e]: yes if it is fine and only the storage or
+         * the time was missing ("Resume" unpacks it without loading it again), no if it is damaged or was cancelled.
+         */
+        fun keepsDownload(e: Exception): Boolean = e is NoStorage || e is Stopped
+
+        /**
+         * Free bytes needed to load the rest of a ZIP of [size] bytes ([loaded] are there) and unpack it: both are there
+         * at the same time. A map is up to 1.41× its ZIP (Finland), an overview up to 1.7×; a [bare] file is only moved.
+         */
+        fun neededBytes(size: Long, loaded: Long, overview: Boolean, bare: Boolean): Long =
+            (size - loaded) + if (bare) 0L else (size * (if (overview) 1.7 else 1.5)).toLong()
+
         const val MAX_ATTEMPTS = 5
         const val RETRY_PAUSE_MS = 3_000L
         private const val BLOCK = 256 * 1024

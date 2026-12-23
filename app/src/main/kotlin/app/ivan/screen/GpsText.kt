@@ -9,6 +9,7 @@ import app.ivan.settings.Settings
 
 /** What a tap on the GPS problem opens: the app's permission settings, or Android's location settings; null = nothing to do. */
 internal fun gpsFixAction(gps: GpsStatus): ((Context) -> Unit)? = when {
+    !gps.hasReceiver -> null
     !gps.hasPermission -> { c -> c.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", c.packageName, null))) }
     !gps.locationOn -> { c -> c.startActivity(Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
     else -> null
@@ -16,6 +17,7 @@ internal fun gpsFixAction(gps: GpsStatus): ((Context) -> Unit)? = when {
 
 /** The GPS problem in a few words – while searching or lost with what is found so far. */
 internal fun gpsProblem(gps: GpsStatus): String = when {
+    !gps.hasReceiver -> "not on this device"
     !gps.hasPermission -> "no permission – tap"
     !gps.locationOn -> "location off – tap"
     else -> gpsSearchLine(lost = gps.lost, gps.search)
@@ -27,6 +29,7 @@ internal fun gpsPillText(gps: GpsStatus): String = if (gps.justFound) "GPS posit
 /** Its short form where the full one does not fit: "GPS 2 of 4", "GPS found", "GPS off – tap". */
 internal fun gpsPillShort(gps: GpsStatus): String = when {
     gps.justFound -> "GPS found"
+    !gps.hasReceiver -> "No GPS"
     !gps.hasPermission -> "GPS – tap"
     !gps.locationOn -> "GPS off – tap"
     else -> gpsSearchShort(gps.lost, gps.search)

@@ -1,7 +1,7 @@
 package app.ivan.engine
 
-import java.io.IOException
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -26,6 +26,9 @@ internal class EngineReader(
             state(EngineState.CONNECTING)
             try {
                 open().use { link ->
+                    current = link
+                    currentCoroutineContext().ensureActive() // ended before [interrupt] could close it
+                    link.connect()
                     val elm = Elm327(link).apply { init() }
                     failures = 0
                     while (true) {
@@ -38,13 +41,21 @@ internal class EngineReader(
                         delay(ENGINE_RETRY_MS)
                     }
                 }
-            } catch (_: IOException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Out of reach – or Android's Bluetooth failed in a way of its own: nothing that may end Ivan
                 currentCoroutineContext().ensureActive()
                 state(EngineState.NO_ADAPTER)
             }
             delay(RETRY_MS[minOf(failures++, RETRY_MS.lastIndex)])
         }
     }
+
+    @Volatile private var current: AdapterLink? = null
+
+    /** After cancelling: ends a running connect or read at once instead of waiting for its time limit. */
+    fun interrupt() { runCatching { current?.close() } }
 
     /** Returns when the engine has not answered several times in a row (ignition off). */
     private suspend fun readUntilSilent(elm: Elm327) {

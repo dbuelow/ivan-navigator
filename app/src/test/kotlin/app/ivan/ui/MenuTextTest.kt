@@ -44,7 +44,6 @@ class MenuTextTest {
     fun `info figures read right`() {
         val climb = app.ivan.core.nav.TrackStats(91_000.0, 1438, 1906.6, 1815.6, 791.2, 51_000.0)
         assertEquals("↑ 1907 m  ↓ 1816 m · top 791 m", climbText(climb))
-        assertEquals("640 kB", sizeText(640_000)); assertEquals("1 kB", sizeText(10)); assertEquals("2.4 MB", sizeText(2_412_000))
         assertEquals(androidx.compose.ui.state.ToggleableState.Indeterminate, mapState(2, 3))
         val facts = trackFacts(climb, shown = true, continuing = listOf("D3.2 Hard", "D3.2")).associate { it.label to it.value }
         assertEquals("A → B · 51 km", facts["Start → end"])

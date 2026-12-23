@@ -110,6 +110,25 @@ class RideLogTest {
     }
 
     @Test
+    fun `with full storage it says that nothing is logged and goes on when there is space`() {
+        val ctx = Ctx(tmp)
+        val today = File(RideLog.dir(ctx), "ride-log_${day.format(Date())}.jsonl")
+        // Every write to /dev/full fails with "no space left on device"
+        java.nio.file.Files.createSymbolicLink(today.toPath(), File("/dev/full").toPath())
+        RideLogModule.setRecording(ctx, true)
+        RideLogModule.onNavigation(nav(System.currentTimeMillis()))
+        RideLog.awaitWritten()
+        assertTrue(RideLogModule.failed.value); assertEquals("NOT LOGGING", RideLogModule.statusChip.value?.text)
+        today.delete()
+        RideLogModule.onNavigation(nav(System.currentTimeMillis()))
+        RideLog.awaitWritten()
+        assertFalse(RideLogModule.failed.value); assertEquals("LOG", RideLogModule.statusChip.value?.text)
+        assertEquals(listOf("session", "track", "nav"), types(today))
+        RideLogModule.setRecording(ctx, false)
+        assertEquals(null, RideLogModule.statusChip.value)
+    }
+
+    @Test
     fun `before it is switched on the module writes nothing`() {
         RideLogModule.onTrack(track, false)
         RideLogModule.onNavigation(nav(System.currentTimeMillis()))
@@ -321,7 +340,7 @@ class DemoRideTest {
     fun `the demo ride says what it is and what it needs`() {
         assertEquals("1 kB", logNote(File("ride-log_2026-12-01.jsonl"), 500))
         assertEquals(
-            "567 kB · sample ride in the Netherlands, needs the Netherlands map · route © OpenStreetMap contributors",
+            "566 kB · sample ride in the Netherlands, needs the Netherlands map · route © OpenStreetMap contributors",
             logNote(File(DemoRide.LOG), 566_100),
         )
     }

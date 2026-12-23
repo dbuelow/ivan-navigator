@@ -53,6 +53,18 @@ internal object RideLog {
     private var track: Track? = null
     private var trackReversed = false
 
+    /** The last line could not be written (storage full); every new line tries again. */
+    @Volatile var failed = false
+        private set
+    /** Called on the log thread when [failed] changes. */
+    @Volatile internal var onFailedChange: () -> Unit = {}
+
+    private fun setFailed(on: Boolean) {
+        if (failed == on) return
+        failed = on
+        onFailedChange()
+    }
+
     /** Log folder – where files with positions are kept ([PositionFiles]). */
     fun dir(context: Context): File = PositionFiles.dir(context, "ridelog")
 
@@ -66,6 +78,7 @@ internal object RideLog {
         appContext = context.applicationContext
         if (active) return
         active = true
+        failed = false
         lastDeviceAt = 0L
         io.execute { migrate(); writeLine(System.currentTimeMillis(), session(System.currentTimeMillis(), false)); cleanUp() }
     }
@@ -169,8 +182,13 @@ internal object RideLog {
                 }
             }
             writer!!.apply { write(line); write("\n"); flush() }
+            setFailed(false)
         } catch (e: Exception) {
-            Log.e(TAG, "writing ride log", e)
+            if (!failed) Log.e(TAG, "writing ride log", e)
+            // Opened anew for the next line: it then stands on its own, after what was written so far
+            runCatching { writer?.close() }
+            writer = null; writerDay = null; writerFile = null
+            setFailed(true)
         }
     }
 

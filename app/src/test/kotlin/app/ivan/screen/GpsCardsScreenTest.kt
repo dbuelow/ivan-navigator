@@ -75,6 +75,14 @@ class GpsCardsScreenTest : ScreenTest() {
     }
 
     @Test
+    fun `speed card - a device without a GPS receiver says so`() {
+        gps.hasReceiver = false
+        speedCard()
+        compose.onNodeWithText("not on this device").assertIsDisplayed()
+        assertEquals("GPS not on this device", gpsPillText(gps)); assertEquals("No GPS", gpsPillShort(gps))
+    }
+
+    @Test
     fun `speed card - position found, then the speed with SIM`() {
         gps.gpsOk = true; gps.justFound = true
         speedCard(riding())
