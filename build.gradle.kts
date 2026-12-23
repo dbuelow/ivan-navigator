@@ -25,7 +25,7 @@ val minimums = mapOf(
     ":modules:recording" to (0.948 to 0.808),
     ":modules:ridelog" to (0.996 to 0.873),
     ":modules:autostart" to (0.995 to 0.818),
-    ":modules:engine" to (0.954 to 0.758),
+    ":modules:engine" to (0.958 to 0.851),
 )
 
 val generated = listOf("**/R.class", "**/R$*.class", "**/BuildConfig.class", "**/ComposableSingletons*", "**/*\$inlined$*")

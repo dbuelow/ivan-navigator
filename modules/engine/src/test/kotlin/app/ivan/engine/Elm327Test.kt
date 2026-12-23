@@ -61,7 +61,7 @@ class Elm327Test {
             mapOf(EngineValue.COOLANT to 82.0, EngineValue.VOLTAGE to 14.1, EngineValue.INTAKE to -3.0, EngineValue.RPM to 3463.0, EngineValue.SPEED to 56.0),
             EngineValue.entries.toSet(),
         )
-        fun line(shown: Set<EngineValue>, data: EngineData = d) = mapLine(data, shown).map { it.text.replace('\u00A0', ' ') }
+        fun line(shown: Set<EngineValue>, data: EngineData = d) = mapLine(data, shown, null).map { it.text.replace('\u00A0', ' ') }
         assertEquals(listOf("Coolant 82 °C", "14.1 V", "Air -3 °C", "3450 rpm", "OBD 56 km/h"), line(EngineValue.entries.toSet()))
         assertEquals(listOf("14.1 V"), line(setOf(EngineValue.VOLTAGE)))
         assertEquals(emptyList(), line(emptySet()))
@@ -76,7 +76,20 @@ class Elm327Test {
         assertFalse(lowVoltage(10.5, 250.0), "starter motor")
         assertTrue(lowVoltage(11.8, null)); assertFalse(lowVoltage(12.8, null))
         val d = EngineData(EngineState.CONNECTED, mapOf(EngineValue.VOLTAGE to 12.5, EngineValue.RPM to 3000.0), EngineValue.entries.toSet())
-        assertEquals(IvanColors.Attention, mapLine(d, setOf(EngineValue.VOLTAGE)).single().color)
-        assertEquals(Color.White, mapLine(d, setOf(EngineValue.RPM)).single().color)
+        assertEquals(IvanColors.Attention, mapLine(d, setOf(EngineValue.VOLTAGE), null).single().color)
+        assertEquals(Color.White, mapLine(d, setOf(EngineValue.RPM), null).single().color)
+    }
+
+    @Test
+    fun `too hot - the coolant is red on the map, also when it is switched off there`() {
+        val cool = EngineData(EngineState.CONNECTED, mapOf(EngineValue.COOLANT to 104.0, EngineValue.RPM to 1500.0), EngineValue.entries.toSet())
+        val rpm = setOf(EngineValue.RPM)
+        assertEquals(1, mapLine(cool, rpm, 105).size)
+        val hot = mapLine(cool.copy(hot = true), rpm, 105)
+        assertEquals(2, hot.size); assertEquals(IvanColors.Danger, hot.first().color); assertEquals(Color.White, hot.last().color)
+        // Connection lost: said even if only the warning is on
+        val lost = cool.copy(state = EngineState.NO_ADAPTER, values = emptyMap())
+        assertEquals("Engine –", mapLine(lost, emptySet(), 105).single().text)
+        assertEquals(0, mapLine(lost, emptySet(), null).size)
     }
 }

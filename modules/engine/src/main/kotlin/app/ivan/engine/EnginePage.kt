@@ -34,6 +34,7 @@ import app.ivan.module.ui.Card
 import app.ivan.module.ui.Divider
 import app.ivan.module.ui.Hint
 import app.ivan.module.ui.LinkRow
+import app.ivan.module.ui.Segments
 import app.ivan.module.ui.SettingRow
 import kotlinx.coroutines.delay
 
@@ -129,7 +130,7 @@ internal fun EnginePage() {
     }
 }
 
-/** One switch per value (Menu → Display, while the module is on). */
+/** One switch per value and the coolant warning (Menu → Display, while the module is on). */
 @Composable
 internal fun EngineDisplaySettings() {
     val shown by EngineModule.shown.collectAsState()
@@ -138,6 +139,15 @@ internal fun EngineDisplaySettings() {
         if (i > 0) Divider()
         val offered = data.supported?.contains(v) != false
         SettingRow(v.title, if (offered) v.description else "Not offered by this bike", v in shown) { EngineModule.setShown(v, it) }
+    }
+    if (data.supported?.contains(EngineValue.COOLANT) != false) {
+        val warnAt by EngineModule.warnAt.collectAsState()
+        Divider()
+        Segments(
+            "Coolant warning (°C)", COOLANT_WARNINGS, warnAt, { it?.toString() ?: "Off" },
+            note = "From here on the coolant is red on the map, even if it is switched off above. Highest so far: " +
+                (data.maxCoolant?.let(EngineValue.COOLANT::format) ?: "–"),
+        ) { EngineModule.setWarnAt(it) }
     }
 }
 

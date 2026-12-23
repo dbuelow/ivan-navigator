@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -211,6 +212,7 @@ fun <T> Segments(title: String?, options: List<T>, selected: T, label: (T) -> St
                         inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
                     ),
                     icon = {},
+                    contentPadding = PaddingValues(horizontal = 2.dp), // room for the text on small screens with a large font
                     label = { Text(label(o), maxLines = 1, softWrap = false) },
                     modifier = Modifier.heightIn(min = 52.dp),
                 )

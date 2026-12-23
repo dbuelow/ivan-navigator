@@ -53,9 +53,20 @@ data class EngineData(
     val state: EngineState = EngineState.OFF,
     val values: Map<EngineValue, Double> = emptyMap(),
     val supported: Set<EngineValue>? = null,
-    /** Highest coolant temperature since Ivan was started. */
+    /** Highest coolant temperature ever read with this adapter. */
     val maxCoolant: Double? = null,
+    /** The coolant has reached the rider's warning temperature. */
+    val hot: Boolean = false,
 )
+
+/** Warning temperatures to choose from (°C); engines differ, so there is no built-in one. Null = off. */
+internal val COOLANT_WARNINGS = listOf(null, 100, 105, 110, 115, 120)
+/** The warning ends this much below its temperature, so that it doesn't flicker. */
+private const val COOLED_BY = 3
+
+/** Whether to warn at [coolant] °C, [before] = warned until now. */
+internal fun isHot(coolant: Double?, warnAt: Int?, before: Boolean): Boolean =
+    coolant != null && warnAt != null && (coolant >= warnAt || before && coolant > warnAt - COOLED_BY)
 
 /** Running engine above this: idle is well over it, the starter motor below. */
 private const val RUNNING_RPM = 800.0
@@ -68,14 +79,18 @@ private const val BATTERY_MIN_V = 12.0
 internal fun lowVoltage(volts: Double, rpm: Double?): Boolean =
     volts < BATTERY_MIN_V && (rpm == null || rpm == 0.0 || rpm > RUNNING_RPM) || volts < CHARGING_MIN_V && rpm != null && rpm > RUNNING_RPM
 
-/** The line on the map: the [shown] values the bike offers; "Engine –" when the connection is lost after there was one. */
-internal fun mapLine(d: EngineData, shown: Set<EngineValue>): List<StatusChip> = when {
-    shown.isEmpty() || d.supported == null -> emptyList()
+/**
+ * The line on the map: the [shown] values the bike offers, and the coolant in any case while it is too hot. "Engine –"
+ * when the connection is lost after there was one – also if only the coolant warning ([warnAt]) is on, as it can't warn then.
+ */
+internal fun mapLine(d: EngineData, shown: Set<EngineValue>, warnAt: Int?): List<StatusChip> = when {
+    shown.isEmpty() && warnAt == null || d.supported == null -> emptyList()
     d.state != EngineState.CONNECTED -> listOf(StatusChip("Engine –", IvanColors.Muted))
-    else -> EngineValue.entries.filter { it in shown }.mapNotNull { v ->
+    else -> EngineValue.entries.filter { it in shown || it == EngineValue.COOLANT && d.hot }.mapNotNull { v ->
         d.values[v]?.let {
             val low = v == EngineValue.VOLTAGE && lowVoltage(it, d.values[EngineValue.RPM])
-            StatusChip(v.onMap(it), if (low) IvanColors.Attention else Color.White)
+            val hot = v == EngineValue.COOLANT && d.hot
+            StatusChip(v.onMap(it), if (hot) IvanColors.Danger else if (low) IvanColors.Attention else Color.White)
         }
     }
 }

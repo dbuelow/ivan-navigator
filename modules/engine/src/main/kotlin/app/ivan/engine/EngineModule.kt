@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,7 +45,7 @@ object EngineModule : IvanModule() {
     private var visible = false
 
     /** Opens the connection – replaced in tests. */
-    internal var open: (Context, String) -> AdapterLink = Bluetooth::open
+    var open: (Context, String) -> AdapterLink = Bluetooth::open
 
     private val _data = MutableStateFlow(EngineData())
     val data: StateFlow<EngineData> = _data.asStateFlow()
@@ -51,6 +53,10 @@ object EngineModule : IvanModule() {
     private val _shown = MutableStateFlow(EngineValue.entries.filter { it.shownAtFirst }.toSet())
     /** Values shown on the map (Menu → Display). */
     val shown: StateFlow<Set<EngineValue>> = _shown.asStateFlow()
+
+    private val _warnAt = MutableStateFlow<Int?>(null)
+    /** Coolant temperature (°C) from which it is red on the map; null = no warning. */
+    val warnAt: StateFlow<Int?> = _warnAt.asStateFlow()
 
     private val _adapter = MutableStateFlow<Adapter?>(null)
     /** The adapter the rider chose. */
@@ -60,7 +66,7 @@ object EngineModule : IvanModule() {
     @Volatile internal var pageOpen = false
 
     override val mapLine: StateFlow<List<StatusChip>> =
-        combine(_data, _shown, ::mapLine).stateIn(scope, SharingStarted.Eagerly, emptyList())
+        combine(_data, _shown, _warnAt, ::mapLine).stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     override fun onEnable(host: ModuleHost) {
         val c = host.context
@@ -68,6 +74,8 @@ object EngineModule : IvanModule() {
         val p = prefs(c)
         _shown.value = EngineValue.entries.filter { p.getBoolean(key(it), it.shownAtFirst) }.toSet()
         _adapter.value = p.getString(ADDRESS, null)?.let { Adapter(p.getString(NAME, null) ?: it, it) }
+        _warnAt.value = p.getInt(WARN_AT, 0).takeIf { it > 0 }
+        _data.value = EngineData(maxCoolant = if (MAX_COOLANT in p) p.getFloat(MAX_COOLANT, 0f).toDouble() else null)
         restart()
     }
 
@@ -88,20 +96,34 @@ object EngineModule : IvanModule() {
         context?.let { prefs(it).edit { putBoolean(key(v), on) } }
     }
 
-    /** Another adapter, or none ([a] null). */
+    internal fun setWarnAt(celsius: Int?) {
+        _warnAt.value = celsius
+        _data.update { it.copy(hot = isHot(it.values[EngineValue.COOLANT], celsius, before = false)) }
+        context?.let { prefs(it).edit { putInt(WARN_AT, celsius ?: 0) } }
+    }
+
+    /** What to read now: everything for the open page, else what the map shows and the warning needs. */
+    private fun wanted(): Set<EngineValue> = when {
+        pageOpen -> EngineValue.entries.toSet()
+        _warnAt.value != null -> _shown.value + EngineValue.COOLANT
+        else -> _shown.value
+    }
+
+    /** Another adapter, or none ([a] null) – maybe another bike, so the highest temperature starts afresh. */
     internal fun choose(a: Adapter?) {
         val c = context ?: return
         prefs(c).edit { putString(ADDRESS, a?.address); putString(NAME, a?.name) }
         _adapter.value = a
         _data.value = EngineData()
-        restart()
+        restart(forget = true)
     }
 
     /**
      * Connects if there is something to connect to, or ends the connection after [endAfterMs] (a moment outside Ivan,
-     * e.g. in Android's settings, doesn't cost it). The old connection is closed before a new one is opened.
+     * e.g. in Android's settings, doesn't cost it). The old connection is closed before a new one is opened; [forget]
+     * drops what it read.
      */
-    internal fun restart(endAfterMs: Long = 0) {
+    internal fun restart(endAfterMs: Long = 0, forget: Boolean = false) {
         val old = job
         val c = context
         val a = _adapter.value
@@ -115,7 +137,13 @@ object EngineModule : IvanModule() {
         }
         job = scope.launch {
             end(old)
-            if (connect) EngineReader(_data, { if (pageOpen) EngineValue.entries.toSet() else _shown.value }) { open(c, a.address) }.run()
+            if (forget) { _data.value = EngineData(); c?.let { prefs(it).edit { remove(MAX_COOLANT) } } }
+            if (connect) {
+                launch {
+                    _data.map { it.maxCoolant }.distinctUntilChanged().collect { t -> if (t != null) prefs(c).edit { putFloat(MAX_COOLANT, t.toFloat()) } }
+                }
+                EngineReader(_data, ::wanted, { _warnAt.value }) { open(c, a.address) }.run()
+            }
         }
     }
 
@@ -125,13 +153,15 @@ object EngineModule : IvanModule() {
 
     private suspend fun end(running: Job?) {
         running?.cancelAndJoin()
-        _data.update { it.copy(state = EngineState.OFF, values = emptyMap()) }
+        _data.update { it.copy(state = EngineState.OFF, values = emptyMap(), hot = false) }
     }
 
     private fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("engine", Context.MODE_PRIVATE)
     private fun key(v: EngineValue) = "show_${v.name.lowercase()}"
     private const val ADDRESS = "adapter"
     private const val NAME = "adapterName"
+    private const val WARN_AT = "warnCoolant"
+    private const val MAX_COOLANT = "maxCoolant"
     private const val GRACE_MS = 10_000L
 
     @Composable

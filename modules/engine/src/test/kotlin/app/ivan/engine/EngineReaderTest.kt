@@ -21,8 +21,10 @@ class EngineReaderTest {
     private var opened = 0
     private var wanted = setOf(EngineValue.COOLANT, EngineValue.VOLTAGE)
 
+    private var warnAt: Int? = null
+
     private fun TestScope.reader() = backgroundScope.launch {
-        EngineReader(data, { wanted }) { opened++; if (reachable) bike else throw IOException("out of reach") }.run()
+        EngineReader(data, { wanted }, { warnAt }) { opened++; if (reachable) bike else throw IOException("out of reach") }.run()
     }
 
     @Test
@@ -47,6 +49,17 @@ class EngineReaderTest {
         assertEquals(80.0, data.value.values[EngineValue.COOLANT]); assertEquals(96.0, data.value.maxCoolant)
         bike.broken = true; advanceTimeBy(1_000)
         assertEquals(96.0, data.value.maxCoolant)
+    }
+
+    @Test
+    fun `warns from the chosen temperature until it has cooled down by three degrees`() = runTest {
+        fun at(celsius: Int): Boolean { bike.coolant = celsius; advanceTimeBy(2_100); return data.value.hot }
+        reader(); assertFalse(at(130), "off"); assertFalse(at(90))
+        warnAt = 110
+        assertFalse(at(109)); assertTrue(at(110)); assertTrue(at(108)); assertFalse(at(107)); assertFalse(at(109))
+        assertTrue(at(112))
+        bike.ignition = false; advanceTimeBy(4_000)
+        assertFalse(data.value.hot, "no old warning")
     }
 
     @Test

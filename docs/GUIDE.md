@@ -122,7 +122,7 @@ All switches are off at first.
 | **Speed** | Large, top left |
 | **Status line** | Clock, battery, altitude, top left. On narrow screens altitude, then battery, are left out |
 | **Elevation** | Profile of the way ahead. Left out where there is no room, such as on a phone in landscape |
-| **Engine data** | One switch per value; only while the [module](#engine-data) is on |
+| **Engine data** | One switch per value and the coolant warning; only while the [module](#engine-data) is on |
 | **Zoom level** | Shows the level for a moment when you zoom with the keys |
 | **Track by surface** | Colors the track: paved, gravel, unpaved, trail |
 | **Map size** | Everything on the map: roads, symbols, names and tracks. Larger is easier to read but shows less area |
@@ -153,6 +153,10 @@ Wi-Fi only don't work.
 2. Pair the adapter in Android's Bluetooth settings. A vLinker may show up there twice: take "vLinker MC-Android".
 3. Menu → Modules → Engine data: switch it on, allow "Nearby devices" and choose the adapter.
 4. Menu → Display → Engine data: choose what is on the map. Coolant and voltage are on at first.
+
+**Coolant warning** (also in Display, off at first): from the temperature you choose, the coolant is red on the map, even if
+its switch is off, until it has cooled down by 3 °C. Engines differ: ride until the engine is properly warm, look at "Highest
+so far" and choose a value 5–10 °C above it. It adds to the bike's own warning light and doesn't replace it.
 
 The voltage turns yellow when it is low: below 13.0 V with the engine running, below 12.0 V otherwise. "All
 values" under the module's row shows everything at once, with the highest coolant temperature. Which values there are depends

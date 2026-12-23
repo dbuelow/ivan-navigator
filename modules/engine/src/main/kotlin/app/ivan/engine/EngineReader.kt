@@ -16,6 +16,8 @@ internal class EngineReader(
     private val data: MutableStateFlow<EngineData>,
     /** What is needed now (shown on the map or on the open page). */
     private val wanted: () -> Set<EngineValue>,
+    /** The rider's coolant warning temperature, null = off. */
+    private val warnAt: () -> Int?,
     private val open: () -> AdapterLink,
 ) {
     suspend fun run() {
@@ -60,14 +62,17 @@ internal class EngineReader(
             data.update { d ->
                 val values = d.values.filterKeys { it in ask } - read.keys + read.entries.mapNotNull { (v, x) -> x?.let { v to it } }
                 val coolant = values[EngineValue.COOLANT]
-                d.copy(values = values, maxCoolant = if (coolant != null) max(coolant, d.maxCoolant ?: coolant) else d.maxCoolant)
+                d.copy(
+                    values = values, hot = isHot(coolant, warnAt(), d.hot),
+                    maxCoolant = if (coolant != null) max(coolant, d.maxCoolant ?: coolant) else d.maxCoolant,
+                )
             }
             round++
             delay(ROUND_MS)
         }
     }
 
-    private fun state(s: EngineState) = data.update { it.copy(state = s, values = emptyMap()) }
+    private fun state(s: EngineState) = data.update { it.copy(state = s, values = emptyMap(), hot = false) }
 
     internal companion object {
         const val ROUND_MS = 500L
