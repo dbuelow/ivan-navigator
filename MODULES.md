@@ -14,6 +14,7 @@ code and shows nothing.
 :modules:recording  ride recording (first module)
 :modules:ridelog    ride log for field tests (debug module)
 :modules:autostart  Ivan opens by itself after the device started (hardwired navigation tablets)
+:modules:engine     engine data from an OBD Bluetooth adapter (read only)
 ```
 
 A feature module depends on `:module-api` only (which brings `:core`), never on `:app` – the build
@@ -29,6 +30,9 @@ fails if it reaches into the core. The core does not know any module except for 
 | Under its row while on: what it needs then, short | `Inline(host, openDetail)` | start/stop + "Recordings · 3 · 142 km ›" |
 | Own list page, opened from `Inline` | `detailTitle`, `Detail()` | the recordings |
 | Marker in the status line | `statusChip` | red "● REC" (also pushes the corner cards down on narrow phones) |
+| Values on the map, top left below the status line | `mapLine` | engine data: "Coolant 82 °C · 14.1 V" |
+| Switches for them in Menu → Display, while on | `displayTitle`, `DisplaySettings()` | engine data: one switch per value |
+| Ivan comes on the screen or leaves it | `onVisible()` | engine data: connected only while visible |
 | Layer on the map (above tracks, below the track ridden on) | `mapOverlay` | red breadcrumb |
 | Text of the GPS notification | `notificationText` | "Recording ride · 42.3 km" |
 | GPS stays on in the background | `keepsGpsRunning` | while recording |
@@ -73,7 +77,15 @@ wrong turn – to try Replay without a ride of one's own. It needs the Netherlan
 menu says so. Deleted, it stays deleted. The route is made from OpenStreetMap data (© OpenStreetMap contributors,
 ODbL) along ways open to motorcycles, not checked on site. A newer demo in an update replaces one that is still there.
 
-Modules never change the core's pages (Ride, Tracks, Maps & terrain, Display). New places are added to
+## Engine data
+
+Reads values from the bike's engine control unit through a Bluetooth adapter with an ELM327 command set (classic
+Bluetooth, serial port profile). `Elm327.kt` speaks to the adapter, `EngineReader.kt` asks round by round and reconnects,
+`EngineValue.kt` holds the values: standard OBD-II mode 01 only, so it isn't tied to one bike. Which ones a bike offers is
+asked at the start. **Read only:** it never clears trouble codes and writes nothing to the bike. `FakeTuareg` in the tests
+answers like the bike it was built with (Aprilia Tuareg 660).
+
+Modules never change the core's pages (Ride, Tracks, Maps & terrain, Display) beyond their own section in Display. New places are added to
 the API only when a concrete module needs one.
 
 ## Lifecycle

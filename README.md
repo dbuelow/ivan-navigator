@@ -30,13 +30,14 @@ No account, no cloud, no ads, no tracking, no sounds.
 - **Built for riding** – track-up or north-up, auto-zoom by speed, night map, high contrast, dark "Ivan Night" look,
   portrait and landscape (bike mount), split view (the guide beside or above the map, switched on in Menu → Display),
   screen stays on, GPS keeps running in the background, 1–10 Hz receivers.
-- **Optional modules**, all off by default: ride recording (GPX export), start with the device (hardwired navigation
-  tablets), ride log (debug). See [MODULES.md](MODULES.md).
+- **Optional modules**, all off by default: ride recording (GPX export), engine data from an OBD Bluetooth adapter (read
+  only), start with the device (hardwired navigation tablets), ride log (debug). See [MODULES.md](MODULES.md).
 
 ## Install
 
 Download the APK from [Releases](../../releases) and install it (Android 10 or newer; allow installing from this
 source). Ivan needs the location permission; notifications are used for the background GPS and downloads.
+Only the Engine data module asks for "Nearby devices" (Bluetooth), to talk to the OBD adapter.
 
 Ivan goes online only for downloads you start: the map list and maps from the OpenAndroMaps mirror (GWDG) and
 elevation tiles from AWS Open Data. Nothing else is sent anywhere – no analytics, no crash reports.

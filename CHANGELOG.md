@@ -2,6 +2,11 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
+## Next
+
+- **Engine data** (new module): coolant temperature, battery voltage, intake air temperature, engine speed and the bike's own
+  speed on the map, from an OBD adapter with classic Bluetooth. Every value has its switch in Display. Read only.
+
 ## 0.3.8 – 2026-12-22
 
 - **Ride log** no longer logs as soon as it is switched on, only after "Start" – like the ride recording.

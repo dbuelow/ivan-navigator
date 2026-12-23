@@ -25,6 +25,7 @@ val minimums = mapOf(
     ":modules:recording" to (0.948 to 0.808),
     ":modules:ridelog" to (0.996 to 0.873),
     ":modules:autostart" to (0.995 to 0.818),
+    ":modules:engine" to (0.954 to 0.758),
 )
 
 val generated = listOf("**/R.class", "**/R$*.class", "**/BuildConfig.class", "**/ComposableSingletons*", "**/*\$inlined$*")
@@ -39,13 +40,14 @@ val glue = mapOf(
         "download/DownloadService*",               // foreground service (transfer logic: Downloader, tested)
         "screen/FrameMonitor.class",               // window frame metrics (FrameHistogram is tested)
     ).map { "app/ivan/$it" },
+    ":modules:engine" to listOf("app/ivan/engine/SocketLink*"), // Bluetooth socket
 )
 
 /**
  * The app's tests (Robolectric, with Compose) also drive the module pages, the modules' switches and the module
  * API's helpers – their coverage counts for those modules too.
  */
-val drivenByAppTests = setOf(":module-api", ":modules:recording", ":modules:ridelog", ":modules:autostart")
+val drivenByAppTests = setOf(":module-api", ":modules:recording", ":modules:ridelog", ":modules:autostart", ":modules:engine")
 val appTestExec = "app/build/outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec"
 
 subprojects {

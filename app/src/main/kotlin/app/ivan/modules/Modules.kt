@@ -23,6 +23,7 @@ import app.ivan.module.ModuleHost
 import app.ivan.module.ReplayStep
 import app.ivan.module.StatusChip
 import app.ivan.autostart.AutostartModule
+import app.ivan.engine.EngineModule
 import app.ivan.recording.RecordingModule
 import app.ivan.ridelog.RideLogModule
 import java.io.File
@@ -45,7 +46,7 @@ import androidx.core.content.edit
  * default). The core only talks to modules through here: GPS fixes, map overlays, status markers,
  * notification text, background GPS. A failing module is logged – it never stops navigation.
  */
-object Modules : ModuleRegistry(listOf(RecordingModule, AutostartModule, RideLogModule)) {
+object Modules : ModuleRegistry(listOf(RecordingModule, EngineModule, AutostartModule, RideLogModule)) {
     lateinit var host: AppHost
         private set
 
@@ -85,6 +86,7 @@ open class ModuleRegistry(
                 _enabled.value = all.filter { it === module || it in _enabled.value }
                 guarded(module, "switchedOn") { module.onSwitchedOn(moduleHost) }
                 guarded(module, "enable") { module.onEnable(moduleHost) }
+                guarded(module, "onVisible") { module.onVisible(visible) }
                 val (track, reversed) = followed
                 guarded(module, "onTrack") { module.onTrack(track, reversed) }
             }
@@ -96,6 +98,14 @@ open class ModuleRegistry(
     }
 
     fun byId(id: String?): IvanModule? = all.firstOrNull { it.id == id }
+
+    /** Ivan is on the screen – remembered for modules switched on later. */
+    private var visible = false
+
+    fun onVisible(visible: Boolean) {
+        this.visible = visible
+        for (m in _enabled.value) guarded(m, "onVisible") { m.onVisible(visible) }
+    }
 
     fun onFix(fix: GpsFix) {
         for (m in _enabled.value) guarded(m, "onFix") { m.onFix(fix) }
@@ -125,6 +135,11 @@ open class ModuleRegistry(
     /** Status line markers of the switched-on modules. */
     val statusChips: Flow<List<StatusChip>> = _enabled.flatMapLatest { list ->
         if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { it.statusChip }) { it.filterNotNull() }
+    }
+
+    /** Values of the switched-on modules on the map. */
+    val mapLine: Flow<List<StatusChip>> = _enabled.flatMapLatest { list ->
+        if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { it.mapLine }) { it.asList().flatten() }
     }
 
     /** Notification text: the first module that has one (null = default text). */

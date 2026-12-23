@@ -8,6 +8,7 @@ import app.ivan.core.gpx.Track
 import app.ivan.core.nav.GpsFix
 import app.ivan.module.FrameStats
 import app.ivan.module.IvanModule
+import app.ivan.module.MapFrame
 import app.ivan.module.ModuleHost
 import app.ivan.module.ReplayStep
 import app.ivan.module.StatusChip
@@ -23,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.mapsforge.core.graphics.GraphicFactory
 
 private class FakeModule(override val id: String, val failing: Boolean = false) : IvanModule() {
     override val title = id
@@ -35,6 +37,10 @@ private class FakeModule(override val id: String, val failing: Boolean = false) 
     override val statusChip: StateFlow<StatusChip?> = chip
     override val keepsGpsRunning: StateFlow<Boolean> = gps
     override val notificationText: StateFlow<String?> = text
+    val line = MutableStateFlow<List<StatusChip>>(emptyList())
+    override val mapLine: StateFlow<List<StatusChip>> = line
+    val seen = mutableListOf<Boolean>()
+    override fun onVisible(visible: Boolean) { seen += visible; if (failing) error("broke") }
     override val wantsFrameStats get() = id == "b"
 
     private fun call(what: String) { calls += what; if (failing) error("$id broke in $what") }
@@ -64,6 +70,44 @@ class ModuleRegistryTest {
     private val prefs = FakePrefs()
     private val host = FakeHost()
     private val fix = GpsFix(46.0, 14.0, 5.0, 0.0, 3.0, 0L)
+
+    @Test
+    fun `a module that defines only its row shows nothing anywhere else`() {
+        val bare = object : IvanModule() {
+            override val id = "bare"; override val title = "Bare"; override val description = "Nothing"
+            override val icon: ImageVector get() = error("not drawn in tests")
+        }
+        assertEquals(emptyList(), bare.mapLine.value)
+        assertNull(bare.statusChip.value)
+        assertNull(bare.notificationText.value)
+        assertNull(bare.displayTitle)
+        assertNull(bare.detailTitle)
+        assertNull(bare.disableWarning())
+        assertFalse(bare.keepsGpsRunning.value)
+    }
+
+    @Test
+    fun `the map frame turns coordinates into pixels and knows the visible area`() {
+        val graphics = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(GraphicFactory::class.java)) { _, _, _ -> null }
+        val f = MapFrame(graphics as GraphicFactory, 2f).apply { set(zoom = 2, worldSize = 1000.0, originX = 400.0, originY = 300.0, width = 200f, height = 100f) }
+        assertEquals(2, f.zoom)
+        assertEquals(100f, f.x(0.5)); assertEquals(50f, f.y(0.35))
+        assertEquals(0.39, f.minX(10f), 1e-9); assertEquals(0.61, f.maxX(10f), 1e-9)
+        assertEquals(0.29, f.minY(10f), 1e-9); assertEquals(0.41, f.maxY(10f), 1e-9)
+    }
+
+    @Test
+    fun `modules know whether Ivan is visible, also when switched on later, and put values on the map`() = runBlocking {
+        val r = ModuleRegistry(listOf(a, b, broken)).apply { start(prefs, host) }
+        assertEquals(emptyList(), r.mapLine.first())
+        r.onVisible(true)
+        assertTrue(a.seen.isEmpty(), "off")
+        r.setEnabled(broken, true); r.setEnabled(b, true); r.setEnabled(a, true)
+        r.onVisible(false)
+        assertEquals(listOf(true, false), a.seen)
+        a.line.value = listOf(StatusChip("82 °C", Color.White), StatusChip("14 V", Color.White)); b.line.value = listOf(StatusChip("B", Color.White))
+        assertEquals(listOf("82 °C", "14 V", "B"), r.mapLine.first().map { it.text })
+    }
 
     @Test
     fun `all off by default, switching is stored and only switched-on modules are called`() {

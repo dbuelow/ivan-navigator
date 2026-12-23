@@ -77,11 +77,13 @@ import app.ivan.location.ReplayControl
 import app.ivan.map.IvanMap
 import app.ivan.module.StatusChip
 import app.ivan.module.ui.IvanColors
+import app.ivan.modules.Modules
 import app.ivan.settings.Settings
 import app.ivan.ui.CurveCard
 import app.ivan.ui.ElevationCard
 import app.ivan.ui.MapNumber
 import app.ivan.ui.NavPanel
+import app.ivan.ui.ModuleLine
 import app.ivan.ui.StatusLine
 import app.ivan.ui.mapCard
 import java.time.Instant
@@ -206,16 +208,23 @@ private fun MapArea(
         val wide = statusBesideCards(maxWidth.value)
         // Module markers (e.g. a red "● REC") are always shown there – alone if the status line is off
         val statusShown = !guided && (settings.showStatusLine || moduleChips.isNotEmpty())
+        // Values of modules (engine data) below it – also beside the guide, where the map has this corner free
+        val moduleLine by Modules.mapLine.collectAsState(emptyList())
+        val topLines = statusShown || moduleLine.isNotEmpty()
         // Its height as measured: it grows with the font size of the device
         var statusHeight by remember { mutableStateOf(28.dp) }
-        if (statusShown) StatusLineHost(
-            gps, nav, moduleChips, !settings.showStatusLine,
+        if (topLines) Column(
             Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(start = edge, top = edge, end = edge)
-                .widthIn(max = if (wide) maxWidth - cardWidth - edge * 3 else maxWidth)
+                // Beside the navigation card – or, in the split view, beside the compass needle
+                .widthIn(max = when { guided -> maxWidth - 56.dp - edge * 3; wide -> maxWidth - cardWidth - edge * 3; else -> maxWidth })
                 .onSizeChanged { statusHeight = with(density) { it.height.toDp() } },
-        )
-        val topLeft = if (statusShown) edge + statusHeight + edge else edge
-        val topRight = if (wide) edge else topLeft
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (statusShown) StatusLineHost(gps, nav, moduleChips, !settings.showStatusLine, Modifier)
+            if (moduleLine.isNotEmpty()) ModuleLine(moduleLine)
+        }
+        val topLeft = if (topLines) edge + statusHeight + edge else edge
+        val topRight = if (wide || guided) edge else topLeft
         // The dock only pushes the bottom cards up where it covers them (narrow screens)
         val dockWidth = minOf(560.dp, maxWidth - 32.dp)
         val sideInset = with(density) { maxOf(insets.getLeft(this, layoutDir), insets.getRight(this, layoutDir)).toDp() }

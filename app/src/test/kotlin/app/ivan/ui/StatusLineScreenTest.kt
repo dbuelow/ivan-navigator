@@ -1,15 +1,18 @@
 package app.ivan.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ivan.module.StatusChip
 import app.ivan.testing.ScreenTest
+import kotlin.test.assertTrue
 import org.junit.Test
 import java.text.DateFormat
 import java.util.Date
@@ -44,6 +47,14 @@ class StatusLineScreenTest : ScreenTest() {
     fun `where it is narrow altitude and battery are left out whole, never the clock or a module marker`() {
         oneLine(130.dp)
         compose.onNodeWithText("LOG · $time").assertIsDisplayed()
+    }
+
+    @Test
+    fun `values of modules - on one line, on two where it is narrow, a value never breaks`() {
+        val values = listOf(StatusChip("Coolant\u00A082\u00A0°C", Color.White), StatusChip("14.1\u00A0V", Color.Yellow), StatusChip("3450\u00A0rpm", Color.White))
+        compose.setContent { Column { ModuleLine(values); Box(Modifier.width(170.dp)) { ModuleLine(values) } } }
+        val (wide, narrow) = compose.onAllNodesWithText("Coolant\u00A082\u00A0°C · 14.1\u00A0V · 3450\u00A0rpm").fetchSemanticsNodes().map { it.boundsInRoot.height }
+        assertTrue(narrow > wide * 1.4f && narrow < wide * 2.2f, "$wide, $narrow")
     }
 
     @Test

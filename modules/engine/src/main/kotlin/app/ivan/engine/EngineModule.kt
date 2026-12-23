@@ -1,0 +1,149 @@
+package app.ivan.engine
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.Composable
+import androidx.core.content.edit
+import app.ivan.module.IvanModule
+import app.ivan.module.ModuleHost
+import app.ivan.module.StatusChip
+import app.ivan.module.ui.IvanIcons
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Module "Engine data": coolant temperature, voltage, … from an OBD adapter (ELM327-compatible, paired in Android's
+ * Bluetooth settings), on the map and on its own page. Reads only. Connected only while Ivan is visible: an adapter
+ * on permanent power falls asleep when nobody asks – otherwise it would drain a small motorcycle battery.
+ */
+// Holds only the application context – no leak
+@SuppressLint("StaticFieldLeak")
+object EngineModule : IvanModule() {
+    override val id = "engine"
+    override val title = "Engine data"
+    override val description = "Coolant temperature, voltage and more from an OBD adapter (Bluetooth)"
+    override val icon = IvanIcons.Cockpit
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
+    private var context: Context? = null
+    private var visible = false
+
+    /** Opens the connection – replaced in tests. */
+    internal var open: (Context, String) -> AdapterLink = Bluetooth::open
+
+    private val _data = MutableStateFlow(EngineData())
+    val data: StateFlow<EngineData> = _data.asStateFlow()
+
+    private val _shown = MutableStateFlow(EngineValue.entries.filter { it.shownAtFirst }.toSet())
+    /** Values shown on the map (Menu → Display). */
+    val shown: StateFlow<Set<EngineValue>> = _shown.asStateFlow()
+
+    private val _adapter = MutableStateFlow<Adapter?>(null)
+    /** The adapter the rider chose. */
+    val adapter: StateFlow<Adapter?> = _adapter.asStateFlow()
+
+    /** The page with all values is open: read them all. */
+    @Volatile internal var pageOpen = false
+
+    override val mapLine: StateFlow<List<StatusChip>> =
+        combine(_data, _shown, ::mapLine).stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    override fun onEnable(host: ModuleHost) {
+        val c = host.context
+        context = c
+        val p = prefs(c)
+        _shown.value = EngineValue.entries.filter { p.getBoolean(key(it), it.shownAtFirst) }.toSet()
+        _adapter.value = p.getString(ADDRESS, null)?.let { Adapter(p.getString(NAME, null) ?: it, it) }
+        restart()
+    }
+
+    override fun onVisible(visible: Boolean) {
+        if (visible == this.visible) return
+        this.visible = visible
+        restart(if (visible) 0 else GRACE_MS)
+    }
+
+    override fun onDisable() {
+        context = null
+        restart()
+        _data.value = EngineData()
+    }
+
+    internal fun setShown(v: EngineValue, on: Boolean) {
+        _shown.update { if (on) it + v else it - v }
+        context?.let { prefs(it).edit { putBoolean(key(v), on) } }
+    }
+
+    /** Another adapter, or none ([a] null). */
+    internal fun choose(a: Adapter?) {
+        val c = context ?: return
+        prefs(c).edit { putString(ADDRESS, a?.address); putString(NAME, a?.name) }
+        _adapter.value = a
+        _data.value = EngineData()
+        restart()
+    }
+
+    /**
+     * Connects if there is something to connect to, or ends the connection after [endAfterMs] (a moment outside Ivan,
+     * e.g. in Android's settings, doesn't cost it). The old connection is closed before a new one is opened.
+     */
+    internal fun restart(endAfterMs: Long = 0) {
+        val old = job
+        val c = context
+        val a = _adapter.value
+        val connect = c != null && a != null && visible
+        if (connect && old?.isActive == true && endingSoon) { endingSoon = false; ending?.cancel(); return }
+        ending?.cancel(); endingSoon = false
+        if (!connect && endAfterMs > 0) {
+            endingSoon = true
+            ending = scope.launch { delay(endAfterMs); end(old) }
+            return
+        }
+        job = scope.launch {
+            end(old)
+            if (connect) EngineReader(_data, { if (pageOpen) EngineValue.entries.toSet() else _shown.value }) { open(c, a.address) }.run()
+        }
+    }
+
+    /** Set while the connection runs on for a moment after Ivan was left. */
+    private var endingSoon = false
+    private var ending: Job? = null
+
+    private suspend fun end(running: Job?) {
+        running?.cancelAndJoin()
+        _data.update { it.copy(state = EngineState.OFF, values = emptyMap()) }
+    }
+
+    private fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("engine", Context.MODE_PRIVATE)
+    private fun key(v: EngineValue) = "show_${v.name.lowercase()}"
+    private const val ADDRESS = "adapter"
+    private const val NAME = "adapterName"
+    private const val GRACE_MS = 10_000L
+
+    @Composable
+    override fun Inline(host: ModuleHost, openDetail: () -> Unit) = EngineInline(host.context, openDetail)
+
+    override val detailTitle = "Engine data"
+
+    @Composable
+    override fun Detail(host: ModuleHost) = EnginePage()
+
+    override val displayTitle = "Engine data on the map"
+
+    @Composable
+    override fun DisplaySettings(host: ModuleHost) = EngineDisplaySettings()
+}

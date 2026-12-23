@@ -19,4 +19,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "ivan"
-include(":core", ":module-api", ":app", ":modules:recording", ":modules:ridelog", ":modules:autostart")
+include(":core", ":module-api", ":app", ":modules:recording", ":modules:ridelog", ":modules:autostart", ":modules:engine")

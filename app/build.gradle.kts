@@ -65,6 +65,7 @@ dependencies {
     implementation(project(":modules:recording"))
     implementation(project(":modules:ridelog"))
     implementation(project(":modules:autostart"))
+    implementation(project(":modules:engine"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

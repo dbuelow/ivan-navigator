@@ -66,7 +66,7 @@ class MenuScreenTest : ScreenTest() {
     private val tet = entry("TET Croatia", listOf("TET Croatia"), waypoints = 2)
 
     /** A module with controls under its row and, if [list], a list page. */
-    private class Mod(override val id: String, override val title: String, private val list: Boolean, val warning: String? = null, override val debug: Boolean = false) : IvanModule() {
+    private class Mod(override val id: String, override val title: String, private val list: Boolean, val warning: String? = null, override val debug: Boolean = false, override val displayTitle: String? = null) : IvanModule() {
         override val description = "$title does things"
         override val icon: ImageVector get() = IvanIcons.Power
         override fun disableWarning() = warning
@@ -76,9 +76,11 @@ class MenuScreenTest : ScreenTest() {
             if (list) LinkRow("$title list", null, openDetail)
         }
         @Composable override fun Detail(host: app.ivan.module.ModuleHost) { androidx.compose.material3.Text("$title list content") }
+        @Composable override fun DisplaySettings(host: app.ivan.module.ModuleHost) { androidx.compose.material3.Text("$title switches") }
     }
     private val recorder = Mod("rec", "Recorder", list = true, warning = "A recording is running.")
     private val clock = Mod("clock", "Clock", list = false)
+    private val gauge = Mod("gauge", "Gauge", list = false, displayTitle = "Gauge values")
     private val debugMod = Mod("dbg", "Debugger", list = true, debug = true)
 
     var page by mutableStateOf(MenuPage.ROOT)
@@ -169,6 +171,18 @@ class MenuScreenTest : ScreenTest() {
 
         compose.onNodeWithContentDescription("Close menu").performClick()
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun `a module has its switches in Display only while it is on`() {
+        page = MenuPage.DISPLAY
+        enabled = listOf(clock)
+        menu()
+        compose.onNodeWithText("Gauge switches").assertDoesNotExist()
+        compose.onNodeWithText("Clock switches").assertDoesNotExist() // has no section
+        enabled = listOf(clock, gauge)
+        compose.onNodeWithText("Gauge switches").performScrollTo().assertExists()
+        compose.onNodeWithText("Clock switches").assertDoesNotExist()
     }
 
     @Test

@@ -20,7 +20,7 @@ import java.io.File
  * A module can only appear in fixed places – a card on the menu start page, a marker in the status
  * line, a layer on the map, the text of the GPS notification – and in Menu → Modules: its row there (the row
  * is its switch), what it shows under the row while on ([Inline]) and an optional list page ([Detail]).
- * It never changes the core's pages. Everything it may use from Ivan is in this package and [ModuleHost].
+ * Beyond its switches in Menu → Display ([DisplaySettings]) it never changes the core's pages. Everything it may use from Ivan is in this package and [ModuleHost].
  */
 abstract class IvanModule {
     /** Stable key (stored setting) – never change it. */
@@ -40,6 +40,9 @@ abstract class IvanModule {
 
     /** Switched off: finish whatever is running (keep the user's data). Main thread. */
     open fun onDisable() {}
+
+    /** Ivan came on the screen or left it – and once after [onEnable]. Main thread. */
+    open fun onVisible(visible: Boolean) {}
 
     /** Asked before switching off if that ends something (e.g. a running recording); null = no question. */
     open fun disableWarning(): String? = null
@@ -68,6 +71,9 @@ abstract class IvanModule {
     /** Short marker in the status line at the top (e.g. "● REC"); null = none. */
     open val statusChip: StateFlow<StatusChip?> get() = ModuleDefaults.noChip
 
+    /** Values on the map at the top left, below the status line (e.g. "Coolant 82 °C"); empty = nothing. */
+    open val mapLine: StateFlow<List<StatusChip>> get() = ModuleDefaults.noLine
+
     /** Text of the GPS notification while it matters (e.g. "Recording ride · 42.3 km"); null = default. */
     open val notificationText: StateFlow<String?> get() = ModuleDefaults.noText
 
@@ -84,6 +90,13 @@ abstract class IvanModule {
      */
     @Composable
     open fun Inline(host: ModuleHost, openDetail: () -> Unit) {}
+
+    /** Title of its section in Menu → Display ([DisplaySettings]); null = it has none. */
+    open val displayTitle: String? get() = null
+
+    /** What of it shows on the map: rows with switches, in Menu → Display while the module is on. */
+    @Composable
+    open fun DisplaySettings(host: ModuleHost) {}
 
     /** Title of its own page ([Detail], e.g. "Recordings"); null = it has none. */
     open val detailTitle: String? get() = null
@@ -191,6 +204,7 @@ class MapFrame(
 
 object ModuleDefaults {
     val noChip: StateFlow<StatusChip?> = MutableStateFlow(null)
+    val noLine: StateFlow<List<StatusChip>> = MutableStateFlow(emptyList())
     val noText: StateFlow<String?> = MutableStateFlow(null)
     val off: StateFlow<Boolean> = MutableStateFlow(false)
 }

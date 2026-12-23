@@ -28,10 +28,10 @@ import app.ivan.settings.Settings
 
 /**
  * How the map and the riding screen look, what the rider changes on tour first: "View & light", "While riding",
- * "On the map", then "Set up once" (sizes, POI, accent). Two columns when wide.
+ * "On the map" (and what switched-on modules show there), then "Set up once" (sizes, POI, accent). Two columns when wide.
  */
 @Composable
-internal fun DisplayPage(s: Settings, hasCompass: Boolean, onReload: () -> Unit, onBack: (() -> Unit)?) {
+internal fun DisplayPage(s: Settings, hasCompass: Boolean, modules: ModulesUi, onReload: () -> Unit, onBack: (() -> Unit)?) {
     PageHeader("Display", onBack)
     val view = @Composable {
         SectionTitle("View & light")
@@ -77,6 +77,10 @@ internal fun DisplayPage(s: Settings, hasCompass: Boolean, onReload: () -> Unit,
             SettingRow("Zoom level", "For a moment when zooming with the keys", s.showZoomLevel, IvanIcons.Search) { s.showZoomLevel = it }
             Divider()
             SettingRow("Track by surface", "Paved · gravel · unpaved · trail", s.colorBySurface, IvanIcons.Layers) { s.colorBySurface = it }
+        }
+        for (m in modules.enabled) m.displayTitle?.let { title ->
+            SectionTitle(title)
+            Card { m.DisplaySettings(modules.host) }
         }
     }
     val setup = @Composable {

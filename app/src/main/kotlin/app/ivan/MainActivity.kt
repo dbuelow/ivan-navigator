@@ -27,6 +27,7 @@ import app.ivan.modules.Modules
 import app.ivan.screen.FrameMonitor
 import app.ivan.screen.MapScreen
 import app.ivan.screen.zoomKeys
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 
 /**
@@ -48,6 +49,12 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try { Modules.wantFrameStats.collect { if (it) frames.start() else frames.stop() } } finally { frames.stop() }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                Modules.onVisible(true)
+                try { awaitCancellation() } finally { Modules.onVisible(false) }
             }
         }
         // Full screen: hide status/navigation bars, swipe to show them briefly

@@ -152,7 +152,7 @@ fun MenuSheet(
                     MenuPage.TRACKS -> TracksPage(entries, hidden, activeKey, tracks, back)
                     MenuPage.MAPS -> MapsPage(maps, onAddMaps, onRemoveMap, settings, onReload, onPickDem, downloads, { onPage(MenuPage.DOWNLOAD) }, back)
                     MenuPage.DOWNLOAD -> DownloadPage(downloads) { onPage(MenuPage.MAPS) }
-                    MenuPage.DISPLAY -> DisplayPage(settings, hasCompass, onReload, back)
+                    MenuPage.DISPLAY -> DisplayPage(settings, hasCompass, modules, onReload, back)
                     MenuPage.MODULES -> ModulesPage(modules, back) { modules.onOpen(it); onPage(MenuPage.MODULE) }
                     MenuPage.MODULE -> ModulePage(modules) { onPage(MenuPage.MODULES) }
                     MenuPage.ABOUT -> AboutPage(back)

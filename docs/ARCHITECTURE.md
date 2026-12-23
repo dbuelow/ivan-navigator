@@ -23,7 +23,7 @@ How the code is organized and why. Modules have their own page: [MODULES.md](../
 | `:core` | GPX (`gpx`), navigation (`nav`), map catalog and elevation tiles (`download`), ride log format and replay (`ridelog`), geodesy, geoid, sun times |
 | `:module-api` | What a feature module may use, and the shared look (`app.ivan.module.ui`) |
 | `:app` | Map, screens, menu, GPS service, downloads, settings |
-| `:modules:*` | Recording, ride log, start with the device |
+| `:modules:*` | Recording, engine data, start with the device, ride log |
 
 Packages in `:app`:
 

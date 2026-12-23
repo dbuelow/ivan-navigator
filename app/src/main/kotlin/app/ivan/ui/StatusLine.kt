@@ -79,6 +79,21 @@ fun StatusLine(
     }
 }
 
+/** Values of modules on the map ("Coolant 82 °C · 14.1 V"): one line, two where it is narrow; a value never breaks. */
+@Composable
+fun ModuleLine(values: List<StatusChip>, modifier: Modifier = Modifier) {
+    val text = buildAnnotatedString {
+        for (v in values) {
+            if (length > 0) append(" · ")
+            withStyle(SpanStyle(color = v.color)) { append(v.text) }
+        }
+    }
+    Text(
+        text, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, style = TextStyle(fontFeatureSettings = "tnum"),
+        modifier = modifier.mapCard(radius = 14.dp).padding(horizontal = PAD_H, vertical = 4.dp),
+    )
+}
+
 private val PAD_H = 12.dp
 private val MIN_SIZE = 11.sp
 

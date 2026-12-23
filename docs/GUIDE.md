@@ -122,6 +122,7 @@ All switches are off at first.
 | **Speed** | Large, top left |
 | **Status line** | Clock, battery, altitude, top left. On narrow screens altitude, then battery, are left out |
 | **Elevation** | Profile of the way ahead. Left out where there is no room, such as on a phone in landscape |
+| **Engine data** | One switch per value; only while the [module](#engine-data) is on |
 | **Zoom level** | Shows the level for a moment when you zoom with the keys |
 | **Track by surface** | Colors the track: paved, gravel, unpaved, trail |
 | **Map size** | Everything on the map: roads, symbols, names and tracks. Larger is easier to read but shows less area |
@@ -135,10 +136,30 @@ Extras beyond navigation, all off by default. The whole row is the switch.
 
 - **Ride recording** records your ride as GPX, also with the screen off. Share or save it, or add it as a track. A
   recording goes on after a restart until you stop it.
+- **Engine data** shows values from the bike on the map, see [below](#engine-data).
 - **Start with the device** opens Ivan when the device starts, for tablets wired to the bike. It needs Android's "Display
   over other apps" permission.
 - **Ride log** (in "Developer") is for testing Ivan. It brings a demo ride in the Netherlands you can replay at home, and logs your
   own rides after "Start".
+
+### Engine data
+
+Coolant temperature, battery voltage, intake air temperature, engine speed and the bike's own speed, read from the
+diagnostic socket. You need an OBD adapter with **classic Bluetooth** (ELM327 compatible) and, on most motorcycles, a cable
+that fits the bike's socket. Tried so far only with an Aprilia Tuareg 660 and a vLinker MC+; adapters with Bluetooth LE or
+Wi-Fi only don't work.
+
+1. Plug in the adapter and switch the ignition on.
+2. Pair the adapter in Android's Bluetooth settings. A vLinker may show up there twice: take "vLinker MC-Android".
+3. Menu → Modules → Engine data: switch it on, allow "Nearby devices" and choose the adapter.
+4. Menu → Display → Engine data: choose what is on the map. Coolant and voltage are on at first.
+
+The voltage turns yellow when it is low: below 13.0 V with the engine running, below 12.0 V otherwise. "All
+values" under the module's row shows everything at once, with the highest coolant temperature. Which values there are depends
+on the bike.
+
+Ivan only reads: it writes nothing to the bike and clears no trouble codes. It is connected only while Ivan is on the
+screen. **On many bikes the socket has power with the ignition off too: unplug the adapter when you park for longer.**
 
 ## Your files
 
@@ -164,6 +185,7 @@ first. An update keeps everything.
 | Map turns the wrong way while standing | Move the device in a figure of eight to calibrate the compass, and keep magnets away |
 | Map doesn't follow | Tap Center |
 | Ivan doesn't pick up a track | Is it "On map"? You have to ride along it, not just stand on it |
+| No engine data | Ignition on, adapter plugged in and paired? Is another app or phone connected to it? |
 | GPS keeps searching | Clear view of the sky; check that the location permission is "precise" |
 
 Anything else: please open an [issue](../../../issues). Don't attach tracks or logs of your rides there, they contain your
