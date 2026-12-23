@@ -110,9 +110,12 @@ internal fun RideLogPage(host: ModuleHost) {
             onStop = { host.stopReplay() },
             onReplay = { f ->
                 scope.launch {
-                    val steps = withContext(Dispatchers.IO) { runCatching { RideLogSteps.read(f) }.getOrDefault(emptyList()) }
-                    if (steps.none { it is ReplayStep.Fix }) Toast.makeText(context, "No positions in this log", Toast.LENGTH_SHORT).show()
-                    else host.replay(steps, speed.toDouble())
+                    val result = withContext(Dispatchers.IO) { runCatching { RideLogSteps.read(f) } }
+                    val steps = result.getOrDefault(emptyList())
+                    if (steps.none { it is ReplayStep.Fix }) {
+                        val msg = if (result.isFailure) "Log could not be read: ${result.exceptionOrNull()?.message ?: "error"}" else "No positions in this log"
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    } else host.replay(steps, speed.toDouble())
                 }
             },
             onShare = { f -> shareFile(context, f, "${context.packageName}.ridelog", MIME, "Share ride log") },

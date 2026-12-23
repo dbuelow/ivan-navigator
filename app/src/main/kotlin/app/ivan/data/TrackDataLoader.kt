@@ -170,8 +170,11 @@ object TrackDataLoader {
             for (s in 0 until steps) add(a.lat + (b.lat - a.lat) * s / steps, a.lon + (b.lon - a.lon) * s / steps)
         }
         track.points.last().let { add(it.lat, it.lon) }
+        require(set.size <= MAX_TILES) { "track spans ${set.size} tiles (max $MAX_TILES)" }
         return set.map { Tile((it ushr 32).toInt(), (it and 0xffffffffL).toInt(), TILE_ZOOM, TILE_SIZE) }
     }
+
+    private const val MAX_TILES = 5_000
 
     private fun demProfile(track: Track, folder: DemFolder): ElevationProfile? = runCatching {
         val api = ElevationAPI(folder)

@@ -21,6 +21,10 @@ object GpxParser {
 
     /** Longest text of one element (names, descriptions, numbers) – larger means a broken or hostile file. */
     const val MAX_TEXT_CHARS = 64 * 1024
+    /** Most points in one file (all tracks, routes and waypoints together) – a 50 MB file could hold millions. */
+    const val MAX_POINTS = 200_000
+    const val MAX_TRACKS = 5_000
+    const val MAX_WAYPOINTS = 50_000
 
     private val HARDENING = listOf(
         "http://apache.org/xml/features/disallow-doctype-decl" to true,
@@ -55,7 +59,9 @@ object GpxParser {
         var fileDesc: String? = null
 
         private val path = ArrayDeque<String>()
-        private val text = StringBuilder()
+        /** Text of every open element (null for markup elements), so a child element does not wipe its parent's text. */
+        private val texts = ArrayDeque<StringBuilder?>()
+        private var pointCount = 0
 
         private var trackName: String? = null
         private var trackDesc: String? = null
@@ -71,30 +77,37 @@ object GpxParser {
 
         override fun startElement(uri: String?, localName: String, qName: String?, attrs: Attributes) {
             val name = localName.ifEmpty { qName.orEmpty() }
-            text.setLength(0)
+            texts.addLast(if (name in TEXT_ELEMENTS) StringBuilder() else null)
+            val parent = parent()
             when (name) {
-                "trk", "rte" -> if (parent() == "gpx") { trackName = null; trackDesc = null; segments = mutableListOf(); trackPoints = mutableListOf<TrackPoint>().also { segments += it } }
-                "trkseg" -> if (parent() == "trk" && trackPoints?.isNotEmpty() == true) trackPoints = mutableListOf<TrackPoint>().also { segments += it }
-                "trkpt", "rtept", "wpt" -> {
-                    ptLat = coord(attrs, "lat", -90.0..90.0)
-                    ptLon = coord(attrs, "lon", -180.0..180.0)
-                    ptEle = null; ptName = null; ptDesc = null
-                }
+                "trk", "rte" -> if (parent == "gpx") { trackName = null; trackDesc = null; segments = mutableListOf(); trackPoints = mutableListOf<TrackPoint>().also { segments += it } }
+                "trkseg" -> if (parent == "trk" && trackPoints?.isNotEmpty() == true) trackPoints = mutableListOf<TrackPoint>().also { segments += it }
+                "trkpt" -> if (parent == "trkseg") point(attrs)
+                "rtept" -> if (parent == "rte") point(attrs)
+                "wpt" -> if (parent == "gpx") point(attrs)
             }
             path.addLast(name)
+        }
+
+        private fun point(attrs: Attributes) {
+            ptLat = coord(attrs, "lat", -90.0..90.0)
+            ptLon = coord(attrs, "lon", -180.0..180.0)
+            ptEle = null; ptName = null; ptDesc = null
         }
 
         /** Never load external entities or DTDs – whatever the parser's defaults are. */
         override fun resolveEntity(publicId: String?, systemId: String?): InputSource = InputSource(StringReader(""))
 
         override fun characters(ch: CharArray, start: Int, length: Int) {
+            // Characters of an inline child markup belong to the enclosing text element (e.g. <name>A<b/>B</name>)
+            val text = texts.lastOrNull { it != null } ?: return
             if (text.length + length > MAX_TEXT_CHARS) throw GpxParseException("element text too long")
             text.appendRange(ch, start, start + length)
         }
 
         override fun endElement(uri: String?, localName: String, qName: String?) {
             val name = path.removeLast()
-            val value = text.toString().trim()
+            val value = texts.removeLastOrNull()?.toString()?.trim().orEmpty()
             val parent = parent()
             when (name) {
                 "ele" -> if (parent in POINT_ELEMENTS) ptEle = TrackPoint.plausibleElevation(value.toDoubleOrNull())
@@ -111,18 +124,35 @@ object GpxParser {
                     "metadata", "gpx" -> if (name == "desc") fileDesc = fileDesc ?: value.ifEmpty { null }
                 }
                 // Exactly 0/0 is the "null island" of GPS glitches and broken exports, not a place on a ride
-                "trkpt", "rtept" -> if (!nullIsland()) trackPoints?.add(TrackPoint(ptLat, ptLon, ptEle))
-                "wpt" -> if (parent == "gpx" && !nullIsland()) waypoints += Waypoint(ptLat, ptLon, ptName, ptDesc)
+                "trkpt", "rtept" -> if (parent == "trkseg" || parent == "rte") {
+                    if (!nullIsland()) addPoint(TrackPoint(ptLat, ptLon, ptEle))
+                }
+                "wpt" -> if (parent == "gpx" && !nullIsland()) {
+                    if (waypoints.size >= MAX_WAYPOINTS) throw GpxParseException("GPX has more than $MAX_WAYPOINTS waypoints")
+                    pointCount++
+                    checkPoints()
+                    waypoints += Waypoint(ptLat, ptLon, ptName, ptDesc)
+                }
                 "trk", "rte" -> if (parent == "gpx") {
                     val name = trackName ?: "$fallbackName ${tracks.size + 1}"
                     val parts = joinSegments(segments).filter { it.size >= 2 }
                     parts.forEachIndexed { i, pts ->
+                        if (tracks.size >= MAX_TRACKS) throw GpxParseException("GPX has more than $MAX_TRACKS tracks")
                         tracks += Track(if (parts.size == 1 || i == 0) name else "$name (${i + 1})", pts, hasOwnName = trackName != null, description = trackDesc)
                     }
                     trackPoints = null; segments = mutableListOf()
                 }
             }
-            text.setLength(0)
+        }
+
+        private fun addPoint(p: TrackPoint) {
+            pointCount++
+            checkPoints()
+            trackPoints?.add(p)
+        }
+
+        private fun checkPoints() {
+            if (pointCount > MAX_POINTS) throw GpxParseException("GPX has more than $MAX_POINTS points")
         }
 
         private fun parent(): String? = path.lastOrNull()
@@ -148,6 +178,7 @@ object GpxParser {
 
         companion object {
             val POINT_ELEMENTS = setOf("trkpt", "rtept", "wpt")
+            val TEXT_ELEMENTS = setOf("name", "desc", "cmt", "ele")
             const val MAX_JOIN_GAP_M = 200.0
         }
     }

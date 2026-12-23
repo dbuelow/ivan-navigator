@@ -50,10 +50,10 @@ class MapStorage(private val context: Context) {
     /** All maps with their bounds (reads the map headers – call off the main thread). */
     fun entries(): List<MapEntry> {
         val local = mapsDir.listFiles { f -> f.isFile && f.name.endsWith(".map", ignoreCase = true) }.orEmpty()
-            .map { f -> MapEntry("file:${f.name}", f.name, f.length(), null, runCatching { MapFile(f, null).boundsAndClose() }.getOrNull()) }
+            .map { f -> MapEntry("file:${f.name}", f.name, f.length(), null, runCatching { localBounds(f) }.getOrNull()) }
         val picked = uris().map { it.toUri() }.map { uri ->
             val (name, size) = queryNameAndSize(uri)
-            MapEntry(uri.toString(), name ?: uri.lastPathSegment.orEmpty(), size ?: 0, uri, runCatching { open(uri).use { it.store.boundsAndClose() } }.getOrNull())
+            MapEntry(uri.toString(), name ?: uri.lastPathSegment.orEmpty(), size ?: 0, uri, runCatching { open(uri).use { it.store.bounds() } }.getOrNull())
         }
         return (local + picked).sortedBy { it.name.lowercase() }
     }
@@ -63,10 +63,13 @@ class MapStorage(private val context: Context) {
         val ok = mutableListOf<String>(); val bad = mutableListOf<String>()
         val set = uris().toMutableSet()
         for (uri in picked) {
-            val name = queryNameAndSize(uri).first ?: uri.toString()
-            val valid = runCatching { open(uri).use { } }.isSuccess
+            val (name0, size) = queryNameAndSize(uri)
+            val name = name0 ?: uri.toString()
+            // Readable Mapsforge map with sane bounds and a plausible size (providers may report none)
+            val valid = size == null || size in 1..MAX_MAP_BYTES
+            val readable = valid && runCatching { open(uri).use { it.store.bounds() != null } }.getOrDefault(false)
             // Without lasting access the map would be gone after a restart (some pickers don't grant it)
-            val kept = valid && runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isSuccess
+            val kept = readable && runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isSuccess
             if (!kept) { bad += name; continue }
             set += uri.toString(); ok += name
         }
@@ -86,7 +89,7 @@ class MapStorage(private val context: Context) {
     /** Opens all maps, skipping unreadable ones. The result must be closed. */
     fun openAll(): OpenMaps {
         val stores = mutableListOf<MapDataStore>(); val handles = mutableListOf<Closeable>()
-        for (e in entries()) {
+        for (e in entries().take(MAX_OPEN_MAPS)) {
             runCatching {
                 if (e.uri != null) {
                     val m = open(e.uri); stores += m.store; handles += m
@@ -123,10 +126,11 @@ class MapStorage(private val context: Context) {
         }
     }
 
-    private fun MapFile.boundsAndClose(): DoubleArray = try {
-        boundingBox().let { doubleArrayOf(it.minLatitude, it.minLongitude, it.maxLatitude, it.maxLongitude) }
-    } finally {
-        close()
+    private fun MapFile.bounds(): DoubleArray? = boundingBox().let { doubleArrayOf(it.minLatitude, it.minLongitude, it.maxLatitude, it.maxLongitude) }
+
+    private fun localBounds(f: File): DoubleArray? {
+        val m = MapFile(f, null)
+        return try { m.bounds() } finally { m.close() }
     }
 
     private fun queryNameAndSize(uri: Uri): Pair<String?, Long?> = runCatching {
@@ -138,5 +142,8 @@ class MapStorage(private val context: Context) {
     private companion object {
         const val TAG = "MapStorage"
         const val KEY_URIS = "uris"
+        /** Largest plausible map file (10 GB); protects bounds and storage arithmetic. */
+        const val MAX_MAP_BYTES = 10_000_000_000L
+        const val MAX_OPEN_MAPS = 200
     }
 }

@@ -45,6 +45,12 @@ class TrackDataLoaderTest {
     }
 
     @Test
+    fun `a track spanning more tiles than the limit is rejected`() {
+        val world = app.ivan.core.gpx.Track("world", listOf(app.ivan.core.gpx.TrackPoint(0.0, -170.0), app.ivan.core.gpx.TrackPoint(0.0, 170.0)))
+        assertFailsWith<IllegalArgumentException> { TrackDataLoader.tilesAlong(world) }
+    }
+
+    @Test
     fun `the corridor covers the track and its neighbours, and a cancel stops the reading`() {
         val tiles = TrackDataLoader.tilesAlong(track)
         assertEquals(tiles.size, tiles.toSet().size)

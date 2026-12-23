@@ -65,10 +65,14 @@ class GpsSearch(
     private var shownAtMs: Long? = null
 
     fun update(nowMs: Long, report: SatelliteReport): GpsSearchView {
-        samples.addLast(nowMs to report)
-        while (samples.isNotEmpty() && nowMs - samples.first().first > windowMs) samples.removeFirst()
+        // A clock jump backwards starts a fresh window: old samples would otherwise never fall out of it
+        val last = samples.lastOrNull()?.first
+        if (last != null && nowMs < last) samples.clear()
+        val now = maxOf(nowMs, samples.lastOrNull()?.first ?: nowMs)
+        samples.addLast(now to report)
+        while (samples.isNotEmpty() && now - samples.first().first > windowMs) samples.removeFirst()
         val withSignal = samples.map { it.second }.filter { it.found > 0 }
-        if (report.found > 0) lastFoundMs = nowMs
+        if (report.found > 0) lastFoundMs = now
         // Trusted only once it tells satellites apart: some drivers mark every satellite as ready without knowing
         if (report.ready in 1 until report.found && !reportsOrbitData) distinguishing++
         // Counted only from reports whose flags are trusted (not from before, when they meant nothing)
@@ -77,18 +81,18 @@ class GpsSearch(
         val candidate = if (withSignal.isEmpty()) {
             // Briefly nothing heard (antenna shadow): keep what is shown, fall back to "searching …" only later
             val last = lastFoundMs
-            if (last == null || nowMs - last > emptyMs) { bars = 0; weak = false; GpsSearchView.SEARCHING } else shown
+            if (last == null || now - last > emptyMs) { bars = 0; weak = false; GpsSearchView.SEARCHING } else shown
         } else {
             val found = withSignal.maxOf { it.found }
             val cn0 = withSignal.map { it.bestCn0 }.average()
             bars = nextBars(bars, cn0)
-            weak = nextWeak(weak, cn0, nowMs)
+            weak = nextWeak(weak, cn0, now)
             GpsSearchView(found, if (reportsOrbitData) minOf(readyMax, NEEDED) else null, bars, weak)
         }
         val since = shownAtMs
-        if (candidate != shown && (since == null || nowMs - since >= minChangeMs)) {
+        if (candidate != shown && (since == null || now - since >= minChangeMs)) {
             shown = candidate
-            shownAtMs = nowMs
+            shownAtMs = now
         }
         return shown
     }

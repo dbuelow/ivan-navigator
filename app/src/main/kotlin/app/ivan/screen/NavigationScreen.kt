@@ -178,7 +178,7 @@ private fun ReplaySync(tracks: TrackController, follow: (key: String?, reversed:
     val host = Modules.host
     val request by host.followRequest.collectAsState()
     val replaying by LocationHub.replayingRide.collectAsState()
-    LaunchedEffect(request) {
+    LaunchedEffect(request, replaying) {
         val req = request ?: return@LaunchedEffect
         val step = req.step
         if (!replaying) return@LaunchedEffect

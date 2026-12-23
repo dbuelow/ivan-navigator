@@ -24,10 +24,15 @@ object GpxRecording {
 <trk><name>${escapeXml(name)}</name><trkseg>
 """
 
-    fun point(lat: Double, lon: Double, eleM: Double?, timeMs: Long): String = buildString {
-        append("<trkpt lat=\"").append(fmt(lat, 7)).append("\" lon=\"").append(fmt(lon, 7)).append("\">")
-        if (eleM != null && eleM.isFinite()) append("<ele>").append(fmt(eleM, 1)).append("</ele>")
-        append("<time>").append(Instant.ofEpochMilli(timeMs).truncatedTo(ChronoUnit.SECONDS)).append("</time></trkpt>\n")
+    fun point(lat: Double, lon: Double, eleM: Double?, timeMs: Long): String {
+        if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return ""
+        val time = runCatching { Instant.ofEpochMilli(timeMs) }.getOrNull()
+        return buildString {
+            append("<trkpt lat=\"").append(fmt(lat, 7)).append("\" lon=\"").append(fmt(lon, 7)).append("\">")
+            if (eleM != null && eleM.isFinite()) append("<ele>").append(fmt(eleM, 1)).append("</ele>")
+            if (time != null) append("<time>").append(time.truncatedTo(ChronoUnit.SECONDS)).append("</time>")
+            append("</trkpt>\n")
+        }
     }
 
     /** True if the text is a finished recording (has the footer). */
@@ -119,12 +124,17 @@ class RecordingFilter(
     }
 
     fun accept(lat: Double, lon: Double, accuracyM: Double?, timeMs: Long? = null): Boolean {
-        if (accuracyM != null && accuracyM > maxAccuracyM) return false
+        if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return false
+        if (accuracyM != null && (!accuracyM.isFinite() || accuracyM < 0 || accuracyM > maxAccuracyM)) return false
         val p = GeoPoint(lat, lon)
         val prev = last
         if (prev != null) {
             val lt = lastTimeMs
-            if (timeMs != null && lt != null && timeMs - lt in 0 until minIntervalMs) return false
+            if (timeMs != null && lt != null) {
+                // As doubles, so extreme timestamps cannot overflow the subtraction
+                val dt = timeMs.toDouble() - lt.toDouble()
+                if (dt >= 0.0 && dt < minIntervalMs) return false
+            }
             val d = distanceMeters(prev, p)
             // A move must also be larger than the fix's own noise
             if (d < maxOf(minMoveM, (accuracyM ?: 0.0) / 2)) return false

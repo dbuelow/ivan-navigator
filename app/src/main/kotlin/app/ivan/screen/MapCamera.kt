@@ -215,12 +215,13 @@ internal fun MapCameraEffects(camera: MapCamera, map: IvanMap, settings: Setting
                 continue
             }
             val useCompass = compassOn && s.speedMps < STANDING_MPS
+            // Auto-zoom (option) is paused after a manual zoom and resumes only while riding (not when standing and looking around);
+            // checked every frame, not only on a new fix, so a rider starting to move later gets it back
+            if (camera.zoomPausedUntil != 0L && SystemClock.elapsedRealtime() >= camera.zoomPausedUntil && s.speedMps > 1.4) camera.zoomPausedUntil = 0L
             if (s !== leg) {
                 leg = s
                 animation.newLeg(s.display, s.predicted, LocationHub.publishedAtNanos, LocationHub.arrivalIntervalMs)
                 if (useCompass) compass.setLocation(s.fix.lat, s.fix.lon, s.altitudeM)
-                // Auto-zoom (option) is paused after a manual zoom and resumes only while riding (not when standing and looking around)
-                if (camera.zoomPausedUntil != 0L && SystemClock.elapsedRealtime() >= camera.zoomPausedUntil && s.speedMps > 1.4) camera.zoomPausedUntil = 0L
             }
             val t = withFrameNanos { it }
             if (t - lastFrame < FRAME_NS) continue

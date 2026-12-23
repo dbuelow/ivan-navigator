@@ -128,7 +128,10 @@ class JsonLine {
          * Parses one flat JSON object (strings, numbers, booleans, null). Numbers: Long if integral text, else Double.
          * Anything malformed – e.g. a line cut off by a crash – throws [IllegalArgumentException].
          */
+        const val MAX_LINE_CHARS = 1_000_000
+
         fun parse(s: String): Map<String, Any?> = try {
+            require(s.length <= MAX_LINE_CHARS) { "line longer than $MAX_LINE_CHARS characters" }
             parseObject(s)
         } catch (e: IndexOutOfBoundsException) {
             throw IllegalArgumentException("line cut off", e)
@@ -169,14 +172,18 @@ class JsonLine {
                         while (i < s.length && (s[i].isDigit() || s[i] in "+-.eE")) i++
                         val t = s.substring(start, i)
                         require(t.isNotEmpty()) { "bad value at $start" }
-                        if (t.any { it in ".eE" }) t.toDouble() else t.toLong()
+                        try {
+                            if (t.any { it in ".eE" }) t.toDouble() else t.toLong()
+                        } catch (e: NumberFormatException) {
+                            throw IllegalArgumentException("bad number '$t'", e)
+                        }
                     }
                 }
             }
             expect('{'); ws()
             if (s[i] == '}') return out
             while (true) {
-                val k = string(); expect(':'); out[k] = value(); ws()
+                val k = string(); expect(':'); require(!out.containsKey(k)) { "duplicate key '$k'" }; out[k] = value(); ws()
                 if (s[i] == ',') { i++; continue }
                 expect('}'); return out
             }

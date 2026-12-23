@@ -44,8 +44,15 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
     private fun importZip(zipFile: File, displayName: String): List<Pair<File, GpxFile>> {
         val out = mutableListOf<Pair<File, GpxFile>>()
         ZipFile(zipFile).use { zip ->
-            val gpx = zip.entries().toList().filter { !it.isDirectory && it.name.endsWith(".gpx", ignoreCase = true) }
-            require(gpx.size <= MAX_ZIP_ENTRIES) { "archive has more than $MAX_ZIP_ENTRIES GPX files" }
+            // Stream the entries: an archive may hold millions of other files, only GPX ones count
+            val gpx = mutableListOf<java.util.zip.ZipEntry>()
+            val all = zip.entries()
+            while (all.hasMoreElements()) {
+                val e = all.nextElement()
+                if (e.isDirectory || !e.name.endsWith(".gpx", ignoreCase = true)) continue
+                gpx += e
+                require(gpx.size <= MAX_ZIP_ENTRIES) { "archive has more than $MAX_ZIP_ENTRIES GPX files" }
+            }
             var unpacked = 0L
             for (e in gpx) {
                 val part = File.createTempFile("zip", ".gpx", tempDir)
@@ -79,9 +86,10 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
         val base = baseName(displayName)
         val gpx = file.inputStream().buffered().use { GpxParser.parse(it, base) }
         val hash = sha256(file)
-        dir.listFiles { f -> f.isFile && f.length() == file.length() }.orEmpty().firstOrNull { sha256(it) == hash }?.let { return it to gpx }
-        // Under its name only when complete: a full storage or a killed app must not leave half a track in the list
+        // Lookup and write under one lock: two parallel imports of the same file must not both add a copy
         synchronized(LOCK) {
+            dir.listFiles { f -> f.isFile && f.length() == file.length() }.orEmpty().firstOrNull { sha256(it) == hash }?.let { return it to gpx }
+            // Under its name only when complete: a full storage or a killed app must not leave half a track in the list
             val target = freeFile(dir, base, "gpx")
             val part = File(dir, "import.part")
             try {

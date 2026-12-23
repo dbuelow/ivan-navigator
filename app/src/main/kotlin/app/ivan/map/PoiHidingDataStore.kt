@@ -1,5 +1,6 @@
 package app.ivan.map
 
+import android.util.Log
 import org.mapsforge.core.model.BoundingBox
 import org.mapsforge.core.model.LatLong
 import org.mapsforge.core.model.Tag
@@ -28,7 +29,7 @@ class PoiHidingDataStore(private val inner: MapDataStore) : MapDataStore() {
                 val i = w.tags.indexOfFirst { it.key == "building" && it.value == "hotel" }
                 if (i >= 0) w.tags[i] = PLAIN_BUILDING
             }
-        }
+        }.onFailure { Log.w(TAG, "POI filter failed, showing unfiltered tile", it) }
         return r
     }
 
@@ -50,6 +51,7 @@ class PoiHidingDataStore(private val inner: MapDataStore) : MapDataStore() {
     override fun supportsFullArea(boundingBox: BoundingBox, zoomLevel: Byte) = inner.supportsFullArea(boundingBox, zoomLevel)
 
     companion object {
+        private const val TAG = "PoiHiding"
         private val PLAIN_BUILDING = Tag("building", "yes")
         private val AMENITY = setOf(
             // fuel + parking

@@ -22,6 +22,8 @@ data class CatalogMap(
  */
 object OamCatalog {
     const val BASE_URL = "https://ftp.gwdg.de/pub/misc/openstreetmap/openandromaps/mapsV5/"
+    /** Largest plausible map file in the catalog (10 GB): larger values would overflow the space arithmetic. */
+    const val MAX_CATALOG_BYTES = 10_000_000_000L
 
     /** Folders offered for download (folder name to label), in display order. */
     val GROUPS: List<Pair<String, String>> = listOf(
@@ -69,14 +71,17 @@ object OamCatalog {
      * the [WORLD_FILES], labelled and in their order.
      */
     fun parseListing(html: String, folder: String): List<CatalogMap> {
-        val all = ROW.findAll(html).mapNotNull { m ->
+        val all = LinkedHashMap<String, CatalogMap>()
+        for (m in ROW.findAll(html)) {
             val (file, date, size) = m.destructured
-            if (folder != WORLD && !file.endsWith(".zip")) return@mapNotNull null
+            if (folder != WORLD && !file.endsWith(".zip")) continue
             val modified = runCatching { LocalDateTime.parse(date, DATE).toInstant(ZoneOffset.UTC).toEpochMilli() }.getOrNull()
-                ?: return@mapNotNull null
-            val bytes = size.toLongOrNull() ?: return@mapNotNull null // more digits than any real file
-            file to CatalogMap(folder, file.removeSuffix(".zip").replace('_', ' '), groupUrl(folder) + file, bytes, modified)
-        }.toMap()
+                ?: continue
+            val bytes = size.toLongOrNull() ?: continue // more digits than any real file
+            if (bytes !in 1L..MAX_CATALOG_BYTES) continue
+            // Keep the first row: a repeated file name must not silently replace its size or date
+            all.putIfAbsent(file, CatalogMap(folder, file.removeSuffix(".zip").replace('_', ' '), groupUrl(folder) + file, bytes, modified))
+        }
         if (folder != WORLD) return all.values.toList()
         return WORLD_FILES.mapNotNull { (file, label) -> all[file]?.copy(name = label) }
     }

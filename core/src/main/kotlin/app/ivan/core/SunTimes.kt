@@ -15,6 +15,7 @@ data class SunTimes(val sunriseMs: Long?, val sunsetMs: Long?, val polarDay: Boo
  * [zenithDeg] 90.833 = official sunrise (upper limb, refraction); 96 = civil twilight.
  */
 fun sunTimes(lat: Double, lon: Double, epochMs: Long, zenithDeg: Double = 90.833): SunTimes {
+    if (!lat.isFinite() || !lon.isFinite()) return SunTimes(null, null, polarDay = false, polarNight = false)
     val dayMs = 86_400_000L
     val julianDay = floor(epochMs / dayMs.toDouble()) + 2440587.5 // 00:00 UTC of that day
     val t = (julianDay + 0.5 - 2451545.0) / 36525.0
@@ -36,6 +37,7 @@ fun sunTimes(lat: Double, lon: Double, epochMs: Long, zenithDeg: Double = 90.833
     ) // minutes
     val cosH = (cos(rad(zenithDeg)) - sin(rad(lat)) * sin(decl)) / (cos(rad(lat)) * cos(decl))
     val dayStart = (floor(epochMs / dayMs.toDouble()) * dayMs).toLong()
+    if (cosH.isNaN()) return SunTimes(null, null, polarDay = false, polarNight = false)
     if (cosH < -1) return SunTimes(null, null, polarDay = true, polarNight = false)
     if (cosH > 1) return SunTimes(null, null, polarDay = false, polarNight = true)
     val ha = Math.toDegrees(acos(cosH))
@@ -51,7 +53,9 @@ fun isNight(lat: Double, lon: Double, epochMs: Long): Boolean {
     val s = sunTimes(lat, lon, epochMs + (lon * 240_000).toLong())
     if (s.polarDay) return false
     if (s.polarNight) return true
-    return epochMs < s.sunriseMs!! || epochMs > s.sunsetMs!!
+    val rise = s.sunriseMs ?: return false
+    val set = s.sunsetMs ?: return false
+    return epochMs < rise || epochMs > set
 }
 
 private fun rad(d: Double) = Math.toRadians(d)

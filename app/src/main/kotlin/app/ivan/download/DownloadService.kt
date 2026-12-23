@@ -153,8 +153,12 @@ class DownloadService : Service() {
         val bare = fileName.endsWith(WorldOverview.EXTENSION)
         // ZIP + unpacked map need space at the same time (a map is a bit larger than its ZIP, an overview up to 1.7×);
         // a bare overview file is only moved
-        val unpacked = when { bare -> 0L; overview -> (m.sizeBytes * 1.7).toLong(); else -> (m.sizeBytes * 1.3).toLong() }
-        val need = (m.sizeBytes - part.length()) + unpacked
+        val unpacked = when {
+            bare -> 0L
+            overview -> Math.multiplyExact(m.sizeBytes, 17L) / 10
+            else -> Math.multiplyExact(m.sizeBytes, 13L) / 10
+        }
+        val need = Math.addExact(m.sizeBytes - part.length(), unpacked)
         require(StatFs(dir.path).availableBytes > need) { "not enough free storage (needs ${need / 1_000_000} MB)" }
         val d = downloader(req)
         try {
@@ -168,8 +172,14 @@ class DownloadService : Service() {
         try {
             val names = when {
                 bare -> listOf(d.installFile(part, mapsDir, fileName) { WorldOverview.verify(it) })
-                overview -> d.unpackMaps(part, mapsDir, WorldOverview.EXTENSION) { WorldOverview.verify(it) }
-                else -> d.unpackMaps(part, mapsDir) { MapFile(it, null).close() }
+                overview -> {
+                    d.verifyArchive(part, WorldOverview.EXTENSION)
+                    d.unpackMaps(part, mapsDir, WorldOverview.EXTENSION) { WorldOverview.verify(it) }
+                }
+                else -> {
+                    d.verifyArchive(part)
+                    d.unpackMaps(part, mapsDir) { MapFile(it, null).close() }
+                }
             }
             for (name in names) MapDownloads(this).record(name, m)
         } catch (e: Stopped) {

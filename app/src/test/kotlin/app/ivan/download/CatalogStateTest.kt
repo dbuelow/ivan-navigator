@@ -109,7 +109,7 @@ class CatalogStateTest {
         assertEquals("OAM-W1-7-EP8-12-J80", catalogKey(world.copy(url = OamCatalog.WORLD_URL + "OAM-W1-7-EP8-12-J80.mbtiles")))
         assertEquals("OAM-World-1-8-J80", catalogKey("OAM-World-1-8-J80.mbtiles"))
         assertFalse(isUpdate(map("A", 5), null))
-        assertEquals("28 MB", mb(28_400_000)); assertEquals("1.2 GB", mb(1_234_000_000))
+        assertEquals("28.4 MB", mb(28_400_000)); assertEquals("1.2 GB", mb(1_234_000_000))
         assertTrue(connectionError(java.net.SocketTimeoutException()).startsWith("No connection"))
         assertEquals("Couldn't load: HTTP 500", connectionError(IllegalStateException("HTTP 500")))
     }

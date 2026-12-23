@@ -252,7 +252,11 @@ internal fun JobsCard(d: DownloadUi) {
                         Text(
                             when (job.phase) {
                                 Phase.QUEUED -> "waiting"
-                                Phase.DOWNLOADING -> if (isTerrain) "tile ${job.done + 1} of ${job.total}" else "${mb(job.done)} of ${mb(job.total)}"
+                                Phase.DOWNLOADING -> when {
+                                    isTerrain && job.total > 0 -> "tile ${job.done + 1} of ${job.total}"
+                                    isTerrain -> "tile ${job.done + 1} (size unknown)"
+                                    else -> "${mb(job.done)} of ${mb(job.total)}"
+                                }
                                 Phase.UNPACKING -> "unpacking and checking …"
                                 Phase.DONE -> "installed"
                                 Phase.FAILED -> if (job.error == "cancelled") "cancelled" else "failed: ${job.error}"
@@ -299,7 +303,7 @@ internal fun TerrainAction(map: MapStorage.MapEntry, d: DownloadUi) {
         }
         else -> TextButton(onClick = { d.onDownload(DownloadRequest.Terrain(name, tiles)) }) {
             Icon(IvanIcons.Terrain, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp))
-            Text("Terrain · ${mb(missing * 9_000_000L)}")
+            Text("Terrain · ${mb(missing * DemTiles.HGT_SIZES.average().toLong())}")
         }
     }
 }

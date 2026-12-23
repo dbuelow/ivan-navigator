@@ -50,7 +50,7 @@ internal fun MapDialogsHost(dialogs: MapDialogs, map: IvanMap, dock: DockState, 
         val curAlong = nav?.match?.alongM
         val activeTrack = tracks.activeTrack
         val reversed = tracks.activeReversed
-        val projection by produceState<Pair<Double?, Double?>>(null to null, ll, activeTrack, reversed) {
+        val projection by produceState<Pair<Double?, Double?>>(null to null, ll, activeTrack, reversed, curAlong) {
             val t = activeTrack
             if (t == null || curAlong == null) return@produceState
             value = withContext(Dispatchers.Default) {

@@ -11,6 +11,16 @@ import kotlin.test.assertTrue
 
 class FormatTest {
     @Test
+    fun `file sizes stay readable below one megabyte and keep exact whole megabytes`() {
+        assertEquals("500 KB", mb(500_000))
+        assertEquals("0 KB", mb(0))
+        assertEquals("1.5 MB", mb(1_500_000))
+        assertEquals("28 MB", mb(28_000_000))
+        assertEquals("28.4 MB", mb(28_400_000))
+        assertEquals("1.2 GB", mb(1_234_000_000))
+    }
+
+    @Test
     fun `kilometers keep one decimal below 10 km`() {
         assertEquals("0.0", kmNumber(0.0))
         assertEquals("9.9", kmNumber(9_949.0))

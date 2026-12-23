@@ -179,7 +179,7 @@ class TrackMatcher(
 
     /** Local planar frame (meters) centered on the GPS position. */
     private class Frame(val lat0: Double, val lon0: Double) {
-        val kx = METERS_PER_DEGREE * cos(Math.toRadians(lat0))
+        val kx = METERS_PER_DEGREE * cos(Math.toRadians(lat0)).coerceAtLeast(0.01)
         fun x(lon: Double) = (lon - lon0) * kx
         fun y(lat: Double) = (lat - lat0) * METERS_PER_DEGREE
         fun lat(y: Double) = lat0 + y / METERS_PER_DEGREE

@@ -39,8 +39,9 @@ object ThemeLoader {
     private const val ASSET = "Elevate.zip"
 
     fun load(context: Context): XmlRenderTheme = try {
-        val xmlName = context.assets.open(ASSET).use { ZipInputStream(it).use(ZipXmlThemeResourceProvider::scanXmlThemes) }
-            .first { it.endsWith("Elevate.xml", ignoreCase = true) }
+        val xmlName = context.assets.open(ASSET).use { raw ->
+            ZipInputStream(raw).use { zip -> ZipXmlThemeResourceProvider.scanXmlThemes(zip) }
+        }.first { it.endsWith("Elevate.xml", ignoreCase = true) }
         val provider = context.assets.open(ASSET).use { ZipXmlThemeResourceProvider(ZipInputStream(it)) }
         ZipRenderTheme(xmlName, provider, MotoOffroadMenu)
     } catch (e: Exception) {

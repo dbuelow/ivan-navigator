@@ -28,6 +28,7 @@ class AltitudeFilter {
 
     /** The fix's altitude if plausible, else null. Call for every fix in order. */
     fun update(fix: GpsFix): Double? {
+        if (!fix.lat.isFinite() || !fix.lon.isFinite() || fix.lat !in -90.0..90.0 || fix.lon !in -180.0..180.0) return null
         val now = fix.receivedAtMs
         if (gps.update(now)) rejectedSince = null
         val alt = fix.altitudeM ?: return null
