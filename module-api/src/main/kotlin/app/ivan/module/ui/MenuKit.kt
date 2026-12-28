@@ -64,7 +64,7 @@ fun PageHeader(title: String, onBack: (() -> Unit)?, action: (@Composable () -> 
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) RoundButton(IvanIcons.Back, "Back", onBack)
         Text(
-            title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = if (onBack != null) 14.dp else 6.dp, end = 8.dp),
         )
         action?.invoke()

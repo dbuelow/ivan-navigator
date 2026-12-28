@@ -2,6 +2,16 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
+## Unreleased
+
+- S-bends: two curves close together are announced as two, each with its real angle.
+- Off the track, arrow and distance always lead to the nearest point of the track.
+- Zooming in and out on the world overview no longer uses up the memory.
+- A map that changed on the server while its download waited for free storage is loaded again instead of failing.
+- "Import" and "Add map" say so when the device has no file picker.
+- The ride log stays in one piece when the device's clock is wrong.
+- Phones and large fonts: map names have room, "zoom" stays one word.
+
 ## 0.4.1 – 2026-12-23
 
 - Downloads try again when the map server is busy, and a map damaged on the way is refused instead of installed.

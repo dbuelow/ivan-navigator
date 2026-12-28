@@ -20,6 +20,7 @@ import java.io.Writer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import java.util.concurrent.Executors
 
 /**
@@ -40,6 +41,8 @@ internal object RideLog {
     private const val TAG = "RideLog"
     private const val KEEP_FILES = 30
     private const val DEVICE_EVERY_MS = 60_000L
+    /** From this difference to GPS time on the device clock counts as wrong (less is the delay of a position). */
+    private const val CLOCK_WRONG_MS = 60_000L
 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "ride-log").apply { isDaemon = true } }
     private lateinit var appContext: Context
@@ -74,13 +77,24 @@ internal object RideLog {
     /** Android version the folder is chosen for – tests set it. */
     internal var sdkInt: Int by PositionFiles::sdkInt
 
+    /**
+     * How far GPS time is ahead of a wrong device clock (0: the clock is right). Positions carry GPS time; with the other
+     * lines on the device's clock, the log changed between two days' files with every line.
+     */
+    @Volatile private var clockOffsetMs = 0L
+
+    /** The time for a line without a position: the device's clock, corrected by GPS where it is wrong. */
+    private fun clock() = System.currentTimeMillis() + clockOffsetMs
+
     fun start(context: Context) {
         appContext = context.applicationContext
         if (active) return
         active = true
         failed = false
         lastDeviceAt = 0L
-        io.execute { migrate(); writeLine(System.currentTimeMillis(), session(System.currentTimeMillis(), false)); cleanUp() }
+        clockOffsetMs = 0L
+        val now = clock()
+        io.execute { migrate(); writeLine(now, session(now, false)); cleanUp() }
     }
 
     /** Installs the [DemoRide] once (log thread: after a folder move of [start]). */
@@ -103,7 +117,7 @@ internal object RideLog {
 
     fun onTrack(t: Track?, reversed: Boolean) {
         if (!active) return
-        val now = System.currentTimeMillis()
+        val now = clock()
         io.execute {
             track = t; trackReversed = reversed
             t?.let(::keepCopy)
@@ -113,6 +127,8 @@ internal object RideLog {
 
     fun onNavigation(s: NavState) {
         if (!active) return
+        val offset = s.fix.timeMillis - System.currentTimeMillis()
+        clockOffsetMs = if (abs(offset) >= CLOCK_WRONG_MS) offset else 0L
         io.execute { writeLine(s.fix.timeMillis, RideLogFormat.nav(s)) }
         val now = SystemClock.elapsedRealtime()
         if (now - lastDeviceAt >= DEVICE_EVERY_MS) { lastDeviceAt = now; device() }
@@ -120,7 +136,7 @@ internal object RideLog {
 
     fun onFrames(st: FrameStats) {
         if (!active) return
-        line("frames", System.currentTimeMillis()) {
+        line("frames", clock()) {
             num("period", st.periodMs); num("n", st.frames); num("slow", st.slow); num("frozen", st.frozen)
             num("p50", st.p50Ms); num("p90", st.p90Ms); num("max", st.maxMs)
         }
@@ -135,7 +151,7 @@ internal object RideLog {
         val thermal = appContext.getSystemService(PowerManager::class.java)?.currentThermalStatus
         val rt = Runtime.getRuntime()
         val heap = (rt.totalMemory() - rt.freeMemory()) / 1_048_576
-        line("device", System.currentTimeMillis()) {
+        line("device", clock()) {
             if (level >= 0 && scale > 0) num("battery", level * 100 / scale)
             bool("charging", status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL)
             if (temp != Int.MIN_VALUE) num("tempC", temp / 10.0, 1)

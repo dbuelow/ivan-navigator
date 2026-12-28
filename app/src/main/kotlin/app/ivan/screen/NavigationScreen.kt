@@ -33,6 +33,7 @@ import app.ivan.map.MapLook
 import app.ivan.map.MapStorage
 import app.ivan.map.Terrain
 import app.ivan.map.ThemeLoader
+import app.ivan.module.launchPicker
 import app.ivan.module.StatusChip
 import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.modules.Modules
@@ -79,7 +80,7 @@ internal fun MapScreen(incomingGpx: MutableState<Uri?>) {
             if (ok.isNotEmpty()) (context as Activity).recreate()
         }
     }
-    val addMaps = { pickMaps.launch(arrayOf("application/octet-stream", "*/*")) }
+    val addMaps: () -> Unit = { pickMaps.launchPicker(context, arrayOf("application/octet-stream", "*/*")) }
 
     val m = maps
     when {

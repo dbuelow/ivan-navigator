@@ -1,6 +1,9 @@
 package app.ivan.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ivan.core.download.DemTiles
@@ -146,24 +150,33 @@ private fun mapTitle(map: MapStorage.MapEntry) = map.name.removeSuffix(".map").r
 @Composable
 private fun MapRow(map: MapStorage.MapEntry, onRemove: (MapStorage.MapEntry) -> Unit, extra: @Composable () -> Unit = {}) {
     var confirm by remember(map.id) { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(IvanIcons.Map, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(
-                mapTitle(map),
-                style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Text(fileSize(map.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (confirm) {
-            TextButton(onClick = { confirm = false }) { Text("Cancel") }
-            DangerButton("Remove") { onRemove(map) }
-        } else {
-            extra()
-            IconButton(onClick = { confirm = true }) { Icon(IvanIcons.Delete, "Remove map", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // On a phone, or with a large font, [extra] would leave the name no room ("Neth…"): it goes below
+        val below = maxWidth / LocalDensity.current.fontScale < MAP_ROW_WIDE
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(IvanIcons.Map, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(
+                    mapTitle(map),
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(fileSize(map.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Moved left by its own padding, so that it starts where the name does
+                if (below && !confirm) Box(Modifier.offset(x = (-10).dp)) { extra() }
+            }
+            if (confirm) {
+                TextButton(onClick = { confirm = false }) { Text("Cancel") }
+                DangerButton("Remove") { onRemove(map) }
+            } else {
+                if (!below) extra()
+                IconButton(onClick = { confirm = true }) { Icon(IvanIcons.Delete, "Remove map", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
         }
     }
 }
+
+/** A map row at least this wide (at normal font size) has its terrain button beside the name. */
+private val MAP_ROW_WIDE = 440.dp
 
 @Composable
 private fun OverviewRow(o: MapStorage.OverviewEntry, inUse: Boolean, onRemove: (MapStorage.OverviewEntry) -> Unit) {

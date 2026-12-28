@@ -96,6 +96,7 @@ class MenuScreenTest : ScreenTest() {
     var summary by mutableStateOf<TrackSummary?>(null)
     val log = mutableListOf<String>()
     var dismissed = false
+    var maps by mutableStateOf(emptyList<MapStorage.MapEntry>())
     var overviews by mutableStateOf(emptyList<MapStorage.OverviewEntry>())
 
     private fun menu() = compose.setContent {
@@ -110,7 +111,7 @@ class MenuScreenTest : ScreenTest() {
                     onReverse = { reversed = !reversed },
                     onSimulate = null,
                 ),
-                summary = summary, progress = progress, maps = emptyList(), onAddMaps = {}, onRemoveMap = {}, settings = Settings(app),
+                summary = summary, progress = progress, maps = maps, onAddMaps = {}, onRemoveMap = {}, settings = Settings(app),
                 onReload = {}, onPickDem = {},
                 downloads = DownloadUi(
                     emptyList(), CatalogState(CoroutineScope(Dispatchers.Main), { emptyList() }, Dispatchers.Main), emptyMap(), emptyMap(), emptyMap(), {}, {}, {}, {}, {}, {},
@@ -120,6 +121,34 @@ class MenuScreenTest : ScreenTest() {
                     { m, on -> enabled = if (on) enabled + m else enabled - m }, developer),
             )
         }
+    }
+
+    /** A phone in portrait: the terrain button below the map's name; with room for both beside it (review 23, B5). */
+    @Test
+    fun `a map's name keeps its room on a narrow screen and with a large font`() {
+        maps = listOf(MapStorage.MapEntry("file:a", "Bosnia-Herzegovina_oam.osm.map", 300_000_000, null, doubleArrayOf(42.5, 15.7, 45.2, 19.6)))
+        page = MenuPage.MAPS
+        menu()
+        val name = compose.onNodeWithText("Bosnia-Herzegovina")
+        fun cut() = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
+            name.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!.invoke(it)
+        }.single().isLineEllipsized(0)
+        assertEquals(false, cut())
+        val terrain = compose.onNodeWithText("Terrain ·", substring = true)
+        assertTrue(terrain.fetchSemanticsNode().boundsInRoot.top >= name.fetchSemanticsNode().boundsInRoot.bottom)
+        compose.onNodeWithContentDescription("Remove map").performClick()
+        terrain.assertDoesNotExist()
+        compose.onNodeWithText("Remove").assertExists()
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w600dp-h960dp-xhdpi")
+    fun `with room the terrain button stands beside the map's name`() {
+        maps = listOf(MapStorage.MapEntry("file:a", "Slovenia.map", 300_000_000, null, doubleArrayOf(45.4, 13.3, 46.9, 16.6)))
+        page = MenuPage.MAPS
+        menu()
+        val name = compose.onNodeWithText("Slovenia").fetchSemanticsNode().boundsInRoot
+        assertTrue(compose.onNodeWithText("Terrain ·", substring = true).fetchSemanticsNode().boundsInRoot.left > name.right)
     }
 
     @Test

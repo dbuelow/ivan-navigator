@@ -47,6 +47,7 @@ class DownloaderTest {
             failures.removeFirstOrNull()?.let { ex.sendResponseHeaders(it, -1); ex.close(); return@createContext }
             val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt()
             val partial = from != null && (ifRange == null || ifRange == etag)
+            if (partial && from >= content.size) { ex.sendResponseHeaders(416, -1); ex.close(); return@createContext }
             val body = if (partial) content.copyOfRange(from, content.size) else content
             ex.responseHeaders.add("ETag", etag)
             ex.sendResponseHeaders(if (partial) 206 else 200, body.size.toLong())
@@ -97,7 +98,7 @@ class DownloaderTest {
         downloader().fetchResumable("$base/map.zip", file, content.size.toLong()) { done, total -> last = done; assertEquals(content.size.toLong(), total) }
         assertContentEquals(content, file.readBytes())
         assertEquals(content.size.toLong(), last)
-        assertFalse(File(file.path + ".version").exists(), "version marker removed when complete")
+        assertEquals(etag, File(file.path + ".version").readText(), "the version stays known until the map is installed")
     }
 
     @Test
@@ -114,6 +115,34 @@ class DownloaderTest {
         val file = File(tmp, "map.zip.part").apply { writeBytes(Random(2).nextBytes(300_000)) }
         File(file.path + ".version").writeText("\"old\"")
         downloader().fetchResumable("$base/map.zip", file, content.size.toLong())
+        assertContentEquals(content, file.readBytes())
+    }
+
+    @Test
+    fun `a complete download waiting for storage starts afresh when the map changed meanwhile`() {
+        for (newSize in listOf(1_400_000, 600_000)) {
+            content = Random(1).nextBytes(1_000_000); etag = "\"v1\""
+            val file = File(tmp, "$newSize.zip.part")
+            downloader().fetchResumable("$base/map.zip", file, content.size.toLong())
+            content = Random(2).nextBytes(newSize); etag = "\"v2\""
+            downloader().fetchResumable("$base/map.zip", file, content.size.toLong())
+            assertContentEquals(content, file.readBytes(), "new size $newSize")
+        }
+    }
+
+    @Test
+    fun `bytes of an unknown version are not continued`() {
+        val file = File(tmp, "map.zip.part").apply { writeBytes(Random(2).nextBytes(300_000)) }
+        downloader().fetchResumable("$base/map.zip", file, content.size.toLong())
+        assertContentEquals(content, file.readBytes())
+        assertEquals(listOf<Pair<String?, String?>>(null to null), requests)
+    }
+
+    @Test
+    fun `an unknown size with nothing left on the server loads the map again`() {
+        val file = File(tmp, "map.zip.part").apply { writeBytes(Random(2).nextBytes(1_200_000)) }
+        File(file.path + ".version").writeText("")
+        downloader().fetchResumable("$base/map.zip", file, -1)
         assertContentEquals(content, file.readBytes())
     }
 

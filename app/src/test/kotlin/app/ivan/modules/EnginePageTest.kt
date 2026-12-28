@@ -42,6 +42,9 @@ class EnginePageTest : ScreenTest() {
         }.toSet())
     }
 
+    /** The page asks Android once a second, on a background thread. */
+    private fun appears(text: String) = compose.waitUntil(10_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
     @Test
     fun `asks for the permission, Bluetooth and the adapter one after the other`() {
         shadowOf(bluetooth).setState(BluetoothAdapter.STATE_OFF)
@@ -51,22 +54,19 @@ class EnginePageTest : ScreenTest() {
         compose.onNodeWithText("Allow").assertExists()
 
         shadowOf(app).grantPermissions(Manifest.permission.BLUETOOTH_CONNECT)
-        compose.mainClock.advanceTimeBy(1500)
-        compose.onNodeWithText("Bluetooth is off.").assertExists()
+        appears("Bluetooth is off.")
         compose.onNodeWithText("Settings").performClick()
         assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, assertNotNull(shadowOf(app).nextStartedActivity).action)
 
         shadowOf(bluetooth).setState(BluetoothAdapter.STATE_ON)
         pair("Helmet", "vLinker MC-Android")
-        compose.mainClock.advanceTimeBy(1500)
-        compose.onNodeWithText("Looks like an OBD adapter").assertExists()
+        appears("Looks like an OBD adapter")
         compose.onNodeWithText("Helmet").assertExists()
         compose.onNodeWithText("Pair").performClick()
         assertEquals(Settings.ACTION_BLUETOOTH_SETTINGS, assertNotNull(shadowOf(app).nextStartedActivity).action)
         compose.onNodeWithText("vLinker MC-Android").performClick()
         assertEquals("vLinker MC-Android", EngineModule.adapter.value?.name)
-        compose.mainClock.advanceTimeBy(1500)
-        compose.onNodeWithText("All values").assertExists()
+        appears("All values")
         // Kept across app starts
         EngineModule.onDisable(); EngineModule.onEnable(host)
         assertEquals("vLinker MC-Android", EngineModule.adapter.value?.name)

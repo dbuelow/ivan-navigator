@@ -178,6 +178,7 @@ class RideLogPageTest : ScreenTest() {
         @Suppress("DEPRECATION") val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
         assertEquals("application/x-ndjson", send.type)
         assertEquals("content", (@Suppress("DEPRECATION") send.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))?.scheme)
+        assertEquals("content", send.clipData?.getItemAt(0)?.uri?.scheme, "the chooser may read it for its preview")
 
         compose.onNodeWithContentDescription("Delete log").performClick()
         compose.onNodeWithText("Cancel").performClick()

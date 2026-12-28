@@ -65,6 +65,22 @@ class RideLogTest {
     }
 
     @Test
+    fun `a wrong device clock does not tear the log apart`() {
+        val ctx = Ctx(tmp)
+        RideLog.start(ctx)
+        RideLog.onTrack(track, false)
+        val gps = System.currentTimeMillis() + 3 * 86_400_000L
+        repeat(20) { RideLog.onNavigation(nav(gps + it * 1000)); RideLog.onFrames(FrameStats(60_000, 2000, 10, 0, 16, 30, 120)) }
+        RideLog.awaitWritten()
+        // What came before the first position is in the clock's file, all the rest in the file of the GPS day
+        val ride = File(RideLog.dir(ctx), "ride-log_${day.format(Date(gps))}.jsonl")
+        assertEquals(listOf("session", "track", "nav", "frames"), types(ride).filter { it != "device" }.take(4))
+        assertEquals(2, RideLog.list(ctx).size)
+        assertEquals(2, RideLog.list(ctx).sumOf { f -> types(f).count { it == "session" } })
+        assertEquals(20, types(ride).count { it == "frames" })
+    }
+
+    @Test
     fun `a track copy that cannot be written does not stop the log`() {
         val ctx = Ctx(tmp)
         File(RideLog.dir(ctx), "tracks").writeText("a file where the folder should be")

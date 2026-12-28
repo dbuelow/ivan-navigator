@@ -38,6 +38,20 @@ class MapDockScreenTest : ScreenTest() {
     }
 
     @Test
+    fun `zoom stays one word at font scale 1_5`() {
+        compose.setContent {
+            val d = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale = 1.5f)) {
+                IvanDarkTheme { Bar(buttons(trackUp = true), compact = false) }
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("zoom").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        org.junit.Assert.assertEquals(1, layouts.single().lineCount)
+        assertFalse(layouts.single().hasVisualOverflow)
+    }
+
+    @Test
     fun `north up fits too`() {
         compose.setContent {
             val d = LocalDensity.current

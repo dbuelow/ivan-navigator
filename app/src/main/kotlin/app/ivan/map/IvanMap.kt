@@ -116,7 +116,7 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
             cache.addObserver(object : org.mapsforge.map.model.common.Observer {
                 override fun onChange() { firstTile.complete(Unit) }
             })
-            TileMBTilesLayer(cache, view.model.mapViewPosition, false, o.tiles, AndroidGraphicFactory.INSTANCE).apply { setVisible(false, false) }
+            TileMBTilesLayer(cache, view.model.mapViewPosition, false, o.tiles, OverviewGraphics).apply { setVisible(false, false) }
         }
 
         view.layerManager.layers.apply {

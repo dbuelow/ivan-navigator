@@ -77,11 +77,16 @@ class ElevationProfile private constructor(val lengthM: Double, val elevations: 
             val cum = track.cumulativeMeters
             val n = (track.lengthMeters / STEP_M).toInt() + 1
             val raw = DoubleArray(n)
+            // Index of the last known elevation up to each point, and of the first known from it on (-1: none)
+            val before = IntArray(cum.size); var last = -1
+            for (i in cum.indices) { if (!pointElevations[i].isNaN()) last = i; before[i] = last }
+            val after = IntArray(cum.size); last = -1
+            for (i in cum.indices.reversed()) { if (!pointElevations[i].isNaN()) last = i; after[i] = last }
             var k = 0
             for (s in 0 until n) {
                 val d = s * STEP_M
                 while (k < cum.size - 2 && cum[k + 1] < d) k++
-                raw[s] = interpolateKnown(pointElevations, cum, k, d)
+                raw[s] = interpolateKnown(pointElevations, cum, before[k], after[k + 1], d)
             }
             // moving average over ±SMOOTH_M/2
             val w = (SMOOTH_M / STEP_M / 2).toInt()
@@ -96,17 +101,11 @@ class ElevationProfile private constructor(val lengthM: Double, val elevations: 
         fun fromGpx(track: Track): ElevationProfile? =
             of(track, DoubleArray(track.points.size) { track.points[it].ele ?: Double.NaN })
 
-        private fun interpolateKnown(e: DoubleArray, cum: DoubleArray, k: Int, d: Double): Double {
-            // nearest known elevation before and after the position
-            var a = k; while (a > 0 && e[a].isNaN()) a--
-            var b = k + 1; while (b < e.size - 1 && e[b].isNaN()) b++
-            val ea = e[a]; val eb = e[b]
-            return when {
-                ea.isNaN() -> eb
-                eb.isNaN() -> ea
-                cum[b] == cum[a] -> ea
-                else -> ea + (eb - ea) * ((d - cum[a]) / (cum[b] - cum[a])).coerceIn(0.0, 1.0)
-            }
+        /** Elevation at [d] between the known points [a] and [b] (-1: none on that side). */
+        private fun interpolateKnown(e: DoubleArray, cum: DoubleArray, a: Int, b: Int, d: Double): Double = when {
+            a < 0 -> e[b]
+            b < 0 || cum[b] == cum[a] -> e[a]
+            else -> e[a] + (e[b] - e[a]) * ((d - cum[a]) / (cum[b] - cum[a])).coerceIn(0.0, 1.0)
         }
     }
 }

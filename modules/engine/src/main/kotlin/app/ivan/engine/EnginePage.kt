@@ -36,7 +36,9 @@ import app.ivan.module.ui.Hint
 import app.ivan.module.ui.LinkRow
 import app.ivan.module.ui.Segments
 import app.ivan.module.ui.SettingRow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** What stands between the switch and the first value. */
 internal enum class Setup { NO_BLUETOOTH, PERMISSION, BLUETOOTH_OFF, ADAPTER, READY }
@@ -65,7 +67,12 @@ internal fun EngineInline(context: Context, openDetail: () -> Unit) {
     var step by remember(adapter) { mutableStateOf(setupStep(context, adapter != null)) }
     var paired by remember { mutableStateOf(Bluetooth.paired(context)) }
     // Asked again every second while shown – the rider comes back from Android's settings
-    LaunchedEffect(adapter) { while (true) { delay(1000); step = setupStep(context, adapter != null); paired = Bluetooth.paired(context) } }
+    LaunchedEffect(adapter) { while (true) {
+        delay(1000)
+        // Off the main thread: Android asks the Bluetooth process, once per device for its name
+        val (s, p) = withContext(Dispatchers.IO) { setupStep(context, adapter != null) to Bluetooth.paired(context) }
+        step = s; paired = p
+    } }
     var denied by rememberSaveable { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         denied = !ok

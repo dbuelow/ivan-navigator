@@ -37,17 +37,21 @@ class Downloader(
     private val freeBytes: (File) -> Long,
 ) {
     /**
-     * Downloads [url] into [file], continuing a partial file; checks the expected size ([expected] ≤ 0: unknown).
+     * Downloads [url] into [file], continuing a partial file of the same version ("[file].version" stays until the
+     * caller deletes both); checks the expected size ([expected] ≤ 0: unknown).
      * [progress] gets bytes done and total.
      */
     fun fetchResumable(url: String, file: File, expected: Long, progress: (done: Long, total: Long) -> Unit = { _, _ -> }) {
-        // Exact version marker of the server file (ETag, else Last-Modified) next to the partial file
+        // Exact version marker of the server file (ETag, else Last-Modified; empty: the server names none) next to the
+        // partial file. It stays with the complete file too: that one can wait for free storage while the map changes
         val meta = File(file.path + ".version")
         var attempts = 0
         while (true) {
             check()
-            val have = file.length().takeIf { file.exists() } ?: 0L
-            if (expected > 0 && have == expected) return
+            if (expected > 0 && file.length() == expected) return
+            // Bytes of an unknown version, or more than the map has now: nothing to continue
+            if (file.exists() && (!meta.exists() || expected > 0 && file.length() > expected)) file.delete()
+            val have = file.length()
             val c = open(url, have)
             // Continue only the same version: if the map changed on the server, it answers with the whole file
             val version = meta.takeIf { have > 0 && it.exists() }?.readText()?.trim()?.takeIf { it.isNotEmpty() }
@@ -58,17 +62,19 @@ class Downloader(
                 val append = code == 206
                 // The server is busy or has a hiccup: worth another attempt, unlike "not found"
                 if (busy(code)) throw IOException("HTTP $code")
+                // Nothing left behind the bytes we have: they are not this map
+                if (code == 416 && have > 0) { file.delete(); throw IOException("HTTP $code") }
                 require(code == 200 || code == 206) { "HTTP $code" }
                 val total = if (append) have + c.contentLengthLong else c.contentLengthLong
                 if (expected > 0 && total > 0) require(total == expected) { "the map changed on the server – open the download page again" }
-                if (!append) (c.getHeaderField("ETag") ?: c.getHeaderField("Last-Modified"))?.let { meta.writeText(it) }
+                if (!append) meta.writeText((c.getHeaderField("ETag") ?: c.getHeaderField("Last-Modified")).orEmpty())
                 c.inputStream.use { input ->
                     java.io.FileOutputStream(file, append).use { out ->
                         var done = if (append) have else 0L
                         copy(input, out) { n -> received += n; done += n; progress(done, total) }
                     }
                 }
-                if (expected <= 0 || file.length() == expected) { meta.delete(); return }
+                if (expected <= 0 || file.length() == expected) return
                 IOException("connection ended early")
             } catch (e: IOException) {
                 if (e is Cancelled || e is Stopped) throw e

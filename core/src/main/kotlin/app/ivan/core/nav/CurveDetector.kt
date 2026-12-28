@@ -30,7 +30,7 @@ data class Curve(val startM: Double, val endM: Double, val angleDeg: Double, val
  *
  * The track is resampled every [STEP_M] m; the heading over [SPAN_M] m before and after each sample
  * gives the local turn rate, which filters GPX zig-zag noise. Consecutive samples turning in the same
- * direction form a curve; curves with less than [MIN_ANGLE_DEG] total turn are ignored.
+ * direction form a curve; it ends where the track goes straight or turns back (S-bend: two curves). Curves with less than [MIN_ANGLE_DEG] total turn are ignored.
  */
 class CurveDetector(track: Track, reversed: Boolean) {
 
@@ -60,23 +60,24 @@ class CurveDetector(track: Track, reversed: Boolean) {
             if (abs(turn[i]) < MIN_TURN_PER_STEP) { i++; continue }
             val sign = if (turn[i] < 0) -1 else 1
             val start = i
-            var total = 0.0
-            val shape = mutableListOf<Double>()
-            var quiet = 0
-            while (i < turn.size) {
-                val t = turn[i]
-                if (t * sign >= MIN_TURN_PER_STEP) { quiet = 0 } else if (++quiet > MAX_QUIET_STEPS) break
-                total += t; shape += t
+            // Through short straight parts to the last sample that still turns this way
+            var end = i + 1
+            while (i < turn.size && i - end <= MAX_QUIET_STEPS) {
+                if (turn[i] * sign >= MIN_TURN_PER_STEP) end = i + 1
+                else if (turn[i] * sign <= -MIN_TURN_PER_STEP) break // turns back: S-bend
                 i++
             }
-            val end = i - quiet
+            // The next curve can begin right behind this one (S-bend)
+            i = end
+            val shape = turn.slice(start until end)
+            val total = shape.sum()
             if (abs(total) >= MIN_ANGLE_DEG) {
                 // The turn of sample i reflects the geometry ±SPAN_M around it → shift start back
                 found += Curve(
                     startM = ((start - k) * STEP_M).coerceAtLeast(0.0),
                     endM = ((end + k) * STEP_M).coerceAtMost(length),
                     angleDeg = total,
-                    shape = shape.dropLast(quiet),
+                    shape = shape,
                 )
             }
         }

@@ -125,7 +125,7 @@ class TrackMatcher(
             globalSearches++
             // Fresh start: on a loop (start = end) the start is as near as the end – riding begins at the start
             val fresh = last == null
-            val global = bestCandidate(segmentsNear(lat, lon), frame, headingDeg, null, preferStart = fresh)
+            val global = bestCandidate(segmentsNear(lat, lon, frame), frame, headingDeg, null, preferStart = fresh)
                 ?: bestCandidate(0 until n - 1, frame, headingDeg, null, maxDist = Double.MAX_VALUE, preferStart = fresh)!!
             if (best == null || global.cost < best.cost) best = global
         }
@@ -270,16 +270,44 @@ class TrackMatcher(
         return min(lo, n - 2)
     }
 
-    /** Segments nearby (own cell + neighbours, growing radius if needed). */
-    private fun segmentsNear(lat: Double, lon: Double): Set<Int> {
-        val cy = floor(lat / cellDeg).toLong(); val cx = floor(lon / cellDeg).toLong()
-        val result = HashSet<Int>()
-        var r = 1
-        while (result.isEmpty() && r <= 8) {
-            for (gx in cx - r..cx + r) for (gy in cy - r..cy + r) grid[cellKey(gx, gy)]?.forEach { result += it }
+    /**
+     * The segments around the position that can hold the best candidate: all as near as the nearest one plus what
+     * direction and start cost at most ([MAX_EXTRA_COST_M]). Empty if there is none within 8 cells.
+     */
+    private fun segmentsNear(lat: Double, lon: Double, f: Frame): Set<Int> {
+        var r = 1L
+        while (r <= 8) {
+            val found = segmentsInCells(lat, lon, r, r)
+            if (found.isNotEmpty()) {
+                // A segment in a corner of the square can be farther than one just outside its edge
+                val reach = found.minOf { distanceTo(it, f) } + MAX_EXTRA_COST_M
+                val rx = cellsLon(reach, lat); val ry = cellsLat(reach)
+                return if (rx <= r && ry <= r) found else segmentsInCells(lat, lon, rx, ry)
+            }
             r *= 2
         }
+        return emptySet()
+    }
+
+    private fun segmentsInCells(lat: Double, lon: Double, rx: Long, ry: Long): Set<Int> {
+        val cy = floor(lat / cellDeg).toLong(); val cx = floor(lon / cellDeg).toLong()
+        val result = HashSet<Int>()
+        for (gx in cx - rx..cx + rx) for (gy in cy - ry..cy + ry) grid[cellKey(gx, gy)]?.forEach { result += it }
         return result
+    }
+
+    /** Cells to look into on each side for everything within [m] meters. */
+    private fun cellsLat(m: Double) = (m / (cellDeg * METERS_PER_DEGREE)).toLong() + 1
+    private fun cellsLon(m: Double, lat: Double) =
+        (m / (cellDeg * METERS_PER_DEGREE * cos(Math.toRadians(lat)).coerceAtLeast(0.01))).toLong() + 1
+
+    /** Distance from the position (origin of [f]) to segment [i]. */
+    private fun distanceTo(i: Int, f: Frame): Double {
+        val ax = f.x(lons[i]); val ay = f.y(lats[i])
+        val dx = f.x(lons[i + 1]) - ax; val dy = f.y(lats[i + 1]) - ay
+        val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0.0) 0.0 else ((-ax * dx - ay * dy) / len2).coerceIn(0.0, 1.0)
+        return hypot(ax + t * dx, ay + t * dy)
     }
 
     /**
@@ -301,5 +329,7 @@ class TrackMatcher(
     private companion object {
         /** Most a fresh match pays for lying at the end of the track (see [bestCandidate]). */
         const val START_BIAS_M = 25.0
+        /** Most that is added to a distance without an expected position: riding against the segment and [START_BIAS_M]. */
+        const val MAX_EXTRA_COST_M = 60.0 + START_BIAS_M
     }
 }

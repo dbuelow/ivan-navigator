@@ -247,6 +247,9 @@ private fun IconOnly(icon: ImageVector, description: String, onClick: () -> Unit
 private fun ZoomLevel(zoom: () -> Int, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("${zoom()}", color = IvanColors.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 22.sp)
-        Text("zoom", color = LabelGrey, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 12.sp)
+        Text(
+            "zoom", color = LabelGrey, fontWeight = FontWeight.SemiBold, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
+        )
     }
 }

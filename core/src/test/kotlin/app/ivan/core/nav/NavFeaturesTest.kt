@@ -112,6 +112,29 @@ class NavFeaturesTest {
         assertTrue(!s[0].isLeft && s[1].isLeft)
     }
 
+    @Test
+    fun `an S-bend is two curves with their full angles, also close together`() {
+        for (deg in listOf(60.0, 90.0, 120.0, 150.0)) for (reversed in listOf(false, true)) {
+            val c = CurveDetector(buildTrack(0.0 to 300.0, deg to 40.0, 0.0 to 300.0, step = 10.0), reversed).curves
+            assertEquals(2, c.size, "$deg° reversed=$reversed")
+            assertTrue(c[0].isLeft != c[1].isLeft)
+            c.forEach { assertEquals(deg, abs(it.angleDeg), 2.0) }
+        }
+        // 30 m apart the smoothing takes some of the angle, but both are announced
+        assertEquals(listOf(CurveSeverity.HARD, CurveSeverity.HARD),
+            CurveDetector(buildTrack(0.0 to 300.0, 150.0 to 30.0, 0.0 to 300.0, step = 10.0), false).curves.map { it.severity })
+    }
+
+    @Test
+    fun `a curve's shape holds every step of its angle, over a short straight part too`() {
+        val single = CurveDetector(buildTrack(0.0 to 300.0, 90.0 to 300.0, step = 10.0), false).curves.single()
+        assertEquals(single.angleDeg, single.shape.sum(), 1e-9)
+        assertTrue(single.shape.first() >= CurveDetector.MIN_TURN_PER_STEP && single.shape.last() >= CurveDetector.MIN_TURN_PER_STEP)
+        // Same side again after 60 m: one curve, after 100 m: two
+        assertEquals(120.0, CurveDetector(buildTrack(0.0 to 300.0, 60.0 to 60.0, 120.0 to 300.0, step = 10.0), false).curves.single().angleDeg, 2.0)
+        assertEquals(2, CurveDetector(buildTrack(0.0 to 300.0, 60.0 to 100.0, 120.0 to 300.0, step = 10.0), false).curves.size)
+    }
+
     // ---------- waypoints ----------
 
     @Test

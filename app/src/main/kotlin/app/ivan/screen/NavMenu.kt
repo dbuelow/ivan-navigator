@@ -26,6 +26,7 @@ import app.ivan.location.NavService
 import app.ivan.location.Navigation
 import app.ivan.map.IvanMap
 import app.ivan.map.MapStorage
+import app.ivan.module.launchPicker
 import app.ivan.modules.Modules
 import app.ivan.settings.Settings
 import app.ivan.ui.MenuPage
@@ -111,7 +112,7 @@ internal fun NavMenu(
         activeReversed = tracks.activeReversed,
         continuing = tracks.continuing,
         tracks = TrackActions(
-            onImport = { pickGpx.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/zip", "application/octet-stream")) },
+            onImport = { pickGpx.launchPicker(context, arrayOf("application/gpx+xml", "application/xml", "text/xml", "application/zip", "application/octet-stream")) },
             onToggle = { keys, visible -> tracks.setVisible(keys, visible) },
             onZoomTo = { b ->
                 camera.lookElsewhere()
@@ -144,7 +145,7 @@ internal fun NavMenu(
         },
         settings = settings,
         onReload = reload,
-        onPickDem = { pickDem.launch(null) },
+        onPickDem = { pickDem.launchPicker(context, null) },
         downloads = downloadUi,
         modules = ModulesUi(
             all = Modules.all,
