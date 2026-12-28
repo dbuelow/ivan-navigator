@@ -2,7 +2,7 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
-## Unreleased
+## 0.4.2 – 2026-12-28
 
 - S-bends: two curves close together are announced as two, each with its real angle.
 - Off the track, arrow and distance always lead to the nearest point of the track.
