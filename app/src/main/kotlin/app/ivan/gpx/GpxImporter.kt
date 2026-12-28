@@ -82,7 +82,9 @@ class GpxImporter(private val dir: File, private val tempDir: File) {
         val hash = sha256(file)
         // Looked up and written under one lock: the same file imported twice at once is one track
         synchronized(LOCK) {
-            dir.listFiles { f -> f.isFile && f.length() == file.length() }.orEmpty().firstOrNull { sha256(it) == hash }?.let { return it to gpx }
+            // A file that can't be read is not the same content – the rider may just have deleted it
+            dir.listFiles { f -> f.isFile && f.length() == file.length() }.orEmpty()
+                .firstOrNull { runCatching { sha256(it) }.getOrNull() == hash }?.let { return it to gpx }
             // Under its name only when complete: a full storage or a killed app must not leave half a track in the list
             val target = freeFile(dir, base, "gpx")
             val part = File(dir, "import.part")

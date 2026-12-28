@@ -2,6 +2,10 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
+## Unreleased
+
+- An import no longer fails when a track is deleted at the same moment.
+
 ## 0.4.2 – 2026-12-28
 
 - S-bends: two curves close together are announced as two, each with its real angle.

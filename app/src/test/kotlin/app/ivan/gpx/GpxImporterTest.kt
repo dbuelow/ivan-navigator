@@ -45,6 +45,14 @@ class GpxImporterTest {
         assertEquals(2, dir.list()!!.size)
     }
 
+    /** As when the rider deletes a track of the same size while another one is imported (seen once in the CI). */
+    @Test
+    fun `a stored file that can't be read does not stop an import`() {
+        val old = importer.import(gpxXml("A").byteInputStream(), "old.gpx").single().first
+        org.junit.jupiter.api.Assumptions.assumeTrue(old.setReadable(false) && !old.canRead(), "not as root")
+        assertEquals("new.gpx", importer.import(gpxXml("B").byteInputStream(), "new.gpx").single().first.name)
+    }
+
     @Test
     fun `a ZIP gives all its valid GPX files, ignoring folders, other files and broken GPX`() {
         val data = zip(
