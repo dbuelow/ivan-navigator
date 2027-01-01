@@ -71,9 +71,6 @@ internal fun dockBarHeight(compact: Boolean): Dp = dockButtonHeight(compact) + 5
 
 private fun dockButtonHeight(compact: Boolean): Dp = if (compact) 64.dp else 76.dp
 
-/** Room for the status line (top left) beside the cards on the right; narrower, they start below it. */
-internal fun statusBesideCards(widthDp: Float): Boolean = widthDp >= 520f
-
 private val DockShape = RoundedCornerShape(32.dp)
 private val ButtonShape = RoundedCornerShape(22.dp)
 private val LabelGrey = Color(0xFFA9BEC6)

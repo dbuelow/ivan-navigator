@@ -176,8 +176,11 @@ data class FrameStats(
     val maxMs: Int,
 )
 
-/** Marker in the status line. */
-data class StatusChip(val text: String, val color: Color)
+/**
+ * A marker beside the clock, or a value in the panel. The compact panel shows [text], the extended one [value] with its
+ * [name] above it where a module gives them.
+ */
+data class StatusChip(val text: String, val color: Color, val name: String? = null, val value: String? = null)
 
 /** Draws on the map; runs on the map's render thread. */
 fun interface MapOverlay {

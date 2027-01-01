@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.update
  */
 internal class EngineReader(
     private val data: MutableStateFlow<EngineData>,
-    /** What is needed now (shown on the map or on the open page). */
+    /** What is needed now (shown in the panel or on the open page). */
     private val wanted: () -> Set<EngineValue>,
     /** The rider's coolant warning temperature, null = off. */
     private val warnAt: () -> Int?,

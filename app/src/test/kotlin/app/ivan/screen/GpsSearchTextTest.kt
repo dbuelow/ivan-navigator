@@ -1,28 +1,11 @@
 package app.ivan.screen
 
-import app.ivan.core.nav.GpsSearchView
 import app.ivan.core.nav.SatelliteReport
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** The GPS search line of the split guide (and its data): "searching" stays the message until there is a position. */
 class GpsSearchTextTest {
-
-    @Test
-    fun `search line - searching, ready, found, weak`() {
-        assertEquals("searching …", gpsSearchLine(lost = false, GpsSearchView.SEARCHING))
-        assertEquals("searching · 2 of 4 ready", gpsSearchLine(false, GpsSearchView(11, 2, 3, false)))
-        assertEquals("searching · 11 found", gpsSearchLine(false, GpsSearchView(11, null, 3, false)))
-        assertEquals("searching · weak signal", gpsSearchLine(false, GpsSearchView(6, null, 1, true)))
-        assertEquals("searching · weak signal", gpsSearchLine(false, GpsSearchView(6, 1, 1, true)), "weak wins: the rider can act")
-    }
-
-    @Test
-    fun `search line - lost shows what is still found, never ready`() {
-        assertEquals("lost", gpsSearchLine(lost = true, GpsSearchView.SEARCHING))
-        assertEquals("lost · 3 found", gpsSearchLine(true, GpsSearchView(3, 2, 1, false)))
-        assertEquals("lost · weak signal", gpsSearchLine(true, GpsSearchView(3, null, 1, true)))
-    }
 
     @Test
     fun `lost only for a position of this GPS session - after a restart it is a new search`() {
@@ -40,12 +23,7 @@ class GpsSearchTextTest {
     }
 
     @Test
-    fun `short forms for a narrow guide`() {
-        assertEquals("GPS searching", gpsSearchShort(false, GpsSearchView.SEARCHING))
-        assertEquals("GPS 2 of 4", gpsSearchShort(false, GpsSearchView(11, 2, 3, false)))
-        assertEquals("GPS 11 found", gpsSearchShort(false, GpsSearchView(11, null, 3, false)))
-        assertEquals("GPS weak", gpsSearchShort(false, GpsSearchView(6, 1, 1, true)))
-        assertEquals("GPS lost", gpsSearchShort(true, GpsSearchView(3, 2, 1, true)))
+    fun `satellites found, shorter on a narrow panel`() {
         assertEquals("11 satellites found", satellitesFound(11, short = false))
         assertEquals("11 found", satellitesFound(11, short = true))
     }

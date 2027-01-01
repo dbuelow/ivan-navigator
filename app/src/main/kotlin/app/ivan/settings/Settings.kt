@@ -12,7 +12,17 @@ import kotlin.reflect.KProperty
 
 enum class NightMode { OFF, ON, AUTO }
 
-/** User settings, persisted in SharedPreferences and observable from Compose. All switches default to off. */
+/** Where the panel with speed, curve … sits: a column at the left or right, or a band across the top or bottom. */
+enum class PanelSide(val label: String) {
+    LEFT("Left"), RIGHT("Right"), TOP("Top"), BOTTOM("Bottom");
+
+    val isColumn get() = this == LEFT || this == RIGHT
+}
+
+/**
+ * User settings, persisted in SharedPreferences and observable from Compose. All switches default to off, except the
+ * blocks that guide along a track ([showCurve], [showDistance], [showPoints]).
+ */
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
@@ -46,10 +56,22 @@ class Settings(context: Context) {
     /** The safety notice of the first start was confirmed. */
     var safetyNoticeSeen by pref(prefs.getBoolean("safetyNoticeSeen", false)) { putBoolean("safetyNoticeSeen", it) }
     var showSpeed by pref(prefs.getBoolean("showSpeed", false)) { putBoolean("showSpeed", it) }
-    /** Clock, battery and GPS altitude at the top (the system status bar is hidden). */
+    /** Clock, battery and GPS altitude (the system status bar is hidden). */
     var showStatusLine by pref(prefs.getBoolean("showStatusLine", false)) { putBoolean("showStatusLine", it) }
-    /** Split riding view: a guide beside the map (landscape: left, portrait: on top) while a track is followed. */
-    var splitView by pref(prefs.getBoolean("splitView", false)) { putBoolean("splitView", it) }
+    /** On a track: next curve, distance left, points ahead (gates, fuel, waypoints, climb). */
+    var showCurve by pref(prefs.getBoolean("showCurve", true)) { putBoolean("showCurve", it) }
+    var showDistance by pref(prefs.getBoolean("showDistance", true)) { putBoolean("showDistance", it) }
+    var showPoints by pref(prefs.getBoolean("showPoints", true)) { putBoolean("showPoints", it) }
+    /** The panel shows more detail and the map moves beside it (until 0.4.2: the split view). */
+    var panelExtended by pref(prefs.getBoolean("panelExtended", prefs.getBoolean("splitView", false))) { putBoolean("panelExtended", it) }
+    private var panelLandscape by pref(side("panelLandscape", PanelSide.LEFT)) { putString("panelLandscape", it.name) }
+    private var panelPortrait by pref(side("panelPortrait", PanelSide.TOP)) { putString("panelPortrait", it.name) }
+    private fun side(key: String, default: PanelSide) = PanelSide.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: default
+
+    /** Where the panel sits; landscape and portrait keep their own place. */
+    fun panelSide(landscape: Boolean): PanelSide = if (landscape) panelLandscape else panelPortrait
+    fun setPanelSide(landscape: Boolean, side: PanelSide) { if (landscape) panelLandscape = side else panelPortrait = side }
+    /** Elevation profile of the way ahead. */
     var elevationCard by pref(prefs.getBoolean("elevationCard", false)) { putBoolean("elevationCard", it) }
     /** Folder with elevation data (*.hgt) for hillshading and elevation profiles. Needs a map reload. */
     var demFolder by pref(prefs.getString("demFolder", null)?.let(Uri::parse)) { putString("demFolder", it?.toString()) }

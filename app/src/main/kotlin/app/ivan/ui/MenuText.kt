@@ -36,10 +36,9 @@ internal fun tracksSubtitle(files: Int, tracks: Int): String =
 /** "Maps" tile: number of maps, and whether an own terrain folder is used. */
 internal fun mapsSubtitle(maps: Int, ownTerrain: Boolean): String = plural(maps, "map") + if (ownTerrain) " · terrain" else ""
 
-/** "Display" section: map size, day / night, split view. */
-internal fun displaySubtitle(mapScale: Float, night: NightMode, split: Boolean): String =
-    "${percent(mapScale)} · " + (if (night == NightMode.AUTO) "day/night auto" else nightLabel(night).lowercase()) +
-        if (split) " · split view" else ""
+/** "Display" section: map size, day / night. */
+internal fun displaySubtitle(mapScale: Float, night: NightMode): String =
+    "${percent(mapScale)} · " + (if (night == NightMode.AUTO) "day/night auto" else nightLabel(night).lowercase())
 
 /** "Ride" section (beside the section list): where the rider is on the track ridden on. */
 internal fun rideSubtitle(onTrack: Boolean, progress: TrackProgress?): String = when {

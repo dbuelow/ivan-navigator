@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Module "Engine data": coolant temperature, voltage, … from an OBD adapter (ELM327-compatible, paired in Android's
- * Bluetooth settings), on the map and on its own page. Reads only. Connected only while Ivan is visible: an adapter
+ * Bluetooth settings), in the panel and on its own page. Reads only. Connected only while Ivan is visible: an adapter
  * on permanent power falls asleep when nobody asks – otherwise it would drain a small motorcycle battery.
  */
 // Holds only the application context – no leak
@@ -56,11 +56,11 @@ object EngineModule : IvanModule() {
     val data: StateFlow<EngineData> = _data.asStateFlow()
 
     private val _shown = MutableStateFlow(EngineValue.entries.filter { it.shownAtFirst }.toSet())
-    /** Values shown on the map (Menu → Display). */
+    /** Values shown in the panel (Menu → Display). */
     val shown: StateFlow<Set<EngineValue>> = _shown.asStateFlow()
 
     private val _warnAt = MutableStateFlow<Int?>(null)
-    /** Coolant temperature (°C) from which it is red on the map; null = no warning. */
+    /** Coolant temperature (°C) from which it is red in the panel; null = no warning. */
     val warnAt: StateFlow<Int?> = _warnAt.asStateFlow()
 
     private val _adapter = MutableStateFlow<Adapter?>(null)
@@ -194,7 +194,7 @@ object EngineModule : IvanModule() {
     @Composable
     override fun Detail(host: ModuleHost) = EnginePage()
 
-    override val displayTitle = "Engine data on the map"
+    override val displayTitle = "Engine data in the panel"
 
     @Composable
     override fun DisplaySettings(host: ModuleHost) = EngineDisplaySettings()

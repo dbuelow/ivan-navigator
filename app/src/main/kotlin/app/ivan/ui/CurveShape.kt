@@ -1,12 +1,8 @@
 package app.ivan.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -14,12 +10,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.ivan.core.nav.Curve
-import app.ivan.core.nav.CurveAhead
 import app.ivan.core.nav.CurveDetector
 import app.ivan.core.nav.CurveSeverity
 import app.ivan.module.ui.IvanColors
@@ -28,24 +21,6 @@ import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
-
-/** Next curve from the track geometry (like DMD2's "Next Curve Geometry"): shape, severity, distance. */
-@Composable
-fun CurveCard(next: CurveAhead, modifier: Modifier = Modifier) {
-    val c = next.curve
-    val color = curveColor(c)
-    Column(
-        modifier = modifier.mapCard().padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        CurveShape(c, color, Modifier.size(84.dp))
-        Text(curveDistance(next.distanceM), color = Color.White, fontSize = 26.sp, style = MapNumber)
-        Text(
-            curveText(c),
-            fontSize = 13.sp, color = color, fontWeight = FontWeight.Bold,
-        )
-    }
-}
 
 /** Severity, side and angle of a curve, e.g. "hard left 140°". */
 internal fun curveText(c: Curve): String = "${c.severity.name.lowercase()} ${if (c.isLeft) "left" else "right"} ${abs(c.angleDeg).roundToInt()}°"

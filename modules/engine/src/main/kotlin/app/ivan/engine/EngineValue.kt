@@ -11,7 +11,7 @@ enum class EngineValue(
     val pid: Int, private val bytes: Int, val title: String, val description: String,
     /** Changes quickly: asked twice a second, the others every two seconds. */
     val fast: Boolean = false,
-    /** On the map as soon as the module is on. */
+    /** In the panel as soon as the module is on. */
     val shownAtFirst: Boolean = false,
 ) {
     COOLANT(0x05, 1, "Coolant", "Coolant temperature", shownAtFirst = true),
@@ -36,12 +36,11 @@ enum class EngineValue(
         SPEED -> "${v.roundToInt()}\u00A0km/h"
     }
 
-    /** On the map: named only where the unit doesn't say what it is. */
+    /** In the compact panel: named only where unit and order don't say what it is. */
     internal fun onMap(v: Double): String = when (this) {
-        COOLANT -> "Coolant\u00A0${format(v)}"
         INTAKE -> "Air\u00A0${format(v)}"
         SPEED -> "OBD\u00A0${format(v)}"
-        VOLTAGE, RPM -> format(v)
+        COOLANT, VOLTAGE, RPM -> format(v)
     }
 }
 
@@ -80,7 +79,7 @@ internal fun lowVoltage(volts: Double, rpm: Double?): Boolean =
     volts < BATTERY_MIN_V && (rpm == null || rpm == 0.0 || rpm > RUNNING_RPM) || volts < CHARGING_MIN_V && rpm != null && rpm > RUNNING_RPM
 
 /**
- * The line on the map: the [shown] values the bike offers, and the coolant in any case while it is too hot. "Engine –"
+ * The values in the panel: the [shown] values the bike offers, and the coolant in any case while it is too hot. "Engine –"
  * when the connection is lost after there was one – also if only the coolant warning ([warnAt]) is on, as it can't warn then.
  */
 internal fun mapLine(d: EngineData, shown: Set<EngineValue>, warnAt: Int?): List<StatusChip> = when {
@@ -90,7 +89,10 @@ internal fun mapLine(d: EngineData, shown: Set<EngineValue>, warnAt: Int?): List
         d.values[v]?.let {
             val low = v == EngineValue.VOLTAGE && lowVoltage(it, d.values[EngineValue.RPM])
             val hot = v == EngineValue.COOLANT && d.hot
-            StatusChip(v.onMap(it), if (hot) IvanColors.Danger else if (low) IvanColors.Attention else Color.White)
+            StatusChip(
+                v.onMap(it), if (hot) IvanColors.Danger else if (low) IvanColors.Attention else Color.White,
+                name = v.title, value = v.format(it),
+            )
         }
     }
 }

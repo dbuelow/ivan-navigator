@@ -133,7 +133,7 @@ internal fun EnginePage() {
         }
         Hint("Ivan only reads: it writes nothing to the bike and clears no trouble codes. It is connected only while Ivan is on the screen.")
         Hint("On many bikes the diagnostic socket has power with the ignition off too. Unplug the adapter when you park for longer.")
-        Hint("Which values are on the map: Menu → Display.")
+        Hint("Which values are in the panel: Menu → Display.")
     }
 }
 
@@ -152,7 +152,7 @@ internal fun EngineDisplaySettings() {
         Divider()
         Segments(
             "Coolant warning (°C)", COOLANT_WARNINGS, warnAt, { it?.toString() ?: "Off" },
-            note = "From here on the coolant is red on the map, even if it is switched off above. Highest so far: " +
+            note = "From here on the coolant is red in the panel, even if it is switched off above. Highest so far: " +
                 (data.maxCoolant?.let(EngineValue.COOLANT::format) ?: "–"),
         ) { EngineModule.setWarnAt(it) }
     }

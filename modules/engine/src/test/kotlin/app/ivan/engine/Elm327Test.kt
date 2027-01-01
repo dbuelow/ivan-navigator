@@ -55,14 +55,15 @@ class Elm327Test {
     }
 
     @Test
-    fun `values on the map - only the chosen ones, named where the unit doesn't say it`() {
+    fun `values in the panel - only the chosen ones, named where the unit doesn't say it, with the full name for the extended panel`() {
         val d = EngineData(
             EngineState.CONNECTED,
             mapOf(EngineValue.COOLANT to 82.0, EngineValue.VOLTAGE to 14.1, EngineValue.INTAKE to -3.0, EngineValue.RPM to 3463.0, EngineValue.SPEED to 56.0),
             EngineValue.entries.toSet(),
         )
         fun line(shown: Set<EngineValue>, data: EngineData = d) = mapLine(data, shown, null).map { it.text.replace('\u00A0', ' ') }
-        assertEquals(listOf("Coolant 82 °C", "14.1 V", "Air -3 °C", "3450 rpm", "OBD 56 km/h"), line(EngineValue.entries.toSet()))
+        assertEquals(listOf("82 °C", "14.1 V", "Air -3 °C", "3450 rpm", "OBD 56 km/h"), line(EngineValue.entries.toSet()))
+        assertEquals(listOf("Coolant" to "82 °C", "Intake air" to "-3 °C"), mapLine(d, setOf(EngineValue.COOLANT, EngineValue.INTAKE), null).map { it.name to it.value?.replace('\u00A0', ' ') })
         assertEquals(listOf("14.1 V"), line(setOf(EngineValue.VOLTAGE)))
         assertEquals(emptyList(), line(emptySet()))
         assertEquals(listOf("Engine –"), line(setOf(EngineValue.RPM), d.copy(state = EngineState.NO_ADAPTER)), "lost")
@@ -81,7 +82,7 @@ class Elm327Test {
     }
 
     @Test
-    fun `too hot - the coolant is red on the map, also when it is switched off there`() {
+    fun `too hot - the coolant is red in the panel, also when it is switched off there`() {
         val cool = EngineData(EngineState.CONNECTED, mapOf(EngineValue.COOLANT to 104.0, EngineValue.RPM to 1500.0), EngineValue.entries.toSet())
         val rpm = setOf(EngineValue.RPM)
         assertEquals(1, mapLine(cool, rpm, 105).size)

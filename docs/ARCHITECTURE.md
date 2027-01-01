@@ -31,8 +31,8 @@ Packages in `:app`:
 |---|---|
 | `location` | GPS service, `Navigation` (feeds the engine), `LocationHub` (the state everybody reads), compass, replay |
 | `map` | `IvanMap` around Mapsforge, track and position layers, map files, terrain, world overview |
-| `screen` | The riding screen: camera, overlays, dock, split guide, track control |
-| `ui` | Menu pages and the cards on the map |
+| `screen` | The riding screen: camera, the panel (`RidePanel`), dock, track control |
+| `ui` | Menu pages, parts of the panel, dialogs |
 | `data` | What the map knows about a track: fuel, surface, obstacles, elevation – with a cache |
 | `gpx`, `download`, `settings`, `modules` | Import and storage of tracks, downloads, settings, list of modules |
 
@@ -40,7 +40,7 @@ Packages in `:app`:
 
 ```
 GPS ─► NavService ─► Navigation ─► NavigationEngine (:core) ─► LocationHub.state ─► MapCamera ─► IvanMap
-                          │                                          └────────────► cards, guide, notification
+                          │                                          └────────────► panel, notification
                           ├─► TrackSelector: which shown track is ridden
                           └─► modules: onFix, onNavigation
 ```

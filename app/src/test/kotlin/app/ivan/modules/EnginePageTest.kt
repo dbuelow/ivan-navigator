@@ -146,7 +146,7 @@ class EnginePageTest : ScreenTest() {
             compose.waitUntil(5000) { EngineModule.data.value.state == EngineState.CONNECTED }
             assertTrue(EngineModule.mapLine.value.isEmpty(), "switched off, no warning")
             compose.onNodeWithText("110").performClick()
-            compose.waitUntil(5000) { EngineModule.mapLine.value.singleOrNull()?.text == "Coolant\u00A0112\u00A0°C" }
+            compose.waitUntil(5000) { EngineModule.mapLine.value.singleOrNull()?.text == "112\u00A0°C" }
             compose.waitUntil(5000) { prefs.getFloat("maxCoolant", 0f) == 112f }
             compose.onNodeWithText("Change").performScrollTo().performClick()
             compose.waitUntil(5000) { "maxCoolant" !in prefs }

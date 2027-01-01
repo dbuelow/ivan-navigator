@@ -21,6 +21,7 @@ import app.ivan.core.GeoPoint
 import app.ivan.core.destination
 import app.ivan.core.gpx.Waypoint
 import app.ivan.core.nav.GpsFix
+import app.ivan.core.nav.NavigationEngine
 import app.ivan.gpx.GpxRepository
 import app.ivan.location.LocationHub
 import app.ivan.location.Navigation
@@ -29,6 +30,7 @@ import app.ivan.map.writeTinyOverview
 import app.ivan.module.ui.IvanDarkTheme
 import app.ivan.modules.Modules
 import app.ivan.settings.NightMode
+import app.ivan.settings.PanelSide
 import app.ivan.settings.Settings
 import app.ivan.testing.ScreenTest
 import app.ivan.testing.TestDocs
@@ -44,6 +46,7 @@ import org.junit.Test
 import org.mapsforge.core.model.LatLong
 import org.mapsforge.map.android.graphics.AndroidGraphicFactory
 import org.mapsforge.map.android.view.MapView
+import org.mapsforge.map.scalebar.MapScaleBar
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -76,7 +79,8 @@ class WholeScreenTest : ScreenTest() {
 
     private fun has(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun bounds(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().first().boundsInRoot
+    /** Of the text itself – the panel as a whole is one button. */
+    private fun bounds(text: String) = compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
 
     private fun waitFor(text: String) = try {
         compose.waitUntil(8_000) { has(text) }
@@ -132,12 +136,12 @@ class WholeScreenTest : ScreenTest() {
         ride(m + 12, 2300)
         assertTrue(has("medium right"))
         assertTrue(has("400 m"), "altitude in the status line")
-        // Everything at the edges: nothing over the way ahead in the middle
+        // One panel at the top: clock, below it speed and the track side by side; the map lies under it
         waitFor("km/h")
-        val status = bounds("400 m"); val left = bounds("left"); val speed = bounds("km/h")
-        assertTrue(status.left < root.width * 0.1f, "status line top left: $status of ${root.width}")
-        assertTrue(speed.top >= status.bottom, "speed below the status line: $speed, $status")
-        assertTrue(left.right > root.width * 0.9f, "distance left at the right edge: $left")
+        val status = bounds("⛰"); val left = bounds("left"); val speed = bounds("km/h")
+        assertTrue(status.left < root.width * 0.5f && status.top < root.height * 0.1f, "clock line top left: $status of ${root.width}")
+        assertTrue(speed.top >= status.bottom && left.top >= status.bottom, "speed and distance below it: $speed, $left, $status")
+        assertTrue(mapView.height < root.height && mapView.width == root.width, "the map below the panel")
         waitFor("next ") // elevation profile, also on a phone in portrait
         // Back again: against the direction followed
         ride(2290, 1500, north = false)
@@ -153,16 +157,52 @@ class WholeScreenTest : ScreenTest() {
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
-    fun `the split view shows the guide beside the map while a track is followed`() {
-        show { splitView = true; colorBySurface = true; nightMode = NightMode.AUTO }
+    fun `a tap extends the panel and the map moves beside it, compact it lies on the map`() {
+        show { showSpeed = true; colorBySurface = true; nightMode = NightMode.AUTO }
         rideOnto()
+        waitFor("km/h")
         val map = mapView
-        assertTrue(map.width in 1 until root.width, "${map.width} of ${root.width}")
-        assertEquals(root.height, map.height, "the guide is beside the map, not above it")
+        assertEquals(root.width, map.width, "compact: on the map")
+        compose.onNodeWithText("km/h", substring = true).performClick()
+        compose.waitUntil(5_000) { map.width < root.width }
+        assertTrue(Settings(app).panelExtended, "kept for the next start")
+        assertEquals(map, mapView, "the same view, not a new one"); assertEquals(root.height, map.height)
+        assertTrue(has("done"), "more detail")
+        compose.onNodeWithText("km/h", substring = true).performClick()
+        compose.waitUntil(5_000) { map.width == root.width }
+    }
+
+    private fun side(side: PanelSide, extended: Boolean) {
+        show { showSpeed = true; showStatusLine = true; showZoomLevel = true; setPanelSide(landscape = true, side); panelExtended = extended }
+        rideOnto()
+        waitFor("km/h")
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun `panel at the bottom - the dock comes above it`() {
+        side(PanelSide.BOTTOM, extended = false); dock()
+        assertEquals(root.width, mapView.width); assertTrue(mapView.height < root.height)
+        assertTrue(bounds("km/h").top > mapView.height, "below the map")
+        assertTrue(bounds("Menu").bottom <= mapView.height, "dock on the map: ${bounds("Menu")}, ${mapView.height}")
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun `panel at the right - scale bar and zoom level move to the left`() {
+        side(PanelSide.RIGHT, extended = true)
+        assertTrue(bounds("km/h").left > mapView.width)
+        compose.waitUntil(5_000) { mapView.mapScaleBar.scaleBarPosition == MapScaleBar.ScaleBarPosition.BOTTOM_LEFT }
+        compose.mainClock.autoAdvance = false
+        zoomKeys.tryEmit(-1)
+        compose.mainClock.advanceTimeBy(300)
+        assertTrue(bounds("Zoom").right < root.width * 0.3f, "at the left edge")
     }
 
     @Test
     fun `dock buttons zoom, turn and centre the map`() {
+        // Standing, whatever another test rode before
+        LocationHub.publish(NavigationEngine().update(GpsFix(46.0, 14.0, 0.0, null, 5.0, t)))
         show(); dock()
         val zoom = { mapView.model.mapViewPosition.zoomLevel.toInt() }
         val before = zoom()
@@ -224,18 +264,20 @@ class WholeScreenTest : ScreenTest() {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi") // the compact panel lies on the map there: its size and so its centre stay
     fun `dragging the map stops following, a shaky tap does not`() {
-        show(); rideOnto()
+        show()
+        val at = rideOnto()
         fun touch(action: Int, x: Float) = compose.runOnIdle { MotionEvent.obtain(0, 0, action, x, 300f, 0).let { mapView.dispatchTouchEvent(it); it.recycle() } }
         fun centre() = mapView.model.mapViewPosition.center.latitude
         touch(MotionEvent.ACTION_DOWN, 300f); touch(MotionEvent.ACTION_MOVE, 303f); touch(MotionEvent.ACTION_UP, 303f)
         val before = centre()
-        ride(1000, 1300)
+        ride(at + 12, at + 312)
         assertTrue(centre() > before + 0.001, "still following")
         touch(MotionEvent.ACTION_DOWN, 300f); touch(MotionEvent.ACTION_MOVE, 420f)
         compose.waitForIdle()
         val held = centre()
-        ride(1312, 1600)
+        ride(at + 324, at + 612)
         assertEquals(held, centre(), 0.0005, "the map stays where the finger holds it")
         touch(MotionEvent.ACTION_UP, 420f)
     }

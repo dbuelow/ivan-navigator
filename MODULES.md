@@ -29,8 +29,8 @@ fails if it reaches into the core. The core does not know any module except for 
 | Row in Menu → Modules – the whole row is its switch; on, the feature works at once | `title`, `description` (one line), `icon` | "Ride recording" |
 | Under its row while on: what it needs then, short | `Inline(host, openDetail)` | start/stop + "Recordings · 3 · 142 km ›" |
 | Own list page, opened from `Inline` | `detailTitle`, `Detail()` | the recordings |
-| Marker in the status line | `statusChip` | red "● REC" (also pushes the corner cards down on narrow phones) |
-| Values on the map, top left below the status line | `mapLine` | engine data: "Coolant 82 °C · 14.1 V" |
+| Marker beside the clock in the panel | `statusChip` | red "● REC" |
+| Values in the panel, extended with their names | `mapLine` | engine data: "82 °C", "14.1 V" |
 | Switches for them in Menu → Display, while on | `displayTitle`, `DisplaySettings()` | engine data: one switch per value |
 | Ivan comes on the screen or leaves it | `onVisible()` | engine data: connected only while visible |
 | Layer on the map (above tracks, below the track ridden on) | `mapOverlay` | red breadcrumb |

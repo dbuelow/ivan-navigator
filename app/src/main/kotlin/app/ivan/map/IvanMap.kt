@@ -29,6 +29,7 @@ import org.mapsforge.map.layer.hills.MemoryCachingHgtReaderTileSource
 import org.mapsforge.map.layer.labels.LabelLayer
 import org.mapsforge.map.layer.renderer.TileRendererLayer
 import org.mapsforge.map.rendertheme.XmlRenderTheme
+import org.mapsforge.map.scalebar.MapScaleBar.ScaleBarPosition
 
 /** Appearance options that need a map reload when changed. */
 data class MapLook(val mapScale: Float, val labelScale: Float, val dem: DemFolder?, val hidePois: Boolean = false)
@@ -44,8 +45,7 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
     val view: MapView = MapView(context).apply {
         isClickable = true
         mapScaleBar.isVisible = true
-        // Bottom right: the left edge holds the elevation profile
-        mapScaleBar.setScaleBarPosition(org.mapsforge.map.scalebar.MapScaleBar.ScaleBarPosition.BOTTOM_RIGHT)
+        mapScaleBar.scaleBarPosition = ScaleBarPosition.BOTTOM_RIGHT
         setBuiltInZoomControls(false)
         keepScreenOn = true
         model.displayModel.setUserScaleFactor(look.mapScale)
@@ -192,6 +192,12 @@ class IvanMap(context: Context, stores: List<MapDataStore>, theme: XmlRenderThem
         } else {
             position.setCenter(LatLong(pose.lat, pose.lon))
         }
+    }
+
+    /** The scale bar is in the bottom corner away from the panel. */
+    fun setScaleBarLeft(left: Boolean) {
+        view.mapScaleBar.scaleBarPosition = if (left) ScaleBarPosition.BOTTOM_LEFT else ScaleBarPosition.BOTTOM_RIGHT
+        view.postInvalidate()
     }
 
     fun setGpsState(accuracyM: Double?, lost: Boolean) = positionLayer.setGpsState(accuracyM, lost)

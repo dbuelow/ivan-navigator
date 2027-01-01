@@ -1,8 +1,6 @@
 package app.ivan.screen
 
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import androidx.compose.ui.unit.dp
 import org.junit.jupiter.api.Test
 
@@ -23,14 +21,5 @@ class MapDockTest {
     fun `the bar keeps glove-sized buttons, smaller on small screens`() {
         assertEquals(135.dp, dockBarHeight(compact = false))
         assertEquals(123.dp, dockBarHeight(compact = true))
-    }
-
-    @Test
-    fun `the status line sits beside the right card only where there is room`() {
-        assertTrue(statusBesideCards(960f)) // X72 landscape
-        assertTrue(statusBesideCards(806f)) // phone landscape
-        assertTrue(statusBesideCards(780f)) // tablet portrait
-        assertTrue(statusBesideCards(540f)) // X72 portrait
-        assertFalse(statusBesideCards(400f)) // phone portrait: cards below it
     }
 }

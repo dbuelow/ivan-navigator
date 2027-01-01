@@ -68,7 +68,10 @@ While tracks are shown, GPS keeps running with the screen off. Hide all tracks t
 
 ## Riding
 
-What you see depends on what you switch on in Menu → Display. On a track:
+Everything you read while riding is in one panel at the edge of the map; you choose its parts and its place in Menu → Display.
+**A tap on the panel** extends it: more detail, with the map beside it. Another tap makes it compact again.
+
+On a track:
 
 - **Next curve** with its distance and how sharp it is
 - **Distance left**, and the distance to the next waypoint, fuel station, gate, barrier or ford
@@ -109,26 +112,32 @@ OpenAndroMaps is free and financed by donations. If you ride with these maps, pl
 <img src="screenshots/display.jpg" width="270" alt="Display page: riding view, day and night, options while riding">
 <img src="screenshots/compass.jpg" width="270" alt="Map turned by the compass, with the needle at the top right">
 
-All switches are off at first.
+All switches are off at first, except next curve, distance left and points ahead.
 
 | Setting | What it does |
 |---|---|
-| **Riding view** | "Full map" with cards on it, or "Guide + map": on a track, the guide sits beside the map (above it in portrait) |
+| **Panel** | Compact, or extended with more detail. The same as a tap on the panel |
+| **Panel position** | Left, right, top or bottom. Landscape and portrait each keep their own |
 | **Day / night** | Map colors; Auto switches at sunset and sunrise |
 | **High contrast** | Stronger colors for bright sunlight |
 | **Auto-zoom** | Close when slow, wider when fast. Zooming by hand pauses it for 10 seconds, or longer while you stand |
 | **Compass when standing** | Track up also while stopped, with the device's compass. Metal and magnets nearby, such as a tank bag, disturb it |
 | **Show compass** | A needle on the map (red = north) while the compass turns it |
-| **Speed** | Large, top left |
-| **Status line** | Clock, battery, altitude, top left. On narrow screens altitude, then battery, are left out |
-| **Elevation** | Profile of the way ahead. Left out where there is no room, such as on a phone in landscape |
+| **Clock and battery** | Also the altitude, except in a compact panel at the left or right |
+| **Speed** | With the surface. A GPS problem takes its place, even if speed is off |
 | **Engine data** | One switch per value and the coolant warning; only while the [module](#engine-data) is on |
+| **Next curve** | Off the track, the way back takes its place, even if the curve is off |
+| **Distance left** | With a bar for the share done |
+| **Points ahead** | The nearest one; extended, the next gate, barrier or ford, fuel, waypoint and climb |
+| **Elevation** | Profile of the next 10 km |
 | **Zoom level** | Shows the level for a moment when you zoom with the keys |
 | **Track by surface** | Colors the track: paved, gravel, unpaved, trail |
 | **Map size** | Everything on the map: roads, symbols, names and tracks. Larger is easier to read but shows less area |
 | **Text size** | Only the names on the map, on top of the map size |
 | **Hide POI symbols** | Fuel, parking, food and the like; roads, barriers and names stay |
-| **Accent color** | Menu, buttons and the cards on the map |
+| **Accent color** | Menu, buttons and the panel |
+
+Where there is little room, the panel leaves out its last parts first. Speed and the way back always stay.
 
 ## Modules
 
@@ -136,7 +145,7 @@ Extras beyond navigation, all off by default. The whole row is the switch.
 
 - **Ride recording** records your ride as GPX, also with the screen off. Share or save it, or add it as a track. A
   recording goes on after a restart until you stop it.
-- **Engine data** shows values from the bike on the map, see [below](#engine-data).
+- **Engine data** shows values from the bike in the panel, see [below](#engine-data).
 - **Start with the device** opens Ivan when the device starts, for tablets wired to the bike. It needs Android's "Display
   over other apps" permission.
 - **Ride log** (in "Developer") is for testing Ivan. It brings a demo ride in the Netherlands you can replay at home, and logs your
@@ -152,9 +161,9 @@ Wi-Fi only don't work.
 1. Plug in the adapter and switch the ignition on.
 2. Pair the adapter in Android's Bluetooth settings. A vLinker may show up there twice: take "vLinker MC-Android".
 3. Menu → Modules → Engine data: switch it on, allow "Nearby devices" and choose the adapter.
-4. Menu → Display → Engine data: choose what is on the map. Coolant and voltage are on at first.
+4. Menu → Display → Engine data: choose what is in the panel. Coolant and voltage are on at first.
 
-**Coolant warning** (also in Display, off at first): from the temperature you choose, the coolant is red on the map, even if
+**Coolant warning** (also in Display, off at first): from the temperature you choose, the coolant is red in the panel, even if
 its switch is off, until it has cooled down by 3 °C. Engines differ: ride until the engine is properly warm, look at "Highest
 so far" and choose a value 5–10 °C above it. It adds to the bike's own warning light and doesn't replace it.
 

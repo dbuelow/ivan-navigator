@@ -198,7 +198,7 @@ private fun Sections(
     if (ride) row(MenuPage.ROOT, IvanIcons.Cockpit, "Ride", rideSubtitle(activeTrack(entries, activeKey) != null, progress)) {}
     row(MenuPage.TRACKS, IvanIcons.Route, "Tracks", tracksSubtitle(entries.size, entries.sumOf { it.gpx.tracks.size })) {}
     row(MenuPage.MAPS, IvanIcons.Map, "Maps & terrain", mapsSubtitle(maps.size, settings.demFolder != null)) {}
-    row(MenuPage.DISPLAY, IvanIcons.Style, "Display", displaySubtitle(settings.mapScale, settings.nightMode, settings.splitView)) {}
+    row(MenuPage.DISPLAY, IvanIcons.Style, "Display", displaySubtitle(settings.mapScale, settings.nightMode)) {}
     row(MenuPage.MODULES, IvanIcons.Module, "Modules", modulesSubtitle(modules.enabled.size, modules.all.size)) {
         for (m in modules.enabled) key(m.id) { ModuleChip(m) }
     }
