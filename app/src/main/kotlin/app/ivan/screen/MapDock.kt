@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -60,11 +61,25 @@ import app.ivan.module.ui.IvanIcons
 import app.ivan.settings.Settings
 import kotlinx.coroutines.delay
 
-/** Share of the visible time left, in steps of [step] ms (few redraws instead of an animation every frame). */
-internal fun dockTimeLeft(elapsedMs: Long, visibleMs: Long, step: Long = 500L): Float {
-    if (elapsedMs <= 0) return 1f
-    val stepped = (elapsedMs / step) * step
-    return (1f - stepped.toFloat() / visibleMs).coerceIn(0f, 1f)
+/** Share of the visible time left. */
+internal fun dockTimeLeft(elapsedMs: Long, visibleMs: Long): Float = (1f - elapsedMs.toFloat() / visibleMs).coerceIn(0f, 1f)
+
+/** Length of the line in the next frame, [frameMs] later: it falls with the time [left], and after a press it runs back up within [REFILL_MS] instead of jumping. */
+internal fun dockLine(shown: Float, left: Float, frameMs: Long): Float = minOf(left, shown + frameMs.toFloat() / REFILL_MS)
+
+private const val REFILL_MS = 250L
+
+/** Moves the line from [start] frame by frame until the time is up. */
+internal suspend fun runDockLine(start: Float, visibleMs: Long, elapsedMs: () -> Long, nextFrame: suspend () -> Unit, show: (Float) -> Unit) {
+    var line = start
+    var last = elapsedMs()
+    while (line > 0f) {
+        nextFrame()
+        val now = elapsedMs()
+        line = dockLine(line, dockTimeLeft(now, visibleMs), now - last)
+        last = now
+        show(line)
+    }
 }
 
 /** Height the bottom bar takes while visible (banners move up by this much). */
@@ -92,15 +107,17 @@ internal fun Dock(
     val exit = slideOutVertically(tween(240)) { it } + fadeOut(tween(200))
     AnimatedVisibility(visible = dock.visible, enter = enter, exit = exit, modifier = modifier) {
         val context = LocalContext.current
-        // Zoom level and time left, only while the dock is shown (both update a few times per second at most)
+        // Zoom level (a few times per second) and time left, only while the dock is shown
         val zoom = remember { mutableIntStateOf(map.zoomLevel) }
         val left = remember { mutableFloatStateOf(1f) }
         LaunchedEffect(dock.trigger) {
-            while (true) {
-                zoom.intValue = map.zoomLevel
-                left.floatValue = dockTimeLeft(SystemClock.elapsedRealtime() - dock.trigger, visibleMs)
-                delay(250)
-            }
+            while (true) { zoom.intValue = map.zoomLevel; delay(250) }
+        }
+        // Every frame, so the line glides; it is read in the draw phase only: nothing recomposes, the map isn't drawn again
+        LaunchedEffect(dock.trigger) {
+            runDockLine(
+                left.floatValue, visibleMs, { SystemClock.elapsedRealtime() - dock.trigger }, { withInfiniteAnimationFrameNanos { } },
+            ) { left.floatValue = it }
         }
         val trackUp = camera.trackUp
         val buttons = DockButtons(
