@@ -3,12 +3,13 @@
 Off-road motorcycle navigation for Android: offline maps, GPX tracks it follows by itself, large controls for gloves.
 No account, no cloud, no ads, no tracking, no sounds.
 
-<img src="docs/screenshots/riding.jpg" width="820" alt="Riding in landscape: the extended panel at the left with speed, next curve, distance left, points ahead and elevation, the map with the track beside it">
+<img src="docs/screenshots/riding.jpg" width="820" alt="Riding in landscape: the extended panel at the left with every value on – speed, engine data, next curve, distance left, points ahead and elevation –, the map with the track beside it">
 
+Every value switched on. You choose what is shown, where the panel sits and how much detail it has (Menu → Display).
 [More screenshots](docs/SCREENSHOTS.md)
 
 <sub>Screenshot: the Demo ride that comes with the Ride log module (Netherlands; route from OpenStreetMap data,
-© OpenStreetMap contributors, ODbL), map by OpenAndroMaps (CC BY-NC-ND 4.0).</sub>
+© OpenStreetMap contributors, ODbL) with a waypoint added and sample engine values, map by OpenAndroMaps (CC BY-NC-ND 4.0).</sub>
 
 **Documentation:** [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/ARCHITECTURE.md) ·
 [Modules](MODULES.md) · [Third-party components and licenses](THIRD_PARTY.md)
