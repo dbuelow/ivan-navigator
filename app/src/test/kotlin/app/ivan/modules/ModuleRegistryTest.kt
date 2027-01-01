@@ -18,6 +18,7 @@ import app.ivan.testing.straightTrack
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -189,9 +190,13 @@ class ModuleRegistryTest {
         r.setEnabled(a, true); r.setEnabled(broken, true)
         r.onSatellites(SatelliteReport(9, 9, 40.0, used = 7))
         assertTrue("satellites 7" in a.calls); assertFalse("satellites 7" in b.calls)
-        assertNull(withTimeoutOrNull(50) { r.logValues.first() })
+        assertEquals("b" to emptyMap(), r.logValues.first(), "switched off: nothing measured")
         r.setEnabled(b, true)
         assertEquals("b" to mapOf("rpm" to 1.0), r.logValues.first())
+        // Switched off during a log: the log sees that the values ended
+        val seen = mutableListOf<Map<String, Double>>()
+        withTimeoutOrNull(5_000) { r.logValues.takeWhile { (_, v) -> seen += v; if (v.isNotEmpty()) r.setEnabled(b, false); v.isNotEmpty() }.collect {} }
+        assertEquals(listOf(mapOf("rpm" to 1.0), emptyMap()), seen)
     }
 }
 

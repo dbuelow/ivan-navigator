@@ -67,7 +67,7 @@ internal fun dockTimeLeft(elapsedMs: Long, visibleMs: Long, step: Long = 500L): 
     return (1f - stepped.toFloat() / visibleMs).coerceIn(0f, 1f)
 }
 
-/** Height the bottom bar takes while visible (banners and bottom cards move up by this much). */
+/** Height the bottom bar takes while visible (banners move up by this much). */
 internal fun dockBarHeight(compact: Boolean): Dp = dockButtonHeight(compact) + TIME_LEFT
 
 private fun dockButtonHeight(compact: Boolean): Dp = if (compact) 64.dp else 76.dp

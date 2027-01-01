@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
@@ -178,7 +179,8 @@ internal data class PanelForm(val column: Boolean, val extended: Boolean)
 
 /**
  * What the panel shows now: the blocks switched on – and always, whatever is switched off, GPS problems (in place of
- * the speed), the way back to the track (in place of the curve), markers of modules (● REC). Blocks of a track keep their
+ * the speed), the way back to the track (in place of the curve), markers of modules (● REC). These and warnings of
+ * modules (coolant too hot) are never left out for lack of room. Blocks of a track keep their
  * place while nothing is ahead, so the others don't jump.
  */
 @Composable
@@ -192,7 +194,7 @@ internal fun panelItems(
     if (!gps.gpsOk || gps.justFound) {
         add(PanelItem(PanelBlock.SPEED, keep = true, color = if (gps.justFound) IvanColors.Good else IvanColors.Attention) { GpsBlock(gps) })
     } else if (settings.showSpeed && nav != null) add(PanelItem(PanelBlock.SPEED, keep = true) { SpeedBlock(nav) })
-    if (values.isNotEmpty()) add(PanelItem(PanelBlock.MODULES) { ValuesBlock(values, form.extended) })
+    if (values.isNotEmpty()) add(PanelItem(PanelBlock.MODULES, keep = values.any { it.warning }) { ValuesBlock(values, form.extended) })
     val match = nav?.match
     if (nav != null && match != null && tracks.activeKey != null) {
         if (match.offTrack && gps.gpsOk) {
@@ -428,7 +430,8 @@ private fun DistanceBlock(match: TrackMatch, extended: Boolean) {
     Column(PAD.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(left, color = Color.White, fontSize = 27.sp, lineHeight = 30.sp, style = MapNumber, maxLines = 1, softWrap = false)
-            val beside = if (!match.offTrack && match.distanceToTrackM >= 20) "left · ${distance(match.distanceToTrackM)} off" else "left"
+            // Compact has no room for it; the line to the track on the map shows it
+            val beside = if (extended && !match.offTrack && match.distanceToTrackM >= 20) "left · ${distance(match.distanceToTrackM)} off" else "left"
             Shrinking(beside, muted(), 14.sp, 9.sp, Modifier.padding(bottom = 3.dp), TextStyle())
             // Takes the room that is left; only the share where both don't fit, or nothing
             if (extended) BoxWithConstraints(Modifier.weight(1f).padding(bottom = 3.dp)) {
@@ -461,10 +464,12 @@ private fun PointsBlock(nav: NavState, extended: Boolean) {
         }
     } else {
         val c = nextPoint(nav.nextObstacle, nav.nextFuel, nav.nextWaypoint, nav.climb)
-        Row(PAD.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The name is shortened, never the distance
-            PointLabel(c, Modifier.weight(1f))
-            Text(c.value, color = Color.White, fontSize = 17.sp, style = MapNumber, maxLines = 1, softWrap = false)
+        BoxWithConstraints(PAD.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // The name is shortened, never the distance; only a long climb gets smaller
+                PointLabel(c, Modifier.weight(1f))
+                Shrinking(c.value, Color.White, 17.sp, 8.sp, Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.62f), MapNumber)
+            }
         }
     }
 }

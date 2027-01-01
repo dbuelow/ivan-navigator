@@ -143,14 +143,14 @@ open class ModuleRegistry(
         if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { it.statusChip }) { it.filterNotNull() }
     }
 
-    /** Values of the switched-on modules on the map. */
+    /** Values of the switched-on modules in the panel. */
     val mapLine: Flow<List<StatusChip>> = _enabled.flatMapLatest { list ->
         if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { it.mapLine }) { it.asList().flatten() }
     }
 
-    /** What the switched-on modules measure, for the ride log. */
+    /** What the switched-on modules measure, for the ride log; no values from those switched off, so a log sees that they ended. */
     val logValues: Flow<Pair<String, Map<String, Double>>> = _enabled.flatMapLatest { list ->
-        merge(*list.mapNotNull { m -> m.logValues?.map { m.id to it } }.toTypedArray())
+        merge(*all.mapNotNull { m -> m.logValues?.let { v -> if (m in list) v.map { m.id to it } else flowOf(m.id to emptyMap()) } }.toTypedArray())
     }
 
     /** Notification text: the first module that has one (null = default text). */

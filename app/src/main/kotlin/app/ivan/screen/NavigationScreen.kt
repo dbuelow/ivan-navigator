@@ -158,7 +158,7 @@ private fun NavigationScreen(maps: MapStorage.OpenMaps, storage: MapStorage, add
     }
 }
 
-/** Modules on the map: their overlays, redraw requests, tracks they add, replayed rides. Returns their status line markers. */
+/** Modules on the map: their overlays, redraw requests, tracks they add, replayed rides. Returns their markers beside the clock. */
 @Composable
 private fun moduleSync(map: IvanMap, tracks: TrackController, follow: (key: String?, reversed: Boolean) -> Unit): List<StatusChip> {
     val enabled by Modules.enabled.collectAsState()

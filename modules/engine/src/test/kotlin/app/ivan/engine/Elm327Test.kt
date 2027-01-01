@@ -88,9 +88,11 @@ class Elm327Test {
         assertEquals(1, mapLine(cool, rpm, 105).size)
         val hot = mapLine(cool.copy(hot = true), rpm, 105)
         assertEquals(2, hot.size); assertEquals(IvanColors.Danger, hot.first().color); assertEquals(Color.White, hot.last().color)
+        assertEquals(listOf(true, false), hot.map { it.warning })
         // Connection lost: said even if only the warning is on
         val lost = cool.copy(state = EngineState.NO_ADAPTER, values = emptyMap())
-        assertEquals("Engine –", mapLine(lost, emptySet(), 105).single().text)
+        assertEquals("Engine –", mapLine(lost, emptySet(), 105).single().text); assertTrue(mapLine(lost, emptySet(), 105).single().warning, "it can't warn now")
+        assertFalse(mapLine(lost, rpm, null).single().warning)
         assertEquals(0, mapLine(lost, emptySet(), null).size)
     }
 }

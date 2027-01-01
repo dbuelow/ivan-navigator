@@ -74,10 +74,10 @@ abstract class IvanModule {
     /** Drawn on the map above the tracks and below the followed track; null = nothing. */
     open val mapOverlay: MapOverlay? get() = null
 
-    /** Short marker in the status line at the top (e.g. "● REC"); null = none. */
+    /** Short marker beside the clock in the panel (e.g. "● REC"); null = none. */
     open val statusChip: StateFlow<StatusChip?> get() = ModuleDefaults.noChip
 
-    /** Values on the map at the top left, below the status line (e.g. "Coolant 82 °C"); empty = nothing. */
+    /** Values in the panel (e.g. "82 °C"); empty = nothing. */
     open val mapLine: StateFlow<List<StatusChip>> get() = ModuleDefaults.noLine
 
     /**
@@ -178,9 +178,9 @@ data class FrameStats(
 
 /**
  * A marker beside the clock, or a value in the panel. The compact panel shows [text], the extended one [value] with its
- * [name] above it where a module gives them.
+ * [name] above it where a module gives them. [warning]: the rider has to see it – never left out for lack of room.
  */
-data class StatusChip(val text: String, val color: Color, val name: String? = null, val value: String? = null)
+data class StatusChip(val text: String, val color: Color, val name: String? = null, val value: String? = null, val warning: Boolean = false)
 
 /** Draws on the map; runs on the map's render thread. */
 fun interface MapOverlay {

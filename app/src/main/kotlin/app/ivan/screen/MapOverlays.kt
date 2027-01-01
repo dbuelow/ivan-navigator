@@ -77,7 +77,6 @@ import app.ivan.location.NavService
 import app.ivan.location.ReplayControl
 import app.ivan.map.IvanMap
 import app.ivan.module.StatusChip
-import app.ivan.module.ui.IvanColors
 import app.ivan.modules.Modules
 import app.ivan.settings.PanelSide
 import app.ivan.settings.Settings
@@ -351,8 +350,7 @@ internal fun ReplayBar(control: ReplayControl, oneRow: Boolean, onStop: () -> Un
     Surface(
         // Portrait: kept above the map's scale bar in the bottom right corner (in landscape the bar is kept centered, clear of it)
         Modifier.padding(bottom = if (oneRow) 0.dp else SCALE_BAR_CLEARANCE).widthIn(max = if (oneRow) 640.dp else 520.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = IvanColors.Night.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
         if (oneRow) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

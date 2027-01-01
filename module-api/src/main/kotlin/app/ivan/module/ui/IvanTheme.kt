@@ -24,7 +24,7 @@ import app.ivan.module.R
 
 /**
  * "Ivan Night": dark petrol surfaces, one bright ice accent, thin light lines instead of shadows.
- * The menu, the menu bar, dialogs and the cards on the map all use it – calm on the map, readable at night.
+ * The menu, the menu bar, dialogs, the panel and the map buttons all use it – calm on the map, readable at night.
  */
 object IvanColors {
     /** Menu, panel and menu bar background. */
@@ -43,8 +43,7 @@ object IvanColors {
     val Attention = Color(0xFFFFD54F)
     val Petrol = Color(0xFF255B69)
 
-    /** Cards on the map: [Night] slightly see-through. */
-    val MapCard = Color(0xEB09161D)
+    /** Thin light edge of small marks in the menu. */
     val MapCardLine = Color(0x1FFFFFFF)
 
     /** All good (GPS found, an easy curve) – and "Start" of a recording. */

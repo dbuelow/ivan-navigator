@@ -156,7 +156,8 @@ class RecordingPageTest : ScreenTest() {
         page()
         // A file where the folder should be: nothing can be written there
         val dir = TrackRecorder.dir(app)
-        dir.deleteRecursively(); dir.writeText("x")
+        // (the module may still be making the folder in the background)
+        compose.waitUntil(3000) { dir.deleteRecursively(); runCatching { dir.writeText("x") }.isSuccess }
         compose.onNodeWithText("Start").performClick()
         assertEquals("Can't record – storage full?", ShadowToast.getTextOfLatestToast())
         assertFalse(TrackRecorder.recording.value)

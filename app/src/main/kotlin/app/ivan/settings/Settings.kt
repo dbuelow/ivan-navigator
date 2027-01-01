@@ -42,7 +42,7 @@ class Settings(context: Context) {
     var nightMode by pref(NightMode.entries.getOrElse(prefs.getInt("nightMode", if (prefs.getBoolean("night", false)) 1 else 0)) { NightMode.OFF }) { putInt("nightMode", it.ordinal) }
     /** Hide POI symbols on the map (fuel, camping, food, water, emergency). Needs a map reload. */
     var hidePois by pref(prefs.getBoolean("hidePois", false)) { putBoolean("hidePois", it) }
-    /** Accent color of the menu and the map cards (ice blue or trail lime). */
+    /** Accent color of the menu, the panel and the map buttons (ice blue or trail lime). */
     var accent by pref(IvanAccent.entries.getOrElse(prefs.getInt("accent", 0)) { IvanAccent.ICE }) { putInt("accent", it.ordinal) }
     var colorBySurface by pref(prefs.getBoolean("colorBySurface", false)) { putBoolean("colorBySurface", it) }
     /** Follow mode zooms by speed (closer when slow, wider when fast). Off: the zoom stays where the rider put it. */

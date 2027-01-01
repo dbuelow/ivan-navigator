@@ -37,7 +37,7 @@ enum class EngineValue(
     }
 
     /** In the compact panel: named only where unit and order don't say what it is. */
-    internal fun onMap(v: Double): String = when (this) {
+    internal fun short(v: Double): String = when (this) {
         INTAKE -> "Air\u00A0${format(v)}"
         SPEED -> "OBD\u00A0${format(v)}"
         COOLANT, VOLTAGE, RPM -> format(v)
@@ -84,14 +84,14 @@ internal fun lowVoltage(volts: Double, rpm: Double?): Boolean =
  */
 internal fun mapLine(d: EngineData, shown: Set<EngineValue>, warnAt: Int?): List<StatusChip> = when {
     shown.isEmpty() && warnAt == null || d.supported == null -> emptyList()
-    d.state != EngineState.CONNECTED -> listOf(StatusChip("Engine –", IvanColors.Muted))
+    d.state != EngineState.CONNECTED -> listOf(StatusChip("Engine –", IvanColors.Muted, warning = warnAt != null))
     else -> EngineValue.entries.filter { it in shown || it == EngineValue.COOLANT && d.hot }.mapNotNull { v ->
         d.values[v]?.let {
             val low = v == EngineValue.VOLTAGE && lowVoltage(it, d.values[EngineValue.RPM])
             val hot = v == EngineValue.COOLANT && d.hot
             StatusChip(
-                v.onMap(it), if (hot) IvanColors.Danger else if (low) IvanColors.Attention else Color.White,
-                name = v.title, value = v.format(it),
+                v.short(it), if (hot) IvanColors.Danger else if (low) IvanColors.Attention else Color.White,
+                name = v.title, value = v.format(it), warning = hot || low,
             )
         }
     }

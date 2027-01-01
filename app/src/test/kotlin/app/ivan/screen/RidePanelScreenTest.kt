@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import app.ivan.core.gpx.Track
 import app.ivan.core.gpx.TrackPoint
 import app.ivan.core.gpx.Waypoint
+import app.ivan.core.nav.ClimbAhead
 import app.ivan.core.nav.Curve
 import app.ivan.core.nav.CurveAhead
 import app.ivan.core.nav.FuelStation
@@ -240,5 +241,42 @@ class RidePanelScreenTest : ScreenTest() {
         assertFalse(layouts.single().hasVisualOverflow)
         compose.onNodeWithText("Point").assertIsDisplayed()
         compose.onNodeWithText("done", substring = true).assertDoesNotExist()
+    }
+
+    private fun cut(text: String): Boolean {
+        val l = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(text).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(l)
+        return l.single().hasVisualOverflow
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-xhdpi")
+    fun `a low band without room for everything keeps the coolant warning`() {
+        settings.showSpeed = true
+        var values by mutableStateOf(listOf(StatusChip("85 °C", Color.White)))
+        val form = PanelForm(column = false, extended = true); val nav = on()
+        compose.setContent { IvanDarkTheme { Box(Modifier.size(800.dp, 300.dp)) { RidePanel(panelItems(nav, gps, settings, tracks, emptyList(), values, { 0f }, form), form, false, 1) } } }
+        compose.onNodeWithText("85 °C").assertIsNotDisplayed()
+        values = listOf(StatusChip("112 °C", Color.Red, warning = true))
+        compose.onNodeWithText("112 °C").assertIsDisplayed()
+        compose.onNodeWithText("54").assertIsDisplayed()
+        compose.onNodeWithText("no sharp curve").assertIsDisplayed()
+    }
+
+    @Test
+    fun `compact - a long climb and the distance left beside the track are not cut`() {
+        val n = on(); val beside = n.match!!.copy(distanceToTrackM = 30.0, remainingM = 386_000.0)
+        panel(n.copy(match = beside, climb = ClimbAhead(1820.0, 1640.0)))
+        assertFalse(cut("left")); assertFalse(cut("↑1820 ↓1640 m"))
+        val label = compose.onNodeWithText("Climb").fetchSemanticsNode().boundsInRoot
+        val value = compose.onNodeWithText("↑1820 ↓1640 m").fetchSemanticsNode().boundsInRoot
+        assertTrue("$label $value", label.width > 20 && label.right <= value.left)
+    }
+
+    @Test
+    fun `extended - how far beside the track`() {
+        val n = on()
+        panel(n.copy(match = n.match!!.copy(distanceToTrackM = 30.0)), width = 320.dp, form = PanelForm(column = true, extended = true))
+        compose.onNodeWithText("left · 30 m off").assertIsDisplayed()
     }
 }
