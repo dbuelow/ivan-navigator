@@ -140,7 +140,7 @@ Extras beyond navigation, all off by default. The whole row is the switch.
 - **Start with the device** opens Ivan when the device starts, for tablets wired to the bike. It needs Android's "Display
   over other apps" permission.
 - **Ride log** (in "Developer") is for testing Ivan. It brings a demo ride in the Netherlands you can replay at home, and logs your
-  own rides after "Start" – in the background only while a track is shown.
+  own rides after "Start" (positions, satellites, engine data if connected) – in the background only while a track is shown.
 
 ### Engine data
 

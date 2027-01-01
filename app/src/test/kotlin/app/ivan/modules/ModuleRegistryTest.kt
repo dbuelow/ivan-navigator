@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.GpsFix
+import app.ivan.core.nav.SatelliteReport
 import app.ivan.module.FrameStats
 import app.ivan.module.IvanModule
 import app.ivan.module.MapFrame
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,6 +44,9 @@ private class FakeModule(override val id: String, val failing: Boolean = false) 
     val seen = mutableListOf<Boolean>()
     override fun onVisible(visible: Boolean) { seen += visible; if (failing) error("broke") }
     override val wantsFrameStats get() = id == "b"
+    val measured = MutableStateFlow(mapOf("rpm" to 1.0))
+    override val logValues = measured.takeIf { id == "b" }
+    override fun onSatellites(report: SatelliteReport) = call("satellites ${report.used}")
 
     private fun call(what: String) { calls += what; if (failing) error("$id broke in $what") }
     override fun onSwitchedOn(host: ModuleHost) = call("switchedOn")
@@ -176,6 +181,17 @@ class ModuleRegistryTest {
         assertTrue(r.keepsGpsRunning.first()); assertTrue(r.wantFrameStats.first())
         a.text.value = "from a"
         assertEquals("from a", r.notificationText.first(), "the first module with a text wins")
+    }
+
+    @Test
+    fun `satellites and measured values - only of the modules that are on`() = runBlocking {
+        val r = ModuleRegistry(listOf(a, b, broken)).apply { start(prefs, FakeHost()) }
+        r.setEnabled(a, true); r.setEnabled(broken, true)
+        r.onSatellites(SatelliteReport(9, 9, 40.0, used = 7))
+        assertTrue("satellites 7" in a.calls); assertFalse("satellites 7" in b.calls)
+        assertNull(withTimeoutOrNull(50) { r.logValues.first() })
+        r.setEnabled(b, true)
+        assertEquals("b" to mapOf("rpm" to 1.0), r.logValues.first())
     }
 }
 

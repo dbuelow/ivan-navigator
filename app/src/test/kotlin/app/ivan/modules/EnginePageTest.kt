@@ -21,6 +21,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -148,6 +151,23 @@ class EnginePageTest : ScreenTest() {
             compose.onNodeWithText("Change").performScrollTo().performClick()
             compose.waitUntil(5000) { "maxCoolant" !in prefs }
             assertNull(EngineModule.data.value.maxCoolant)
+        } finally { EngineModule.open = real }
+    }
+
+    @Test
+    fun `while a ride is logged all values are read, afterwards only what the map shows`() = runBlocking {
+        val real = EngineModule.open
+        app.getSharedPreferences("engine", Context.MODE_PRIVATE).edit()
+            .putString("adapter", "00:11:22:33:44:00").putBoolean("show_coolant", false).putBoolean("show_voltage", false).commit()
+        try {
+            EngineModule.open = { _, _ -> Coolant(82) }
+            EngineModule.onEnable(host); EngineModule.onVisible(true)
+            withTimeout(5000) { EngineModule.data.first { it.state == EngineState.CONNECTED } }
+            assertTrue(EngineModule.data.value.values.isEmpty())
+            val logged = withTimeout(5000) { EngineModule.logValues.first { it.isNotEmpty() } }
+            assertEquals(mapOf("coolant" to 82.0), logged)
+            withTimeout(5000) { EngineModule.data.first { it.values.isEmpty() } }
+            assertEquals(EngineState.CONNECTED, EngineModule.data.value.state)
         } finally { EngineModule.open = real }
     }
 }

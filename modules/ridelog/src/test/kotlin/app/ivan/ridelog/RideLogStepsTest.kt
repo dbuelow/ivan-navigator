@@ -23,6 +23,8 @@ class RideLogStepsTest {
             {"type":"nav","t":3000,"rx":1500,"lat":46.2,"lon":14.3,"sim":true}
             {"type":"nav","t":3500,"lat":46.3
             {"type":"frames","t":4000,"n":10}
+            {"type":"sats","t":4000,"rx":2500,"found":12,"used":8,"cn0":37.3,"best":41.0}
+            {"type":"engine","t":4000,"rx":2500,"rpm":1586.00}
             {"type":"session","t":9000,"up":1}
             {"type":"nav","t":9500,"rx":200,"lat":46.4,"lon":14.4}
             {"type":"nav","t":9600,"rx":100,"lat":46.5,"lon":14.5}

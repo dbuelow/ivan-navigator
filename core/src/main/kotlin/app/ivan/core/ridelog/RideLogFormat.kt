@@ -3,6 +3,7 @@ package app.ivan.core.ridelog
 import app.ivan.core.gpx.escapeXml
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.NavState
+import app.ivan.core.nav.SatelliteReport
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.Locale
@@ -41,6 +42,21 @@ object RideLogFormat {
         bool("wrong", s.wrongDirection); bool("rev", s.reversed); bool("end", s.nearEnd)
         s.nextCurve?.let { num("curveIn", it.distanceM, 0) }
     }
+
+    /** Reception: satellites with a signal and used in the position, mean signal of the used and the strongest (dB-Hz). */
+    fun satellites(r: SatelliteReport, timeMs: Long, rxMs: Long): String = JsonLine().apply {
+        str("type", "sats"); num("t", timeMs); num("rx", rxMs)
+        num("found", r.found); num("used", r.used); num("cn0", r.usedCn0, 1); num("best", r.bestCn0, 1)
+    }.finish()
+
+    /**
+     * Values another module measured, [type] = its id (e.g. "engine"); none = they ended. [rxMs] runs on the same clock as
+     * the fixes' receive time, so both can be compared to a fraction of a second.
+     */
+    fun values(type: String, values: Map<String, Double>, timeMs: Long, rxMs: Long): String = JsonLine().apply {
+        str("type", type); num("t", timeMs); num("rx", rxMs)
+        for ((k, v) in values) num(k, v, 2)
+    }.finish()
 
     /** The followed track changed (null = none). [continued]: repeated at the top of a new day's file. */
     fun track(track: Track?, reversed: Boolean, timeMs: Long, continued: Boolean = false): String = JsonLine().apply {

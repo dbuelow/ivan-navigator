@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,10 +23,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Module "Engine data": coolant temperature, voltage, … from an OBD adapter (ELM327-compatible, paired in Android's
@@ -69,6 +73,13 @@ object EngineModule : IvanModule() {
     override val mapLine: StateFlow<List<StatusChip>> =
         combine(_data, _shown, _warnAt, ::mapLine).stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    /** Ride logs being written: read all values for them. */
+    private val logs = AtomicInteger()
+
+    override val logValues: Flow<Map<String, Double>> =
+        _data.map { d -> d.values.entries.associate { (v, x) -> v.name.lowercase() to x } }.distinctUntilChanged()
+            .onStart { logs.incrementAndGet() }.onCompletion { logs.decrementAndGet() }
+
     override fun onEnable(host: ModuleHost) {
         val c = host.context
         context = c
@@ -103,9 +114,9 @@ object EngineModule : IvanModule() {
         context?.let { prefs(it).edit { putInt(WARN_AT, celsius ?: 0) } }
     }
 
-    /** What to read now: everything for the open page, else what the map shows and the warning needs. */
+    /** What to read now: everything for the open page or a ride log, else what the map shows and the warning needs. */
     private fun wanted(): Set<EngineValue> = when {
-        pageOpen -> EngineValue.entries.toSet()
+        pageOpen || logs.get() > 0 -> EngineValue.entries.toSet()
         _warnAt.value != null -> _shown.value + EngineValue.COOLANT
         else -> _shown.value
     }

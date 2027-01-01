@@ -4,19 +4,23 @@ package app.ivan.core.nav
  * One satellite status report of the receiver (Android's GnssStatus), reduced to what the search display needs.
  * [found]: satellites with a signal. [ready]: of those, the ones whose orbit data (ephemeris) the device says it
  * has – 0 on devices that don't report it. [bestCn0]: mean signal of the (up to) 4 strongest, dB-Hz.
+ * For the ride log: [used] of them in the position, [usedCn0] their mean signal.
  */
-data class SatelliteReport(val found: Int, val ready: Int, val bestCn0: Double) {
+data class SatelliteReport(val found: Int, val ready: Int, val bestCn0: Double, val used: Int = 0, val usedCn0: Double = 0.0) {
     companion object {
         val NONE = SatelliteReport(0, 0, 0.0)
 
-        /** Builds a report from per-satellite signal strengths and orbit-data flags (same order). */
-        fun of(cn0DbHz: List<Double>, hasOrbitData: List<Boolean>): SatelliteReport {
+        /** Builds a report from per-satellite signal strengths, orbit-data and used-in-the-position flags (same order). */
+        fun of(cn0DbHz: List<Double>, hasOrbitData: List<Boolean>, usedInFix: List<Boolean> = emptyList()): SatelliteReport {
             val heard = cn0DbHz.indices.filter { cn0DbHz[it] > 0.0 }
             val top = heard.map { cn0DbHz[it] }.sortedDescending().take(TOP)
+            val used = heard.filter { usedInFix.getOrElse(it) { false } }.map { cn0DbHz[it] }
             return SatelliteReport(
                 found = heard.size,
                 ready = heard.count { hasOrbitData.getOrElse(it) { false } },
                 bestCn0 = if (top.isEmpty()) 0.0 else top.average(),
+                used = used.size,
+                usedCn0 = if (used.isEmpty()) 0.0 else used.average(),
             )
         }
 

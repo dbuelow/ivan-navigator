@@ -39,6 +39,8 @@ fails if it reaches into the core. The core does not know any module except for 
 | Every GPS fix | `onFix()` | writes points |
 | Navigation result per fix | `onNavigation()` | ride log: match, off-track … |
 | Track ridden on changed – Ivan picked another one or it was set (and once when switched on) | `onTrack()` | ride log: track line + track copy |
+| Satellites found and used, about once a second – also before the first fix | `onSatellites()` | ride log: reception |
+| What the module measures, for the ride log | `logValues` (read through `ModuleHost.logValues`) | engine data: all values while a ride is logged |
 | Drawing statistics (once a minute while visible) | `wantsFrameStats` + `onFrames()` | ride log |
 | Own manifest entries (receiver, permissions) – enabled only while on | `onEnable()`/`onDisable()` switch the component | start with the device: boot receiver |
 
@@ -56,6 +58,9 @@ GPS inputs are logged at full precision, so a replay feeds the navigation exactl
 
     adb pull /sdcard/Android/data/app.ivan/files/ridelog testdata/ridelogs
     ./gradlew :core:replay                      # or --args="<logs or folders> [--gpx <folder>]"
+
+Besides the fixes it holds lines a replay skips: `sats` (reception, once a second), `engine` (engine data on every change,
+while the module is on and connected), `device` and `frames`. `rx` is the same clock in all of them.
 
 Subfolders count (the pull above creates `testdata/ridelogs/ridelog/`); each folder is replayed as one history.
 

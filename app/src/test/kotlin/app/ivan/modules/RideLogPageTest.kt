@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import app.ivan.core.nav.SatelliteReport
 import app.ivan.core.ridelog.RideLogFormat
 import app.ivan.module.ReplayStep
 import app.ivan.module.ui.IvanDarkTheme
@@ -188,6 +189,35 @@ class RideLogPageTest : ScreenTest() {
         compose.waitForIdle()
         assertFalse(f.exists())
         compose.onNodeWithText("Nothing logged yet", substring = true).assertExists()
+    }
+
+    @Test
+    fun `satellites and engine data go into the log while it runs, not during a replay, and a replay of it skips them`() {
+        fun lines() = File(app.getExternalFilesDir(null), "ridelog").listFiles { f -> f.name.matches(Regex("ride-log_\\d.*")) }.orEmpty().flatMap { it.readLines() }
+        fun ofType(type: String) = lines().filter { it.startsWith("{\"type\":\"$type\"") }
+        RideLogModule.onSwitchedOn(host); RideLogModule.onEnable(host)
+        RideLogModule.onSatellites(SatelliteReport(12, 9, 41.0, 8, 37.25))
+        compose.setContent { IvanDarkTheme { Column { RideLogModule.Inline(host) {} } } }
+        compose.onNodeWithText("Start").performClick()
+        host.logValues.tryEmit("engine" to emptyMap()) // not connected yet: nothing to say
+        RideLogModule.onSatellites(SatelliteReport(12, 9, 41.0, 8, 37.25))
+        RideLogModule.onSatellites(SatelliteReport(12, 9, 41.0, 8, 37.25)) // within the same second
+        compose.waitUntil(5000) { ofType("sats").isNotEmpty() && host.logValues.subscriptionCount.value == 1 }
+        host.logValues.tryEmit("engine" to mapOf("rpm" to 1586.0, "speed" to 42.0))
+        compose.waitUntil(5000) { ofType("engine").size == 1 }
+        assertTrue(ofType("engine").single().endsWith("\"rpm\":1586.00,\"speed\":42.00}"), ofType("engine").single())
+        host.replaying.value = true
+        host.logValues.tryEmit("engine" to mapOf("rpm" to 2000.0))
+        RideLogModule.onSatellites(SatelliteReport(1, 1, 1.0))
+        Thread.sleep(200)
+        host.replaying.value = false
+        host.logValues.tryEmit("engine" to emptyMap())
+        compose.waitUntil(5000) { ofType("engine").size == 2 }
+        assertFalse("rpm" in ofType("engine").last())
+        assertEquals(1, ofType("sats").size)
+        assertTrue(ofType("sats").single().endsWith("\"found\":12,\"used\":8,\"cn0\":37.3,\"best\":41.0}"), ofType("sats").single())
+        compose.onNodeWithText("Stop").performClick()
+        compose.waitUntil(5000) { host.logValues.subscriptionCount.value == 0 }
     }
 }
 

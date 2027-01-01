@@ -100,4 +100,12 @@ class RideLogFormatTest {
             assertFailsWith<IllegalArgumentException>(bad) { JsonLine.parse(bad) }
         }
     }
+
+    @Test
+    fun `satellites and values of other modules`() {
+        val r = app.ivan.core.nav.SatelliteReport.of(listOf(40.0, 30.0, 0.0, 20.0), listOf(true), listOf(true, true, true))
+        assertEquals("""{"type":"sats","t":5,"rx":7,"found":3,"used":2,"cn0":35.0,"best":30.0}""", RideLogFormat.satellites(r, 5, 7))
+        assertEquals("""{"type":"engine","t":5,"rx":7,"rpm":1586.25}""", RideLogFormat.values("engine", mapOf("rpm" to 1586.25), 5, 7))
+        assertEquals("""{"type":"engine","t":5,"rx":7}""", RideLogFormat.values("engine", emptyMap(), 5, 7))
+    }
 }

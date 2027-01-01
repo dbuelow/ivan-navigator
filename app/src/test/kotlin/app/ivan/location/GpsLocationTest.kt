@@ -112,12 +112,12 @@ class GpsLocationTest {
         assertEquals(1, fixes.size)
 
         val status = GnssStatus.Builder()
-            .addSatellite(GnssStatus.CONSTELLATION_GPS, 1, 30f, 45f, 90f, true, true, false, false, 0f, false, 0f)
+            .addSatellite(GnssStatus.CONSTELLATION_GPS, 1, 30f, 45f, 90f, true, true, true, false, 0f, false, 0f)
             .addSatellite(GnssStatus.CONSTELLATION_GPS, 2, 20f, 45f, 90f, false, true, false, false, 0f, false, 0f)
             .build()
         shadowOf(manager).simulateGnssStatus(status)
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(SatelliteReport(found = 2, ready = 1, bestCn0 = 25.0), LocationHub.satellites?.second)
+        assertEquals(SatelliteReport(found = 2, ready = 1, bestCn0 = 25.0, used = 1, usedCn0 = 30.0), LocationHub.satellites?.second)
 
         gps.stop()
         assertNull(LocationHub.satellites)

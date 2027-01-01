@@ -10,6 +10,12 @@ import app.ivan.core.nav.NavState
 import app.ivan.core.ridelog.JsonLine
 import app.ivan.core.ridelog.RideLogFormat
 import app.ivan.module.FrameStats
+import app.ivan.module.ModuleHost
+import app.ivan.module.ReplayStep
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
@@ -28,6 +34,17 @@ private class Ctx(val root: File) : ContextWrapper(null) {
     override fun getPackageName() = "app.ivan"
     val prefs = MemPrefs()
     override fun getSharedPreferences(name: String?, mode: Int): android.content.SharedPreferences = prefs
+}
+
+private class ValuesHost(override val logValues: Flow<Pair<String, Map<String, Double>>>) : ModuleHost {
+    override val context: Context get() = error("unused")
+    override val debugBuild = false
+    override fun startGps() = Unit
+    override fun redrawMap() = Unit
+    override fun addTrack(file: File) = ""
+    override fun replay(steps: List<ReplayStep>, speed: Double) = Unit
+    override fun stopReplay() = Unit
+    override val replaying = MutableStateFlow(false)
 }
 
 class RideLogTest {
@@ -62,6 +79,17 @@ class RideLogTest {
         val t = JsonLine.parse(file.readLines()[1])
         assertEquals(RideLogFormat.fingerprint(track), t["fp"]); assertEquals(true, t["rev"])
         assertTrue(File(RideLog.dir(ctx), "tracks/${RideLogFormat.fingerprint(track)}.gpx").isFile, "track copy for replays")
+    }
+
+    @Test
+    fun `engine data is logged on every change and once without values when the connection ends`() = runBlocking {
+        val ctx = Ctx(tmp)
+        RideLog.start(ctx)
+        val none = "engine" to emptyMap<String, Double>()
+        RideLogModule.logValues(ValuesHost(flowOf(none, "engine" to mapOf("speed" to 50.0), "engine" to mapOf("speed" to 51.0), none, none)))
+        RideLog.awaitWritten()
+        val lines = RideLog.list(ctx).single().readLines().map { JsonLine.parse(it) }.filter { it["type"] == "engine" }
+        assertEquals(listOf(50.0, 51.0, null), lines.map { it["speed"] })
     }
 
     @Test

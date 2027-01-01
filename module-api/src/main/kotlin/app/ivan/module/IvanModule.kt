@@ -7,8 +7,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.GpsFix
 import app.ivan.core.nav.NavState
+import app.ivan.core.nav.SatelliteReport
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import org.mapsforge.core.graphics.Canvas
 import org.mapsforge.core.graphics.GraphicFactory
 import java.io.File
@@ -53,6 +56,9 @@ abstract class IvanModule {
     /** Result of the navigation engine for every fix (after [onFix]). Main thread – keep it short. */
     open fun onNavigation(state: NavState) {}
 
+    /** Satellite status of the receiver, about once a second while GPS runs – also before the first fix. Main thread. */
+    open fun onSatellites(report: SatelliteReport) {}
+
     /**
      * The track the navigation follows (null = none) – on every change and once when the module is
      * switched on. Comes in order with the fixes; any thread – keep it short.
@@ -73,6 +79,12 @@ abstract class IvanModule {
 
     /** Values on the map at the top left, below the status line (e.g. "Coolant 82 °C"); empty = nothing. */
     open val mapLine: StateFlow<List<StatusChip>> get() = ModuleDefaults.noLine
+
+    /**
+     * What it measures, for the ride log (name → value, empty = nothing at the moment); null = nothing ever. Collected only
+     * while a ride is logged – a module may measure more then.
+     */
+    open val logValues: Flow<Map<String, Double>>? get() = null
 
     /** Text of the GPS notification while it matters (e.g. "Recording ride · 42.3 km"); null = default. */
     open val notificationText: StateFlow<String?> get() = ModuleDefaults.noText
@@ -134,6 +146,9 @@ interface ModuleHost {
 
     /** True while a [replay] runs. */
     val replaying: StateFlow<Boolean>
+
+    /** [IvanModule.logValues] of the switched-on modules, each with the module's id. */
+    val logValues: Flow<Pair<String, Map<String, Double>>> get() = emptyFlow()
 }
 
 /** One step of a replayed ride. */

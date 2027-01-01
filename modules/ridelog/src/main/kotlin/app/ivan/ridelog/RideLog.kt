@@ -11,6 +11,7 @@ import android.os.SystemClock
 import android.util.Log
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.NavState
+import app.ivan.core.nav.SatelliteReport
 import app.ivan.core.ridelog.JsonLine
 import app.ivan.core.ridelog.RideLogFormat
 import app.ivan.module.PositionFiles
@@ -31,6 +32,8 @@ import java.util.concurrent.Executors
  * - `track`: the followed track changed – name, fingerprint, direction; a copy of the track is kept
  *   in `ridelog/tracks/<fingerprint>.gpx`, so every log can be replayed on its own
  * - `nav`: every GPS fix (full precision) with the navigation result
+ * - `sats`: once a second – satellites found and used, their signal; also while there is no fix yet
+ * - `engine`: engine data on every change (module "Engine data" on and connected); without values: connection ended
  * - `device`: once a minute – battery, charging, temperature, thermal state, memory
  * - `frames`: once a minute while Ivan is visible – how smoothly the screen was drawn
  *
@@ -43,11 +46,14 @@ internal object RideLog {
     private const val DEVICE_EVERY_MS = 60_000L
     /** From this difference to GPS time on the device clock counts as wrong (less is the delay of a position). */
     private const val CLOCK_WRONG_MS = 60_000L
+    /** Satellites once a second, also where the receiver reports them more often. */
+    private const val SATELLITES_EVERY_MS = 900L
 
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "ride-log").apply { isDaemon = true } }
     private lateinit var appContext: Context
     @Volatile private var active = false
     private var lastDeviceAt = 0L
+    private var lastSatellitesAt: Long? = null
 
     // Only touched on the log thread
     private var writer: Writer? = null
@@ -92,6 +98,7 @@ internal object RideLog {
         active = true
         failed = false
         lastDeviceAt = 0L
+        lastSatellitesAt = null
         clockOffsetMs = 0L
         val now = clock()
         io.execute { migrate(); writeLine(now, session(now, false)); cleanUp() }
@@ -132,6 +139,23 @@ internal object RideLog {
         io.execute { writeLine(s.fix.timeMillis, RideLogFormat.nav(s)) }
         val now = SystemClock.elapsedRealtime()
         if (now - lastDeviceAt >= DEVICE_EVERY_MS) { lastDeviceAt = now; device() }
+    }
+
+    fun onSatellites(r: SatelliteReport) {
+        if (!active) return
+        val rx = SystemClock.elapsedRealtime()
+        if (lastSatellitesAt?.let { rx - it < SATELLITES_EVERY_MS } == true) return
+        lastSatellitesAt = rx
+        val now = clock()
+        io.execute { writeLine(now, RideLogFormat.satellites(r, now, rx)) }
+    }
+
+    /** Values of the module [id]; any thread. */
+    fun onValues(id: String, values: Map<String, Double>) {
+        if (!active) return
+        val now = clock()
+        val rx = SystemClock.elapsedRealtime()
+        io.execute { writeLine(now, RideLogFormat.values(id, values, now, rx)) }
     }
 
     fun onFrames(st: FrameStats) {

@@ -90,7 +90,7 @@ internal fun RideLogInline(openDetail: () -> Unit) {
     LinkRow("Logs & replay", files?.let { ridesSummary(it.size, it.sumOf { f -> f.second }) }, openDetail)
 }
 
-internal const val LOGGING_NOTE = "While GPS runs: positions, track matching, battery, screen smoothness – one file per day, 30 days kept"
+internal const val LOGGING_NOTE = "While GPS runs: positions, satellites, track matching, engine data, battery, screen smoothness – one file per day, 30 days kept"
 internal const val FAILED_NOTE = "Can't write – storage full? It goes on as soon as there is space."
 internal const val NOT_LOGGING_NOTE = "Nothing is written – Replay still works"
 

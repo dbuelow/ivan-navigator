@@ -11,6 +11,7 @@ import app.ivan.BuildConfig
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.GpsFix
 import app.ivan.core.nav.NavState
+import app.ivan.core.nav.SatelliteReport
 import app.ivan.core.ridelog.RideLogFormat
 import app.ivan.gpx.GpxRepository
 import app.ivan.location.LocationHub
@@ -37,6 +38,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.core.content.edit
@@ -115,6 +117,10 @@ open class ModuleRegistry(
         for (m in _enabled.value) guarded(m, "onNavigation") { m.onNavigation(state) }
     }
 
+    fun onSatellites(report: SatelliteReport) {
+        for (m in _enabled.value) guarded(m, "onSatellites") { m.onSatellites(report) }
+    }
+
     /** Track the navigation follows – remembered for modules switched on later. */
     private var followed: Pair<Track?, Boolean> = null to false
 
@@ -140,6 +146,11 @@ open class ModuleRegistry(
     /** Values of the switched-on modules on the map. */
     val mapLine: Flow<List<StatusChip>> = _enabled.flatMapLatest { list ->
         if (list.isEmpty()) flowOf(emptyList()) else combine(list.map { it.mapLine }) { it.asList().flatten() }
+    }
+
+    /** What the switched-on modules measure, for the ride log. */
+    val logValues: Flow<Pair<String, Map<String, Double>>> = _enabled.flatMapLatest { list ->
+        merge(*list.mapNotNull { m -> m.logValues?.map { m.id to it } }.toTypedArray())
     }
 
     /** Notification text: the first module that has one (null = default text). */
@@ -197,6 +208,8 @@ class AppHost(private val app: Application) : ModuleHost {
     val followRequest: StateFlow<FollowRequest?> = _followRequest.asStateFlow()
 
     override val replaying: StateFlow<Boolean> get() = LocationHub.replayingRide
+
+    override val logValues: Flow<Pair<String, Map<String, Double>>> get() = Modules.logValues
 
     override fun replay(steps: List<ReplayStep>, speed: Double) {
         NavService.replay(app, RideReplay(steps, speed) { step -> follow(step) })

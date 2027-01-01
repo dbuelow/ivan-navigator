@@ -6,17 +6,23 @@ import androidx.compose.runtime.Composable
 import androidx.core.content.FileProvider
 import app.ivan.core.gpx.Track
 import app.ivan.core.nav.NavState
+import app.ivan.core.nav.SatelliteReport
 import app.ivan.module.FrameStats
 import app.ivan.module.IvanModule
 import app.ivan.module.ModuleHost
 import app.ivan.module.StatusChip
 import app.ivan.module.ui.IvanColors
 import app.ivan.module.ui.IvanIcons
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
 /**
- * Debug module "Ride log": records what happens during a ride – GPS quality, how Ivan matched the
+ * Debug module "Ride log": records what happens during a ride – GPS quality, engine data, how Ivan matched the
  * track, how smoothly the screen was drawn, battery and temperature – for analysis after a field test,
  * and replays logged rides. Switched on, it offers replay only; after "Start" under its row it logs while GPS runs (also
  * with the screen off) until "Stop"; its list page offers the logged rides to replay, share, save or delete.
@@ -24,7 +30,7 @@ import kotlinx.coroutines.flow.StateFlow
 object RideLogModule : IvanModule() {
     override val id = "ridelog"
     override val title = "Ride log"
-    override val description = "Records field tests – GPS, track matching, battery – and replays them"
+    override val description = "Records field tests – GPS, track matching, engine data – and replays them"
     override val icon = IvanIcons.Log
     override val debug = true
 
@@ -78,11 +84,26 @@ object RideLogModule : IvanModule() {
     private fun startRecording(context: Context) {
         RideLog.onFailedChange = ::showState
         RideLog.start(context)
+        values?.cancel()
+        values = host?.let { h -> scope.launch { logValues(h) } }
         _recording.value = true
         showState()
     }
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var values: Job? = null
+
+    /** What other modules measure (engine data): every change, and once without values when that ends. */
+    internal suspend fun logValues(host: ModuleHost) {
+        val running = mutableSetOf<String>()
+        host.logValues.collect { (id, v) ->
+            val known = if (v.isEmpty()) running.remove(id) else { running += id; true }
+            if (known && !replaying) RideLog.onValues(id, v)
+        }
+    }
+
     private fun stopRecording() {
+        values?.cancel(); values = null
         RideLog.stop()
         _recording.value = false
         showState()
@@ -100,6 +121,10 @@ object RideLogModule : IvanModule() {
 
     override fun onNavigation(state: NavState) {
         if (replaying) replayFixAt = SystemClock.elapsedRealtime() else RideLog.onNavigation(state)
+    }
+
+    override fun onSatellites(report: SatelliteReport) {
+        if (!replaying) RideLog.onSatellites(report)
     }
 
     override fun onTrack(track: Track?, reversed: Boolean) {

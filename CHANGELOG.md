@@ -5,6 +5,7 @@ What changed for riders. The full notes are on the [releases page](../../release
 ## Unreleased
 
 - An import no longer fails when a track is deleted at the same moment.
+- The ride log also holds the satellites with their signal and, with an OBD adapter connected, all engine data.
 
 ## 0.4.2 – 2026-12-28
 

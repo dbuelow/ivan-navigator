@@ -14,6 +14,7 @@ import android.util.Log
 import app.ivan.core.Geoid
 import app.ivan.core.nav.GpsFix
 import app.ivan.core.nav.SatelliteReport
+import app.ivan.modules.Modules
 
 /** Location straight from the GNSS receiver (GPS_PROVIDER), without Google services. */
 class GpsLocation(context: Context) {
@@ -64,9 +65,11 @@ class GpsLocation(context: Context) {
         val cb = object : GnssStatus.Callback() {
             override fun onSatelliteStatusChanged(status: GnssStatus) {
                 val n = status.satelliteCount
-                LocationHub.publishSatellites(
-                    SatelliteReport.of(List(n) { status.getCn0DbHz(it).toDouble() }, List(n) { status.hasEphemerisData(it) }),
+                val report = SatelliteReport.of(
+                    List(n) { status.getCn0DbHz(it).toDouble() }, List(n) { status.hasEphemerisData(it) }, List(n) { status.usedInFix(it) },
                 )
+                LocationHub.publishSatellites(report)
+                Modules.onSatellites(report)
             }
             override fun onStopped() = LocationHub.publishSatellites(null)
         }
