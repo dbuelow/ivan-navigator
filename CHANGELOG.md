@@ -2,12 +2,12 @@
 
 What changed for riders. The full notes are on the [releases page](../../releases).
 
-## Unreleased
+## 0.5.0 – 2027-01-01
 
 - One panel for everything you read while riding, in place of the cards and the split view. Choose its parts and its place
   (left, right, top, bottom; landscape and portrait each keep their own) in Menu → Display.
 - A tap on the panel extends it: more detail, with the map beside it.
-- The map buttons have the look of the panel: one bar at the edge.
+- The map buttons have the look of the panel: one bar at the edge. The line for the time left glides.
 - Next curve, distance left and points ahead can be switched off. GPS problems and the way back to the track always show.
 - An import no longer fails when a track is deleted at the same moment.
 - The ride log also holds the satellites with their signal and, with an OBD adapter connected, all engine data.

@@ -3,15 +3,11 @@
 Off-road motorcycle navigation for Android: offline maps, GPX tracks it follows by itself, large controls for gloves.
 No account, no cloud, no ads, no tracking, no sounds.
 
-<p>
-  <img src="docs/screenshots/map.jpg" width="270" alt="Map with the track ridden on, speed, status line, curve, navigation and elevation cards">
-  <img src="docs/screenshots/split.jpg" width="270" alt="Split riding view in portrait: the guide with curve, fields and progress above the map">
-  <img src="docs/screenshots/menu.jpg" width="270" alt="Menu with the track ridden on, its figures and quick switches">
-</p>
-<p>
-  <img src="docs/screenshots/split-landscape.jpg" width="820" alt="Split riding view in landscape: the guide on the left, the map on the right">
-</p>
-<sub>Screenshots: the Demo ride that comes with the Ride log module (Netherlands; route from OpenStreetMap data,
+<img src="docs/screenshots/riding.jpg" width="820" alt="Riding in landscape: the extended panel at the left with speed, next curve, distance left, points ahead and elevation, the map with the track beside it">
+
+[More screenshots](docs/SCREENSHOTS.md)
+
+<sub>Screenshot: the Demo ride that comes with the Ride log module (Netherlands; route from OpenStreetMap data,
 © OpenStreetMap contributors, ODbL), map by OpenAndroMaps (CC BY-NC-ND 4.0).</sub>
 
 **Documentation:** [User guide](docs/GUIDE.md) · [Changelog](CHANGELOG.md) · [Architecture](docs/ARCHITECTURE.md) ·
@@ -42,7 +38,7 @@ Only the Engine data module asks for "Nearby devices" (Bluetooth), to talk to th
 Ivan goes online only for downloads you start: the map list and maps from the OpenAndroMaps mirror (GWDG) and
 elevation tiles from AWS Open Data. Nothing else is sent anywhere – no analytics, no crash reports.
 
-Ivan is young (0.3.x). It is tested with unit, screen and fuzz tests, on phones, a tablet and real rides. Main test device:
+Ivan is young (0.5.x). It is tested with unit, screen and fuzz tests, on phones, a tablet and real rides. Main test device:
 a HUGEROCK X72 navigation tablet (Android 16, 5 Hz GNSS); the long field test is still ahead. Reports of anything odd are
 welcome (see below).
 

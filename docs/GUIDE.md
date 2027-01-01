@@ -1,6 +1,6 @@
 # Ivan – the navigator: user guide
 
-For version 0.4.2. The menu texts are in English, as in the app.
+For version 0.5.0. The menu texts are in English, as in the app.
 
 **Before you ride:** Ivan is an aid. Maps, tracks and the GPS position can be wrong, outdated or incomplete. Traffic rules,
 signs, closures, nature reserves and private land always come first. Set Ivan up while standing, not while riding. You use
@@ -109,8 +109,8 @@ OpenAndroMaps is free and financed by donations. If you ride with these maps, pl
 
 ## Display
 
-<img src="screenshots/display.jpg" width="270" alt="Display page: riding view, day and night, options while riding">
-<img src="screenshots/compass.jpg" width="270" alt="Map turned by the compass, with the needle at the top right">
+<img src="screenshots/display.jpg" width="270" alt="Display page: panel, panel position, day and night, options while riding">
+<img src="screenshots/compass.jpg" width="540" alt="Map turned by the compass, with the needle at the top right">
 
 All switches are off at first, except next curve, distance left and points ahead.
 
