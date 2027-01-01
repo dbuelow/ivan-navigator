@@ -149,7 +149,7 @@ private fun ClimbAhead?.worthShowing() = this?.takeIf { it.upM >= 10 || it.downM
 internal fun pointCells(obstacle: Ahead<Obstacle>?, fuel: Ahead<FuelStation>?, waypoint: WaypointAhead?, climb: ClimbAhead?): List<PointCell> = listOf(
     obstacle?.let(::cell) ?: PointCell("Gate · barrier · ford", "–", CellTone.EMPTY, short = "Obstacle"),
     fuel?.let(::fuelCell) ?: PointCell("Fuel", "–", CellTone.EMPTY),
-    waypoint?.let(::cell) ?: PointCell("Waypoint", "–", CellTone.EMPTY),
+    waypoint?.let(::cell) ?: PointCell("Waypoint", "–", CellTone.EMPTY, short = "Point"),
     climb.worthShowing()?.let(::cell) ?: PointCell("Climb ahead", "–", CellTone.EMPTY, short = "Climb"),
 )
 
@@ -391,7 +391,7 @@ private fun ValuesBlock(values: List<StatusChip>, extended: Boolean) {
 private fun Figure(form: PanelForm, value: String, label: String, labelColor: Color, picture: @Composable (Modifier) -> Unit) {
     val text = @Composable { m: Modifier ->
         Column(m) {
-            Shrinking(value, Color.White, if (form.extended && form.column) 40.sp else 30.sp, 18.sp, style = MapNumber)
+            Shrinking(value, Color.White, if (form.extended && form.column) 40.sp else 30.sp, 12.sp, style = MapNumber)
             Shrinking(label, labelColor, if (form.extended) 17.sp else 15.sp, 10.sp)
         }
     }
@@ -430,11 +430,13 @@ private fun DistanceBlock(match: TrackMatch, extended: Boolean) {
             Text(left, color = Color.White, fontSize = 27.sp, lineHeight = 30.sp, style = MapNumber, maxLines = 1, softWrap = false)
             val beside = if (!match.offTrack && match.distanceToTrackM >= 20) "left · ${distance(match.distanceToTrackM)} off" else "left"
             Shrinking(beside, muted(), 14.sp, 9.sp, Modifier.padding(bottom = 3.dp), TextStyle())
-            // Takes the room that is left; only the share where both don't fit
+            // Takes the room that is left; only the share where both don't fit, or nothing
             if (extended) BoxWithConstraints(Modifier.weight(1f).padding(bottom = 3.dp)) {
                 val style = TextStyle(fontSize = 13.sp)
+                val share = done.substringAfter(" · ")
+                val text = if (fitsOneLine(done, style, constraints.maxWidth)) done else if (fitsOneLine(share, style, constraints.maxWidth)) share else ""
                 Text(
-                    if (fitsOneLine(done, style, constraints.maxWidth)) done else done.substringAfter(" · "), color = muted(), style = style,
+                    text, color = muted(), style = style,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -453,7 +455,7 @@ private fun PointsBlock(nav: NavState, extended: Boolean) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (c in row) Column(Modifier.weight(1f)) {
                     PointLabel(c, Modifier)
-                    Shrinking(c.value, if (c.tone == CellTone.EMPTY) muted() else Color.White, 20.sp, 11.sp, style = MapNumber)
+                    Shrinking(c.value, if (c.tone == CellTone.EMPTY) muted() else Color.White, 20.sp, 8.sp, style = MapNumber)
                 }
             }
         }

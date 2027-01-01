@@ -10,8 +10,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,19 +19,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,17 +68,19 @@ internal fun dockTimeLeft(elapsedMs: Long, visibleMs: Long, step: Long = 500L): 
 }
 
 /** Height the bottom bar takes while visible (banners and bottom cards move up by this much). */
-internal fun dockBarHeight(compact: Boolean): Dp = dockButtonHeight(compact) + 59.dp
+internal fun dockBarHeight(compact: Boolean): Dp = dockButtonHeight(compact) + TIME_LEFT
 
 private fun dockButtonHeight(compact: Boolean): Dp = if (compact) 64.dp else 76.dp
 
-private val DockShape = RoundedCornerShape(32.dp)
-private val ButtonShape = RoundedCornerShape(22.dp)
-private val LabelGrey = Color(0xFFA9BEC6)
+/** Height of the line that shows the time left. */
+private val TIME_LEFT = 3.dp
+
+/** Like the panel: flush with its edge, only the corners towards the map rounded. */
+private val DockShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
 
 /**
  * The map buttons: menu, track-up/north-up, back to the position, zoom with the zoom level – a bar at the bottom
- * center of the map in every view, sliding up from the bottom edge. Shown for [visibleMs] after a short tap on the
+ * center of the map in every view, sliding up from the bottom edge (or from the panel there), in the look of the panel. Shown for [visibleMs] after a short tap on the
  * map (every press restarts it); a thin line shows the time left.
  */
 @Composable
@@ -131,61 +134,49 @@ internal class DockButtons(
     val timeLeft: () -> Float,
 )
 
-@Composable
-private fun DockSurface(modifier: Modifier, content: @Composable () -> Unit) {
-    Surface(
-        modifier = modifier, shape = DockShape, color = IvanColors.Night.copy(alpha = 0.94f), shadowElevation = 12.dp,
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)), content = content,
-    )
-}
-
 /** Thin line along the bottom edge: how long the dock stays. */
 @Composable
 private fun TimeLeft(timeLeft: () -> Float, modifier: Modifier) {
     val accent = MaterialTheme.colorScheme.primary
+    val track = IvanColors.Raised
     Box(
-        modifier.height(3.dp).drawBehind {
-            val r = CornerRadius(size.height / 2)
-            drawRoundRect(Color.White.copy(alpha = 0.12f), cornerRadius = r)
-            drawRoundRect(accent.copy(alpha = 0.7f), size = Size(size.width * timeLeft(), size.height), cornerRadius = r)
+        modifier.height(TIME_LEFT).drawBehind {
+            drawRect(track)
+            drawRect(accent, size = Size(size.width * timeLeft(), size.height))
         },
     )
 }
 
-/** Bar at the bottom edge, labelled buttons, zoom level between − and +. */
+/** Bar at the bottom edge, labelled buttons with thin lines between them, zoom level between − and +. */
 @Composable
 internal fun Bar(b: DockButtons, compact: Boolean) {
     val h = dockButtonHeight(compact)
-    DockSurface(Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 14.dp).widthIn(max = 560.dp).fillMaxWidth()) {
-        Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                MenuButton(b.menu, inline = !compact, Modifier.weight(1.3f).height(h))
-                TurnButton(b, Modifier.weight(1f).height(h))
-                CenterButton(b, Modifier.weight(1f).height(h))
-                Row(Modifier.weight(if (compact) 1.6f else 2f).height(h).clip(ButtonShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                    IconOnly(IvanIcons.Remove, "Zoom out", b.zoomOut, Modifier.weight(1f))
-                    if (!compact) ZoomLevel(b.zoom, Modifier.width(40.dp).align(Alignment.CenterVertically))
-                    IconOnly(IvanIcons.Add, "Zoom in", b.zoomIn, Modifier.weight(1f))
-                }
-            }
-            TimeLeft(b.timeLeft, Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp))
+    val line = MaterialTheme.colorScheme.outlineVariant
+    // Its background also lies under the system bar below
+    Column(
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(DockShape).background(MaterialTheme.colorScheme.surface).border(1.dp, line, DockShape)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+    ) {
+        Row(Modifier.fillMaxWidth().height(h), verticalAlignment = Alignment.CenterVertically) {
+            val divider = @Composable { Box(Modifier.width(1.dp).fillMaxHeight().background(line)) }
+            MenuButton(b.menu, Modifier.weight(1f).fillMaxHeight()); divider()
+            TurnButton(b, Modifier.weight(1f).fillMaxHeight()); divider()
+            CenterButton(b, Modifier.weight(1f).fillMaxHeight()); divider()
+            IconOnly(IvanIcons.Remove, "Zoom out", b.zoomOut, Modifier.weight(0.8f))
+            if (!compact) ZoomLevel(b.zoom, Modifier.width(40.dp))
+            IconOnly(IvanIcons.Add, "Zoom in", b.zoomIn, Modifier.weight(0.8f))
         }
+        TimeLeft(b.timeLeft, Modifier.fillMaxWidth())
     }
 }
 
+/** The way into everything else: in the accent color. */
 @Composable
-private fun MenuButton(onClick: () -> Unit, inline: Boolean, modifier: Modifier) {
-    val on = MaterialTheme.colorScheme.onPrimary
-    DockTile("Menu", MaterialTheme.colorScheme.primary, onClick, modifier) {
-        if (inline) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(IvanIcons.Menu, null, tint = on, modifier = Modifier.size(28.dp))
-                Text("Menu", color = on, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            }
-        } else {
-            Icon(IvanIcons.Menu, null, tint = on, modifier = Modifier.size(28.dp))
-            Label("Menu", on, FontWeight.ExtraBold)
-        }
+private fun MenuButton(onClick: () -> Unit, modifier: Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    DockTile("Menu", Color.Transparent, onClick, modifier) {
+        Icon(IvanIcons.Menu, null, tint = accent, modifier = Modifier.size(28.dp))
+        Label("Menu", accent, FontWeight.Bold)
     }
 }
 
@@ -193,7 +184,7 @@ private fun MenuButton(onClick: () -> Unit, inline: Boolean, modifier: Modifier)
 @Composable
 private fun TurnButton(b: DockButtons, modifier: Modifier) {
     val label = if (b.trackUp) "Track up" else "North up"
-    DockTile(label, MaterialTheme.colorScheme.surfaceContainerHighest, b.turn, modifier) {
+    DockTile(label, Color.Transparent, b.turn, modifier) {
         Icon(
             if (b.trackUp) IvanIcons.TrackUp else IvanIcons.NorthUp, null, tint = Color.White,
             modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = b.rotation?.invoke() ?: 0f },
@@ -202,12 +193,12 @@ private fun TurnButton(b: DockButtons, modifier: Modifier) {
     }
 }
 
-/** Back to the position; yellow while the map was moved by hand (following paused). */
+/** Back to the position; its whole field is yellow, like a warning in the panel, while the map was moved by hand (following paused). */
 @Composable
 private fun CenterButton(b: DockButtons, modifier: Modifier) {
     val paused = !b.following
     val fg = if (paused) IvanColors.Night else Color.White
-    DockTile("Center on position", if (paused) IvanColors.Attention else MaterialTheme.colorScheme.surfaceContainerHighest, b.center, modifier) {
+    DockTile("Center on position", if (paused) IvanColors.Attention else Color.Transparent, b.center, modifier) {
         Icon(IvanIcons.MyLocation, null, tint = fg, modifier = Modifier.size(28.dp))
         Label("Center", if (paused) IvanColors.Night else IvanColors.Text, if (paused) FontWeight.Bold else FontWeight.SemiBold)
     }
@@ -216,18 +207,18 @@ private fun CenterButton(b: DockButtons, modifier: Modifier) {
 @Composable
 private fun DockTile(description: String, container: Color, onClick: () -> Unit, modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
-        modifier.clip(ButtonShape).background(container).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
+        modifier.background(container).clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center, content = content,
     )
 }
 
-/** Smaller where 12 sp doesn't fit (a narrow phone with a large font: "Track u…" otherwise). */
+/** Smaller where 13 sp doesn't fit (a narrow phone with a large font: "Track u…" otherwise). */
 @Composable
 private fun Label(text: String, color: Color, weight: FontWeight = FontWeight.SemiBold) {
     Spacer(Modifier.height(3.dp))
     Text(
         text, color = color, fontWeight = weight, maxLines = 1, softWrap = false,
-        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
     )
 }
 
@@ -245,7 +236,7 @@ private fun ZoomLevel(zoom: () -> Int, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("${zoom()}", color = IvanColors.Text, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 22.sp)
         Text(
-            "zoom", color = LabelGrey, fontWeight = FontWeight.SemiBold, lineHeight = 12.sp, maxLines = 1, softWrap = false,
+            "zoom", color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold, lineHeight = 12.sp, maxLines = 1, softWrap = false,
             autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
         )
     }

@@ -9,10 +9,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,7 @@ import app.ivan.testing.ScreenTest
 import app.ivan.ui.curveDistance
 import app.ivan.ui.distance
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.RuntimeEnvironment
@@ -226,5 +229,16 @@ class RidePanelScreenTest : ScreenTest() {
         panel(on(), width = 256.dp, form = PanelForm(column = true, extended = true), fontScale = 1.3f)
         compose.onNodeWithText("Obstacle").assertIsDisplayed()
         compose.onNodeWithText("Climb ahead").assertIsDisplayed()
+    }
+
+    @Test
+    fun `small phone with a large font - the way back is not cut, short words, no share`() {
+        val n = on(lon = 14.004)
+        panel(n, width = 180.dp, height = 640.dp, form = PanelForm(column = true, extended = true), fontScale = 1.3f)
+        val layouts = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(distance(n.match!!.distanceToTrackM)).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        assertFalse(layouts.single().hasVisualOverflow)
+        compose.onNodeWithText("Point").assertIsDisplayed()
+        compose.onNodeWithText("done", substring = true).assertDoesNotExist()
     }
 }

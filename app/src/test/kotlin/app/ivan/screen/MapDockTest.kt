@@ -19,7 +19,7 @@ class MapDockTest {
 
     @Test
     fun `the bar keeps glove-sized buttons, smaller on small screens`() {
-        assertEquals(135.dp, dockBarHeight(compact = false))
-        assertEquals(123.dp, dockBarHeight(compact = true))
+        assertEquals(79.dp, dockBarHeight(compact = false))
+        assertEquals(67.dp, dockBarHeight(compact = true))
     }
 }
